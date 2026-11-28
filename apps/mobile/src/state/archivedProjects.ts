@@ -5,7 +5,7 @@ import type {
 } from "@t3tools/client-runtime/state/shell";
 import { useMemo } from "react";
 
-import { useNavigationThreadShells, useProjects } from "./entities";
+import { useProjects } from "./entities";
 
 /** Projects and the given threads, without archived projects or their threads. */
 export function useUnarchivedProjectsWithThreads(threads: ReadonlyArray<EnvironmentThreadShell>): {
@@ -14,9 +14,4 @@ export function useUnarchivedProjectsWithThreads(threads: ReadonlyArray<Environm
 } {
   const projects = useProjects();
   return useMemo(() => withoutArchivedProjects(projects, threads), [projects, threads]);
-}
-
-/** Navigation lists without archived projects or their threads. */
-export function useUnarchivedNavigationProjectsAndThreads() {
-  return useUnarchivedProjectsWithThreads(useNavigationThreadShells());
 }

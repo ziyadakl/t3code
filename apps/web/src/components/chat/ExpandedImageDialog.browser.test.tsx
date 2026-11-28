@@ -1,6 +1,7 @@
+import { useState } from "react";
 import type { SnapShotSource } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { render } from "../../../test/render";
@@ -19,7 +20,45 @@ const snapShotSource: SnapShotSource = {
 const D2_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1174 920"><rect width="1174" height="920"/></svg>';
 
+function ImagePreviewOpener() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Open preview
+      </button>
+      {open && (
+        <ExpandedImageDialog
+          preview={{ images: [{ src: PIXEL, name: "shot.png", source: snapShotSource }], index: 0 }}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </>
+  );
+}
+
 describe("ExpandedImageDialog", () => {
+  it.each([
+    { opener: "mouse", focusVisible: false },
+    { opener: "keyboard", focusVisible: true },
+  ])("returns $opener focus to the opener on close", async (c) => {
+    await using screen = await render(<ImagePreviewOpener />, {
+      // The opener renders no links and reads no route.
+      router: false,
+    });
+    const opener = screen.getByRole("button", { name: "Open preview" });
+    if (c.opener === "mouse") {
+      await userEvent.click(opener);
+    } else {
+      await userEvent.keyboard("{Tab}");
+      await userEvent.keyboard("{Enter}");
+    }
+    await expect.element(page.getByRole("button", { name: "Close image preview" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(opener).toHaveFocus();
+    expect(opener.element().matches(":focus-visible")).toBe(c.focusVisible);
+  });
+
   it.each(["/work/pipeline.svg", "/work/diagram#v2.svg", "/work/diagram?v2.svg"])(
     "fits a markdown SVG without intrinsic size to the viewer: %s",
     async (path) => {
@@ -147,5 +186,51 @@ describe("ExpandedImageDialog", () => {
     expect(image.getBoundingClientRect().width).toBeGreaterThan(zoomedWidth);
     expect(pointerFraction().x).toBeCloseTo(anchor.x, 2);
     expect(pointerFraction().y).toBeCloseTo(anchor.y, 2);
+  });
+
+  it("draws in place: the image, its caption and the controls stay put", async () => {
+    const file = new File([await (await fetch(PIXEL)).blob()], "shot.png", { type: "image/png" });
+    const save = vi.fn(async () => null);
+    const onClose = vi.fn();
+    await using screen = await render(
+      <ExpandedImageDialog
+        preview={{
+          images: [
+            {
+              src: PIXEL,
+              name: "shot.png",
+              mimeType: "image/png",
+              edit: { file, name: "shot.png", mimeType: "image/png", save },
+            },
+            { src: PIXEL, name: "other.png" },
+          ],
+          index: 0,
+        }}
+        onClose={onClose}
+      />,
+      // The dialog renders no links and reads no route.
+      { router: false },
+    );
+    const image = screen.getByRole("img", { name: "shot.png", exact: true });
+    const caption = screen.getByText("shot.png (1/2)");
+    await expect.element(image).toBeVisible();
+    const rects = () =>
+      [image, caption].map((locator) => locator.element().getBoundingClientRect().toJSON());
+    const before = rects();
+
+    await userEvent.click(screen.getByRole("button", { name: "Draw on image" }));
+    await expect.element(screen.getByRole("button", { name: "Done" })).toHaveFocus();
+    expect(rects()).toEqual(before);
+    await expect
+      .element(screen.getByRole("button", { name: "Draw on image" }))
+      .toHaveAttribute("aria-pressed", "true");
+    await expect.element(screen.getByRole("button", { name: "Next media" })).toBeEnabled();
+
+    // The close button cancels the drawing and keeps the preview open.
+    await userEvent.click(screen.getByRole("button", { name: "Cancel drawing" }));
+    await expect.element(screen.getByRole("button", { name: "Done" })).not.toBeInTheDocument();
+    expect(rects()).toEqual(before);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
   });
 });

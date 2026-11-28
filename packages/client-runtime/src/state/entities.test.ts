@@ -98,17 +98,17 @@ describe("V2 client presentation", () => {
     ).toBeNull();
   });
 
-  it("presents no runtime for an imported thread bound to a provider thread that never ran", () => {
-    const shell = presentThreadShell(environmentId, {
+  it("keeps an imported thread that never ran out of Working", () => {
+    const imported = presentThreadShell(environmentId, {
       ...v2ThreadShell,
+      historyOrigin: "v1_import",
+      activeProviderThreadId: ProviderThreadId.make("provider-thread-imported"),
       latestRunId: null,
-      activeProviderThreadId: ProviderThreadId.make("provider-thread:claudeAgent:session"),
       activeRunId: null,
       status: "idle",
       pendingBackgroundTasks: [],
     });
-    // Sidebar and mobile list read runtime "idle" as Waiting and fold it into Working.
-    expect(shell.runtime).toBeNull();
+    expect(isThreadWorking(imported)).toBe(false);
   });
 
   it.each([

@@ -35,6 +35,8 @@ export interface ClaudeSkillDispatch {
 export function planClaudeSkillDispatch(
   prompt: string,
   skills: ReadonlyMap<string, ClaudeSkillTarget>,
+  /** Mentions before this offset, such as inline handoff history, stay plain text. */
+  mentionsFrom = 0,
 ): ClaudeSkillDispatch | undefined {
   // `$name` uses the composer's own pattern, so a rendered chip and a
   // dispatched skill are always the same set; a typed `/name` joins them.
@@ -43,8 +45,8 @@ export function planClaudeSkillDispatch(
     .flatMap((match) => {
       const name = match[2] ?? "";
       const skill = skills.get(name);
-      if (!skill) return [];
       const start = (match.index ?? 0) + (match[1]?.length ?? 0);
+      if (!skill || start < mentionsFrom) return [];
       const end = (match.index ?? 0) + match[0].length;
       return [{ name, skill, start, end, text: `/${name}`, noteArgs: undefined }];
     });
@@ -58,7 +60,7 @@ export function planClaudeSkillDispatch(
         args: comment.slice((match.index ?? 0) + match[0].length).trim(),
       }))
       .findLast((candidate) => candidate.skill !== undefined);
-    if (!mention?.skill) return [];
+    if (!mention?.skill || start < mentionsFrom) return [];
     const { name, skill, args } = mention;
     return [{ name, skill, start, end, text: prompt.slice(start, end), noteArgs: args }];
   });

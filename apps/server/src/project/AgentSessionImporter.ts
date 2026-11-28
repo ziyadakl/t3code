@@ -6,10 +6,11 @@ import {
   isRuntimeModeAbove,
   AgentSessionImportProjectChangedError,
   AgentSessionImportProjectNotFoundError,
-  AgentSessionImportSource,
+  type AgentSessionImportSource,
   AgentSessionScanError,
   AgentSessionSource,
   EventId,
+  MessageId,
   ProjectId,
   ProviderDriverKind,
   ThreadId,
@@ -17,7 +18,10 @@ import {
   type AgentSessionImportInput,
   type AgentSessionImportResult,
   type OrchestrationV2AppThread,
+  type OrchestrationV2ConversationMessage,
+  type OrchestrationV2DomainEvent,
   type OrchestrationV2ProviderThread,
+  type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
 import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
@@ -32,6 +36,9 @@ import * as Stream from "effect/Stream";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
+import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
+import * as ThreadCommandExecutor from "../orchestration-v2/ThreadCommandExecutor.ts";
 import * as ProviderSessionRuntime from "../persistence/ProviderSessionRuntime.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as AgentSessionScanner from "./AgentSessionScanner.ts";
@@ -43,14 +50,12 @@ import {
 } from "./ImportedThreadRecords.ts";
 import * as ProjectService from "./ProjectService.ts";
 
+const isProjectionStoreThreadNotFoundError = Schema.is(
+  ProjectionStore.ProjectionStoreThreadNotFoundError,
+);
+
 const CLAUDE_SESSION_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const decodeImportedTranscriptPayload = Schema.decodeUnknownOption(
-  Schema.Struct({
-    cwd: Schema.optional(Schema.String),
-    importedTranscripts: Schema.optional(Schema.Array(AgentSessionImportSource)),
-  }),
-);
 
 class AgentSessionUnresumableSessionError extends Schema.TaggedError<AgentSessionUnresumableSessionError>()(
   "AgentSessionUnresumableSessionError",
@@ -90,8 +95,146 @@ class AgentSessionThreadModifiedError extends Schema.TaggedError<AgentSessionThr
 export function latestImportedTranscript(
   runtimePayload: unknown,
 ): AgentSessionImportSource | undefined {
-  const payload = decodeImportedTranscriptPayload(runtimePayload);
+  const payload = AgentSessionScanner.decodeImportedTranscriptPayload(runtimePayload);
   return Option.isSome(payload) ? payload.value.importedTranscripts?.at(-1) : undefined;
+}
+
+// ACP imports read the history while holding the session-mutation lock, and an agent can
+// leave session/resume or initialize unanswered. Longer than session/load's own deadline.
+const NATIVE_HISTORY_READ_TIMEOUT = "2 minutes";
+
+/**
+ * Whether a thread bound to a native session still lacks its native history.
+ * Once a turn has run, the native session also holds that turn's messages, so
+ * its history can no longer be imported as run-less items.
+ */
+export function isNativeHistoryPending(input: {
+  readonly historyOrigin: OrchestrationV2AppThread["historyOrigin"];
+  readonly hasRun: boolean;
+}): boolean {
+  return input.historyOrigin !== "v1_import" && !input.hasRun;
+}
+
+// Native-history imports only; the transcript import writes its records in ImportedThreadRecords.ts.
+type HistoryMessage = Omit<AgentSessionScanner.AgentSessionThreadMessage, "role"> & {
+  readonly role: AgentSessionScanner.AgentSessionThreadMessage["role"] | "reasoning";
+};
+
+function messageEvents(input: {
+  readonly threadId: ThreadId;
+  readonly index: number;
+  readonly message: HistoryMessage;
+}): ReadonlyArray<OrchestrationV2DomainEvent> {
+  const ordinal = input.index + 1;
+  const suffix = String(input.index).padStart(6, "0");
+  const messageId = MessageId.make(`${input.threadId}:${suffix}`);
+  const turnItemId = TurnItemId.make(
+    `${IMPORT_EVENT_PREFIX}:turn-item:${input.threadId}:${suffix}`,
+  );
+  const at = dateTime(input.message.createdAt);
+  const common = {
+    id: turnItemId,
+    threadId: input.threadId,
+    runId: null,
+    nodeId: null,
+    providerThreadId: null,
+    providerTurnId: null,
+    nativeItemRef: null,
+    parentItemId: null,
+    ordinal,
+    status: "completed" as const,
+    title: null,
+    startedAt: at,
+    completedAt: at,
+    updatedAt: at,
+  };
+  const turnItemEvent = (payload: OrchestrationV2TurnItem): OrchestrationV2DomainEvent => ({
+    id: EventId.make(turnItemId),
+    type: "turn-item.updated",
+    threadId: input.threadId,
+    occurredAt: at,
+    payload,
+  });
+  if (input.message.role === "reasoning") {
+    return [
+      turnItemEvent({ ...common, type: "reasoning", text: input.message.text, streaming: false }),
+    ];
+  }
+  const message: OrchestrationV2ConversationMessage = {
+    createdBy: input.message.role === "user" ? "user" : "agent",
+    creationSource: "server",
+    id: messageId,
+    threadId: input.threadId,
+    runId: null,
+    nodeId: null,
+    role: input.message.role,
+    text: input.message.text,
+    attachments: [],
+    streaming: false,
+    createdAt: at,
+    updatedAt: at,
+  };
+  const turnItem: OrchestrationV2TurnItem =
+    input.message.role === "user"
+      ? {
+          ...common,
+          createdBy: "user",
+          creationSource: "server",
+          type: "user_message",
+          messageId,
+          inputIntent: "turn_start",
+          text: input.message.text,
+          attachments: [],
+        }
+      : {
+          ...common,
+          type: "assistant_message",
+          messageId,
+          text: input.message.text,
+          streaming: false,
+        };
+  return [
+    {
+      id: EventId.make(`${IMPORT_EVENT_PREFIX}:message:${input.threadId}:${suffix}`),
+      type: "message.updated",
+      threadId: input.threadId,
+      occurredAt: at,
+      payload: message,
+    },
+    turnItemEvent(turnItem),
+  ];
+}
+
+function historyTruncatedEvent(input: {
+  readonly threadId: ThreadId;
+  readonly at: DateTime.Utc;
+  readonly omittedMessageCount: number;
+}): OrchestrationV2DomainEvent {
+  const { threadId, at, omittedMessageCount } = input;
+  return {
+    id: EventId.make(`${IMPORT_EVENT_PREFIX}:history-truncated:${threadId}`),
+    type: "turn-item.updated",
+    threadId,
+    occurredAt: at,
+    payload: {
+      id: TurnItemId.make(`${IMPORT_EVENT_PREFIX}:history-truncated:${threadId}`),
+      threadId,
+      runId: null,
+      nodeId: null,
+      providerThreadId: null,
+      providerTurnId: null,
+      nativeItemRef: null,
+      parentItemId: null,
+      ordinal: 0,
+      status: "completed",
+      title: null,
+      startedAt: at,
+      completedAt: at,
+      updatedAt: at,
+      type: "system_notice",
+      message: `${omittedMessageCount} earlier ${omittedMessageCount === 1 ? "message was" : "messages were"} not imported. This thread keeps the first user message and the most recent history. The original session transcript is unchanged.`,
+    },
+  };
 }
 
 const make = Effect.gen(function* () {
@@ -101,6 +244,8 @@ const make = Effect.gen(function* () {
   const eventSink = yield* EventSink.EventSinkV2;
   const idAllocator = yield* IdAllocator.IdAllocatorV2;
   const runtimes = yield* ProviderSessionRuntime.ProviderSessionRuntimeRepository;
+  const registry = yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2;
+  const threadCommands = yield* ThreadCommandExecutor.ThreadCommandExecutor;
   const settingsService = yield* ServerSettings.ServerSettingsService;
   const ceiling = settingsService.managedPolicy?.limits?.maxRuntimeMode;
   const threadRecords = yield* makeImportedThreadRecords;
@@ -132,9 +277,10 @@ const make = Effect.gen(function* () {
 
   /**
    * Write one transcript's conversation as a settled T3 Code thread bound to the
-   * provider's native session, so the next turn resumes it. Returns false when the
-   * thread was already imported and only the transcript identity was refreshed, and null
-   * when `skipIfNativeOwned` found the native session owned by another thread.
+   * provider's native session, so the next turn resumes it. Returns null when the thread
+   * was already imported and took the transcript's new messages, or when `skipIfNativeOwned`
+   * found the native session owned by another thread; false when the already imported thread
+   * ran turns in T3 Code, so the transcript is left unrecorded.
    */
   const importThread = Effect.fn("importAgentThreadV2")(function* (input: {
     readonly projectId: ProjectId;
@@ -144,6 +290,8 @@ const make = Effect.gen(function* () {
     readonly source: AgentSessionImportSource;
     /** Existing worktree the session ran in; the thread runs there when set. */
     readonly worktreePath?: string;
+    /** The branch checked out in `worktreePath`. */
+    readonly branch?: string;
     /**
      * Keep the thread in the active list, sorted as if it last became active
      * at this time, instead of importing it settled.
@@ -181,7 +329,7 @@ const make = Effect.gen(function* () {
           thread.source === "claudeAgent"
             ? { threadId, resume: thread.providerSessionId }
             : { threadId: nativeThreadId },
-        runtimePayload: { cwd: input.workspaceRoot },
+        runtimePayload: { cwd: input.worktreePath ?? input.workspaceRoot },
       },
       { onConflict: "ignore" },
     );
@@ -197,9 +345,19 @@ const make = Effect.gen(function* () {
       if (existing.value.thread.historyOrigin !== "v1_import") {
         return yield* new AgentSessionThreadModifiedError({ threadId });
       }
+      // A transcript can change after the import. A thread T3 Code never ran a turn in takes
+      // its new messages; the transcript is recorded only once the thread holds them.
+      const untouched = yield* untouchedImport(threadId);
+      if (Option.isNone(untouched)) return false;
+      yield* threadRecords.syncImport({
+        threadId,
+        thread,
+        records: untouched.value,
+        append: true,
+      });
       yield* persistRuntime;
       yield* runtimes.recordImportedTranscript({ threadId, source });
-      return false;
+      return null;
     }
 
     const model = thread.model ?? DEFAULT_MODEL_BY_PROVIDER[driver] ?? DEFAULT_MODEL;
@@ -221,7 +379,7 @@ const make = Effect.gen(function* () {
       modelSelection: { instanceId: thread.providerInstanceId, model },
       runtimeMode,
       interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
-      branch: null,
+      branch: input.branch ?? null,
       worktreePath: input.worktreePath ?? null,
       linkedPullRequest: null,
       branchPullRequest: null,
@@ -283,30 +441,11 @@ const make = Effect.gen(function* () {
         },
         ...(thread.omittedMessageCount > 0
           ? [
-              {
-                id: EventId.make(`${IMPORT_EVENT_PREFIX}:history-truncated:${threadId}`),
-                type: "turn-item.updated" as const,
+              historyTruncatedEvent({
                 threadId,
-                occurredAt: createdAt,
-                payload: {
-                  id: TurnItemId.make(`${IMPORT_EVENT_PREFIX}:history-truncated:${threadId}`),
-                  threadId,
-                  runId: null,
-                  nodeId: null,
-                  providerThreadId: null,
-                  providerTurnId: null,
-                  nativeItemRef: null,
-                  parentItemId: null,
-                  ordinal: 0,
-                  status: "completed" as const,
-                  title: null,
-                  startedAt: createdAt,
-                  completedAt: createdAt,
-                  updatedAt: createdAt,
-                  type: "system_notice" as const,
-                  message: `${thread.omittedMessageCount} earlier ${thread.omittedMessageCount === 1 ? "message was" : "messages were"} not imported. This thread keeps the first user message and the most recent history. The original session transcript is unchanged.`,
-                },
-              },
+                at: createdAt,
+                omittedMessageCount: thread.omittedMessageCount,
+              }),
             ]
           : []),
         ...threadRecords.conversationEvents({
@@ -397,18 +536,21 @@ const make = Effect.gen(function* () {
           (cause) => new AgentSessionScanError({ operation: "read-projects", cause }),
         ),
       );
-    const completedSources = runtimeRows.flatMap((runtime) => {
-      const payload = decodeImportedTranscriptPayload(runtime.runtimePayload);
-      if (
-        Option.isNone(payload) ||
-        payload.value.cwd === undefined ||
-        normalizeProjectPathForComparison(payload.value.cwd) !==
-          normalizeProjectPathForComparison(project.workspaceRoot)
-      ) {
-        return [];
-      }
-      return payload.value.importedTranscripts ?? [];
-    });
+    // The thread's project owns its transcripts: a linked worktree import records the worktree as cwd.
+    const completedSources = (yield* Effect.forEach(runtimeRows, (runtime) => {
+      const imported = AgentSessionScanner.decodeImportedTranscriptPayload(
+        runtime.runtimePayload,
+      ).pipe(Option.flatMapNullishOr((payload) => payload.importedTranscripts));
+      if (Option.isNone(imported) || imported.value.length === 0) return Effect.succeed([]);
+      return orchestrator.getThreadRecords(runtime.threadId, []).pipe(
+        Effect.map(({ thread }) => (thread.projectId === input.projectId ? imported.value : [])),
+        Effect.catch((cause) =>
+          isProjectionStoreThreadNotFoundError(cause.cause)
+            ? Effect.succeed([])
+            : Effect.fail(new AgentSessionScanError({ operation: "read-projects", cause })),
+        ),
+      );
+    })).flat();
     const outcomes = scanner.recentThreads(project.workspaceRoot, completedSources);
     const importedThreadIds = new Set<ThreadId>();
     let importedCount = 0;
@@ -424,7 +566,6 @@ const make = Effect.gen(function* () {
         const threadId = importedThreadId(source);
         if (outcome._tag === "AlreadyImported") {
           importedThreadIds.add(threadId);
-          importedCount += 1;
           return;
         }
         if (outcome._tag === "Duplicate") {
@@ -440,6 +581,12 @@ const make = Effect.gen(function* () {
           threadId,
           thread: outcome.thread,
           source,
+          ...(outcome.worktree === null
+            ? {}
+            : {
+                worktreePath: outcome.worktree.path,
+                ...(outcome.worktree.branch === null ? {} : { branch: outcome.worktree.branch }),
+              }),
           skipIfNativeOwned: true,
           runtimeMode,
         }).pipe(
@@ -464,8 +611,107 @@ const make = Effect.gen(function* () {
     return { importedCount, skippedCount } satisfies AgentSessionImportResult;
   });
 
+  /**
+   * Loading a native session replays its history only into the adapter's own
+   * snapshot, so copy that snapshot into the thread as run-less history. The
+   * `v1_import` origin keeps it in forks and marks the import done, so a call
+   * after a failed read repairs the thread and any later call does nothing.
+   */
+  const importNativeHistory = Effect.fn("importNativeHistoryV2")(function* (input: {
+    readonly threadId: ThreadId;
+    readonly workspaceRoot: string;
+  }) {
+    const pendingThread = Effect.map(
+      orchestrator.getThreadRecords(input.threadId, ["providerThreads", "runs"]),
+      (records) =>
+        isNativeHistoryPending({
+          historyOrigin: records.thread.historyOrigin,
+          hasRun: records.runs.length > 0,
+        })
+          ? records
+          : null,
+    );
+    // Thread commands write whole thread rows, so hold their lock from the
+    // re-read through the write to keep both this marker and their changes.
+    const commit = (messages: ReadonlyArray<HistoryMessage>) =>
+      threadCommands.withLock(
+        input.threadId,
+        Effect.gen(function* () {
+          const current = yield* pendingThread;
+          if (current === null) return 0;
+          yield* eventSink.write({
+            events: [
+              ...messages.flatMap((message, index) =>
+                messageEvents({ threadId: input.threadId, index, message }),
+              ),
+              {
+                id: EventId.make(`${IMPORT_EVENT_PREFIX}:thread:${input.threadId}:native-history`),
+                type: "thread.metadata-updated",
+                threadId: input.threadId,
+                providerInstanceId: current.thread.providerInstanceId,
+                occurredAt: yield* DateTime.now,
+                payload: { ...current.thread, historyOrigin: "v1_import" },
+              },
+            ],
+          });
+          return messages.length;
+        }),
+      );
+    const records = yield* pendingThread;
+    if (records === null) return 0;
+    const { thread, providerThreads } = records;
+    const providerThread = providerThreads.find(
+      (candidate) => candidate.appThreadId === input.threadId && candidate.nativeThreadRef !== null,
+    );
+    const nativeThreadId = providerThread?.nativeThreadRef?.nativeId;
+    if (providerThread === undefined || nativeThreadId == null) return 0;
+    const providerSessionId = yield* idAllocator.allocate.providerSession({
+      providerInstanceId: providerThread.providerInstanceId,
+      threadId: input.threadId,
+    });
+    // The registry admits this open against sign-in changes, like any other open.
+    const adapter = yield* registry.get(thread.modelSelection.instanceId);
+    const snapshot = yield* adapter
+      .openSession({
+        threadId: input.threadId,
+        providerSessionId,
+        modelSelection: thread.modelSelection,
+        runtimePolicy: {
+          runtimeMode: thread.runtimeMode,
+          interactionMode: thread.interactionMode,
+          cwd: thread.worktreePath ?? input.workspaceRoot,
+        },
+        initialNativeThreadId: nativeThreadId,
+        ...(providerThread.nativeMetadata?.itemIdentityVersion === undefined
+          ? {}
+          : {
+              initialProviderItemIdentityVersion: providerThread.nativeMetadata.itemIdentityVersion,
+            }),
+      })
+      .pipe(
+        Effect.flatMap((session) => session.readThreadSnapshot({ providerThread })),
+        Effect.timeout(NATIVE_HISTORY_READ_TIMEOUT),
+        Effect.scoped,
+      );
+    const reasoningIds = new Set(snapshot.reasoningMessageIds);
+    const messages = snapshot.messages.flatMap((message) =>
+      (message.role === "user" || message.role === "assistant") && message.text.trim() !== ""
+        ? [
+            {
+              role: reasoningIds.has(message.id) ? ("reasoning" as const) : message.role,
+              text: message.text,
+              createdAt: DateTime.formatIso(message.createdAt),
+            },
+          ]
+        : [],
+    );
+    // Loading the session can take a while, and the thread is usable meanwhile.
+    return yield* commit(messages);
+  });
+
   return {
     importRecentAgentThreads,
+    importNativeHistory,
     importThread: (input: Omit<Parameters<typeof importThread>[0], "skipIfNativeOwned">) =>
       importThread(input).pipe(Effect.map((imported) => imported === true)),
     appendImportedMessages,
