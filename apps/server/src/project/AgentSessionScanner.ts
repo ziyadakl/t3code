@@ -2000,11 +2000,7 @@ export const make = Effect.gen(function* () {
           instance.environment,
           hostEnvironment,
         ).pipe(Effect.provideService(HostProcess.HomeDirectory, homeDir));
-        homePath = resolvePiSessionsDir(
-          environment,
-          piHome(environment, homeDir, platform),
-          path,
-        );
+        homePath = resolvePiSessionsDir(environment, piHome(environment, homeDir, platform), path);
       } else if (source === "claudeAgent") {
         const config = decodeClaudeSettings(instance.config ?? {});
         if (Option.isNone(config)) continue;
@@ -2543,22 +2539,31 @@ export const make = Effect.gen(function* () {
     const stats = yield* statOption(input.filePath);
     if (Option.isNone(stats) || stats.value.type !== "File") return Option.none();
     const identity = transcriptIdentity(input.filePath, stats.value);
-    const snapshot = yield* readTranscript(input.filePath, identity, input.source).pipe(
-      importReadLock.withPermits(1),
-    );
+    // One file per call, so it gets the whole decompression budget a scan starts with.
+    const decompressionBudget = { bytesRemaining: MAX_IMPORT_BYTES };
+    const snapshot = yield* readTranscript(
+      input.filePath,
+      identity,
+      input.source,
+      decompressionBudget,
+    ).pipe(importReadLock.withPermits(1));
     if (snapshot === null) return Option.none();
     const thread = parseAgentSessionRecords(
       {
         source: input.source,
         providerInstanceId: input.providerInstanceId,
-        fallbackSessionId: path.basename(input.filePath, ".jsonl"),
+        fallbackSessionId: path.basename(
+          input.filePath,
+          isCompressedTranscript(input.filePath) ? COMPRESSED_TRANSCRIPT_SUFFIX : ".jsonl",
+        ),
         lastActiveAtMs: identity.mtimeMs ?? DateTime.toEpochMillis(yield* DateTime.now),
         ...(input.allMessages === undefined ? {} : { allMessages: input.allMessages }),
       },
       snapshot.records,
       snapshot.claudeFields,
+      snapshot.droppedMessageCount,
     );
-    if (thread === null) return Option.none();
+    if (thread === null || thread === "empty") return Option.none();
     return Option.some({
       thread,
       source: {

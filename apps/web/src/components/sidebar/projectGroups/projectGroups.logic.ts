@@ -12,6 +12,8 @@ import {
   type SidebarV2TopStatusKind,
 } from "../../Sidebar.logic";
 import { sortInboxThreadsByReturn } from "@t3tools/client-runtime/state/thread-inbox";
+import { msg } from "gt-react";
+import { m, type MessageResolver } from "../../../i18n/messages";
 import { parseTimestampDate } from "../../../timestampFormat";
 import type { SidebarThreadSummary } from "../../../types";
 
@@ -249,20 +251,56 @@ export type SidebarTopStatusIcon =
  * badge and the mobile Live Activity/widgets.
  */
 const SIDEBAR_TOP_STATUS_DISPLAY = {
-  approval: { label: "Approval", icon: "approval", className: "text-warning-foreground" },
-  input: { label: "Input", icon: "input", className: "text-indigo-600 dark:text-indigo-300" },
+  approval: {
+    label: msg("Approval", { $context: "thread status" }),
+    icon: "approval",
+    className: "text-warning-foreground",
+  },
+  input: {
+    label: msg("Input", { $context: "thread status" }),
+    icon: "input",
+    className: "text-indigo-600 dark:text-indigo-300",
+  },
   // A guest is waiting on the owner.
-  request: { label: "Request", icon: "request", className: "text-guest-foreground" },
-  failed: { label: "Failed", icon: "failed", className: "text-error-foreground" },
-  limited: { label: "Limited", icon: "failed", className: "text-warning-foreground" },
-  woke: { label: "Woke", icon: "woke", className: "text-warning-foreground" },
-  done: { label: "Done", icon: "done", className: "text-success-foreground" },
+  request: {
+    label: msg("Request", { $context: "thread status" }),
+    icon: "request",
+    className: "text-guest-foreground",
+  },
+  failed: {
+    label: msg("Failed", { $context: "thread status" }),
+    icon: "failed",
+    className: "text-error-foreground",
+  },
+  limited: {
+    label: msg("Limited", { $context: "thread status" }),
+    icon: "failed",
+    className: "text-warning-foreground",
+  },
+  woke: {
+    label: msg("Woke", { $context: "thread status" }),
+    icon: "woke",
+    className: "text-warning-foreground",
+  },
+  done: {
+    label: msg("Done", { $context: "thread status" }),
+    icon: "done",
+    className: "text-success-foreground",
+  },
   // Waiting is calm background presence (post-settle background roster), not
   // active progress, so the label keeps full strength.
-  waiting: { label: "Waiting", icon: "waiting", className: "text-muted-foreground" },
+  waiting: {
+    label: msg("Waiting", { $context: "thread status" }),
+    icon: "waiting",
+    className: "text-muted-foreground",
+  },
   // No shimmer: a label that animates forever is noise in a sidebar full of
   // them (and repaints every vsync on high-refresh displays).
-  working: { label: "Working", icon: "working", className: "text-info-foreground" },
+  working: {
+    label: msg("Working", { $context: "thread status" }),
+    icon: "working",
+    className: "text-info-foreground",
+  },
 } as const satisfies Record<
   SidebarV2TopStatusKind,
   {
@@ -284,6 +322,7 @@ const PROJECT_GROUP_COUNT_ORDER = (
 export function resolveSidebarProjectGroupCounts(
   statusCounts: Readonly<Partial<Record<SidebarV2TopStatusKind, number>>>,
   options: { readonly open: boolean },
+  resolve: MessageResolver = m,
 ): Array<{
   readonly status: SidebarCountedStatus;
   readonly count: number;
@@ -294,7 +333,7 @@ export function resolveSidebarProjectGroupCounts(
   return PROJECT_GROUP_COUNT_ORDER.flatMap((status) => {
     const count = statusCounts[status] ?? 0;
     const { label, className } = SIDEBAR_TOP_STATUS_DISPLAY[status];
-    return count > 0 ? [{ status, count, label, className }] : [];
+    return count > 0 ? [{ status, count, label: resolve(label), className }] : [];
   });
 }
 

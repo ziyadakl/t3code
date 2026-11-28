@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
   EventId,
@@ -20,7 +21,7 @@ import * as ThreadArchiveQueries from "./ThreadArchiveQueries.ts";
 
 // Threads are written through ProjectionStore.apply; the queries read the same database.
 const layerSql = ThreadArchiveQueries.layer.pipe(
-  Layer.provideMerge(ProjectionStore.layer),
+  Layer.provideMerge(ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layerDigest))),
   Layer.provideMerge(SqlitePersistence.layerMemory),
 );
 const now = DateTime.makeUnsafe("2026-09-04T12:00:00Z");

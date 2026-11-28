@@ -1219,10 +1219,8 @@ function finalAnswerIds(feed: ReadonlyArray<ThreadFeedEntry>): ReadonlySet<Messa
 }
 
 /**
- * A settled run folds tool steps, thinking and one-line progress notes (see
- * `isFoldableProgressNote`); the terminal assistant message, final answers and other real
- * content stay.
- * A runless prompt (provider-native subagent, V1 import) folds like a run;
+ * A settled run folds tool steps, thinking and `isFoldableProgressNote` notes; the terminal
+ * assistant message and final answers stay. A runless prompt folds like a run, and
  * `runlessWorkActive` keeps the latest runless response open.
  */
 function deriveThreadFeedRunFolds(

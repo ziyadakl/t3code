@@ -347,7 +347,7 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
       const error = squashAtomCommandFailure(result);
       setThreadError(
         activeThreadId,
-        error instanceof Error ? error.message : "Failed to stop the dev server.",
+        error instanceof Error ? error.message : m(msg("Failed to stop the dev server.")),
       );
     }
   };

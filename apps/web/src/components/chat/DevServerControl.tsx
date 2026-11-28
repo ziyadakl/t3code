@@ -1,4 +1,5 @@
 import type { ProjectScript } from "@t3tools/contracts";
+import { T, useGT } from "gt-react";
 import { PlayIcon, ScrollTextIcon, SquareIcon } from "lucide-react";
 
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -31,11 +32,14 @@ export function DevServerControl({
   onStop,
   onShowOutput,
 }: DevServerControlProps) {
-  const toggleLabel = running ? `Stop ${script.name}` : `Start ${script.name}`;
+  const gt = useGT();
+  const toggleLabel = running
+    ? gt("Stop {name}", { name: script.name })
+    : gt("Start {name}", { name: script.name });
   return (
     <div
       role="group"
-      aria-label="Dev server"
+      aria-label={gt("Dev server")}
       // A lone toggle is a plain row; the split surface only joins two halves.
       className={hasOutput ? THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS : "flex w-full"}
     >
@@ -65,7 +69,9 @@ export function DevServerControl({
             />
           ) : null}
         </TooltipTrigger>
-        <TooltipPopup side="top">{running ? "Stop the dev server" : script.command}</TooltipPopup>
+        <TooltipPopup side="top">
+          {running ? gt("Stop the dev server") : script.command}
+        </TooltipPopup>
       </Tooltip>
       {hasOutput ? (
         <>
@@ -77,14 +83,16 @@ export function DevServerControl({
                   size="sm"
                   variant="ghost"
                   part="secondary"
-                  aria-label="Show dev server output"
+                  aria-label={gt("Show dev server output")}
                   onClick={onShowOutput}
                 />
               }
             >
               <ScrollTextIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} />
             </TooltipTrigger>
-            <TooltipPopup side="top">Show output</TooltipPopup>
+            <TooltipPopup side="top">
+              <T>Show output</T>
+            </TooltipPopup>
           </Tooltip>
         </>
       ) : null}

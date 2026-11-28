@@ -1225,7 +1225,10 @@ it.effect("imports a transcript with background tool calls as a thread at rest",
     lastActiveAtMs: Date.parse("2026-09-01T10:00:04.000Z"),
     contents,
   });
-  const storeLayer = ProjectionStore.layer.pipe(Layer.provideMerge(SqlitePersistence.layerMemory));
+  const storeLayer = ProjectionStore.layer.pipe(
+    Layer.provide(NodeCrypto.layerDigest),
+    Layer.provideMerge(SqlitePersistence.layerMemory),
+  );
   const importerLayer = Layer.unwrap(
     Effect.gen(function* () {
       const store = yield* ProjectionStore.ProjectionStoreV2;
@@ -1384,7 +1387,10 @@ const storeBackedImporter = (input?: {
   readonly scanner?: Partial<AgentSessionScanner.AgentSessionScanner["Service"]>;
   readonly runtimes?: Partial<ProviderSessionRuntime.ProviderSessionRuntimeRepository["Service"]>;
 }) => {
-  const storeLayer = ProjectionStore.layer.pipe(Layer.provideMerge(SqlitePersistence.layerMemory));
+  const storeLayer = ProjectionStore.layer.pipe(
+    Layer.provide(NodeCrypto.layerDigest),
+    Layer.provideMerge(SqlitePersistence.layerMemory),
+  );
   const runtimesLayer = Layer.mock(ProviderSessionRuntime.ProviderSessionRuntimeRepository)({
     upsert: () => Effect.void,
     recordImportedTranscript: () => Effect.void,

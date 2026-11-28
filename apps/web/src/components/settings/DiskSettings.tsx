@@ -11,6 +11,7 @@ import type {
   StorageOverviewCategoryKey,
   StorageOverviewWorktree,
 } from "@t3tools/contracts";
+import { msg, T, useGT, useMessages } from "gt-react";
 import { Trash2Icon } from "lucide-react";
 import { useState } from "react";
 
@@ -39,11 +40,11 @@ import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
 import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
 
 const CATEGORY_LABELS: Readonly<Record<StorageOverviewCategoryKey, string>> = {
-  worktrees: "Worktrees",
-  runtime: "Runtime",
-  database: "Database",
-  logs: "Logs",
-  other: "Other",
+  worktrees: msg("Worktrees"),
+  runtime: msg("Runtime"),
+  database: msg("Database"),
+  logs: msg("Logs"),
+  other: msg("Other"),
 };
 
 // Foreground at stepped opacities, so the bar follows the theme.
@@ -56,11 +57,13 @@ const SEGMENT_CLASSES = [
 ] as const;
 
 function DiskBar({ overview }: { overview: StorageOverview }) {
+  const gt = useGT();
+  const m = useMessages();
   return (
     <div className="space-y-2.5 px-3 py-3 sm:px-4">
       <div
         role="img"
-        aria-label="Disk use by category"
+        aria-label={gt("Disk use by category")}
         className="flex h-1.5 gap-px overflow-hidden rounded-full bg-muted"
       >
         {overview.categories.map((category, index) => (
@@ -84,7 +87,7 @@ function DiskBar({ overview }: { overview: StorageOverview }) {
                 SEGMENT_CLASSES[index] ?? SEGMENT_CLASSES[SEGMENT_CLASSES.length - 1],
               )}
             />
-            {CATEGORY_LABELS[category.key]}
+            {m(CATEGORY_LABELS[category.key])}
             <span className="tabular-nums text-foreground">{formatBytes(category.bytes)}</span>
           </li>
         ))}
@@ -109,6 +112,7 @@ function WorktreeRow({
   const canDelete = useAtomValue(
     serverEnvironment.removeStorageWorktree.permissionAtom(environmentId),
   );
+  const gt = useGT();
   const name = worktreeName(worktree);
   return (
     <div className="px-3 py-2.5 sm:px-4">
@@ -124,14 +128,16 @@ function WorktreeRow({
                 <Button
                   size="icon-xs"
                   variant="ghost-destructive"
-                  aria-label={`Delete worktree ${name}`}
+                  aria-label={gt("Delete worktree {name}", { name })}
                   onClick={() => onDelete(worktree)}
                 >
                   <Trash2Icon />
                 </Button>
               }
             />
-            <TooltipPopup side="top">Delete worktree</TooltipPopup>
+            <TooltipPopup side="top">
+              <T>Delete worktree</T>
+            </TooltipPopup>
           </Tooltip>
         ) : null}
       </div>
@@ -168,11 +174,13 @@ function WhatStays({ worktree }: { worktree: StorageOverviewWorktree }) {
   if (!hasThreads && !hasBranch) return null;
   return (
     <AlertDialogDescription>
-      {hasThreads && hasBranch
-        ? "Its threads and branch stay; a thread rebuilds the folder when you message it."
-        : hasThreads
-          ? "Its threads stay."
-          : "Its branch stays."}
+      {hasThreads && hasBranch ? (
+        <T>Its threads and branch stay; a thread rebuilds the folder when you message it.</T>
+      ) : hasThreads ? (
+        <T>Its threads stay.</T>
+      ) : (
+        <T>Its branch stays.</T>
+      )}
     </AlertDialogDescription>
   );
 }
@@ -192,6 +200,7 @@ function DeleteWorktreeDialog({
   onCancel: () => void;
   onConfirm: (worktree: StorageOverviewWorktree, action: DeleteAction) => void;
 }) {
+  const gt = useGT();
   // Keep the last worktree so the dialog does not change while it fades out.
   const [shown, setShown] = useState(worktree);
   if (worktree !== null && worktree !== shown) setShown(worktree);
@@ -206,19 +215,27 @@ function DeleteWorktreeDialog({
     >
       <AlertDialogPopup>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete worktree?</AlertDialogTitle>
+          <AlertDialogTitle>
+            <T>Delete worktree?</T>
+          </AlertDialogTitle>
           {shown === null ? null : <WhatStays worktree={shown} />}
           {uncommitted > 0 ? (
             <p className="text-sm text-destructive">
               {canSave
-                ? `Delete loses ${uncommitted} uncommitted ${uncommitted === 1 ? "file" : "files"}.`
-                : `${uncommitted} uncommitted ${uncommitted === 1 ? "file" : "files"} will be lost.`}
+                ? gt(
+                    "{count, plural, one {Delete loses {count} uncommitted file.} other {Delete loses {count} uncommitted files.}}",
+                    { count: uncommitted },
+                  )
+                : gt(
+                    "{count, plural, one {{count} uncommitted file will be lost.} other {{count} uncommitted files will be lost.}}",
+                    { count: uncommitted },
+                  )}
             </p>
           ) : null}
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogClose render={<Button variant="outline" disabled={pending !== null} />}>
-            Cancel
+            <T>Cancel</T>
           </AlertDialogClose>
           <Button
             variant="destructive"
@@ -226,7 +243,7 @@ function DeleteWorktreeDialog({
             onClick={() => shown !== null && onConfirm(shown, "delete")}
           >
             {pending === "delete" ? <Spinner /> : null}
-            Delete
+            <T>Delete</T>
           </Button>
           {canSave ? (
             <Button
@@ -234,7 +251,7 @@ function DeleteWorktreeDialog({
               onClick={() => shown !== null && onConfirm(shown, "save")}
             >
               {pending === "save" ? <Spinner /> : null}
-              Save &amp; delete
+              <T>Save &amp; delete</T>
             </Button>
           ) : null}
         </AlertDialogFooter>
@@ -250,6 +267,7 @@ function MachineStorage({
   environmentId: EnvironmentId;
   heading: string | null;
 }) {
+  const gt = useGT();
   // The server caches for a minute; the refresh button asks it to measure again.
   const [forced, setForced] = useState(false);
   const { data, error, isPending, refresh } = useEnvironmentQuery(
@@ -284,7 +302,7 @@ function MachineStorage({
       const failure = squashAtomCommandFailure(result);
       toastManager.add({
         type: "error",
-        title: "Could not delete worktree",
+        title: gt("Could not delete worktree"),
         description: failure instanceof Error ? failure.message : String(failure),
       });
       // The refusal usually means the list is out of date: close, and measure again.
@@ -300,7 +318,7 @@ function MachineStorage({
       )}
       <SettingsSection
         id="disk-overview"
-        title="Disk"
+        title={gt("Disk")}
         headerAction={
           <div className="flex items-center gap-2">
             {isPending ? (
@@ -316,7 +334,7 @@ function MachineStorage({
                   <Button
                     size="icon-xs"
                     variant="ghost-muted"
-                    aria-label="Refresh"
+                    aria-label={gt("Refresh")}
                     disabled={isPending}
                     onClick={refreshNow}
                   >
@@ -324,7 +342,9 @@ function MachineStorage({
                   </Button>
                 }
               />
-              <TooltipPopup side="top">Refresh</TooltipPopup>
+              <TooltipPopup side="top">
+                <T>Refresh</T>
+              </TooltipPopup>
             </Tooltip>
           </div>
         }
@@ -336,9 +356,11 @@ function MachineStorage({
         ) : null}
       </SettingsSection>
       {data === null ? null : (
-        <SettingsSection id="disk-worktrees" title="Worktrees">
+        <SettingsSection id="disk-worktrees" title={gt("Worktrees")}>
           {data.worktrees.length === 0 ? (
-            <p className="px-3 py-3 text-sm text-muted-foreground sm:px-4">No worktrees</p>
+            <p className="px-3 py-3 text-sm text-muted-foreground sm:px-4">
+              <T>No worktrees</T>
+            </p>
           ) : (
             data.worktrees.map((worktree) => (
               <WorktreeRow

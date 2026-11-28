@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import {
   CommandId,
@@ -39,7 +40,7 @@ const layerDatabase = SqlitePersistence.layerMemory;
 // No effect worker: runs stay unstarted, so Stop ends them without a provider.
 const layerTest = Layer.mergeAll(
   layerDatabase,
-  ProjectionStore.layer.pipe(Layer.provide(layerDatabase)),
+  ProjectionStore.layer.pipe(Layer.provide(layerDatabase), Layer.provide(NodeCrypto.layerDigest)),
   ProviderReplayHarness.layerWithRegistry(
     { name: "thread-rewind" },
     ProviderAdapterRegistry.layerFromAdapters([adapter]),
@@ -221,7 +222,7 @@ const makeRollbackRecordingLayer = (
   } as unknown as ProviderAdapter.ProviderAdapterV2["Service"];
   return Layer.mergeAll(
     layerDatabase,
-    ProjectionStore.layer.pipe(Layer.provide(layerDatabase)),
+    ProjectionStore.layer.pipe(Layer.provide(layerDatabase), Layer.provide(NodeCrypto.layerDigest)),
     ProviderReplayHarness.layerWithRegistry(
       { name: "thread-rewind-rollback" },
       ProviderAdapterRegistry.layerFromAdapters([recordingAdapter]),

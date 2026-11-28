@@ -8,7 +8,9 @@ import type {
 } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { SidebarProjectSortOrder } from "@t3tools/contracts/settings";
+import { msg } from "gt-react";
 
+import { m, type MessageResolver } from "../../i18n/messages";
 import { buildSidebarProjectSnapshots } from "../../sidebarProjectGrouping";
 import { legacyProjectCwdPreferenceKey } from "../../uiStateStore";
 import { orderItemsByPreferredIds, sortSidebarV2ProjectGroups } from "../Sidebar.logic";
@@ -83,19 +85,35 @@ export function isDraftSessionInSidebarScope(
 // Label of the project scope trigger. A saved project scope that the machine
 // filter hides is kept, not cleared, so the label says it is paused rather
 // than reading like "All projects".
-export function sidebarProjectScopeTriggerLabel(input: {
-  readonly projectScopeKey: string | null;
-  readonly scopedProjectName: string | null;
-  readonly savedProjectName: string | null;
-  readonly environmentFilterLabel: string | null;
-}): string {
+export function sidebarProjectScopeTriggerLabel(
+  input: {
+    readonly projectScopeKey: string | null;
+    readonly scopedProjectName: string | null;
+    readonly savedProjectName: string | null;
+    readonly environmentFilterLabel: string | null;
+  },
+  resolve: MessageResolver = m,
+): string {
   if (input.scopedProjectName !== null) {
-    return `Filter threads by project: ${input.scopedProjectName}`;
+    return resolve(
+      msg("Filter threads by project: {project}", { project: input.scopedProjectName }),
+    );
   }
   if (input.projectScopeKey !== null && input.environmentFilterLabel !== null) {
-    return `Project filter paused: ${input.savedProjectName ?? "the saved project"} is not on ${input.environmentFilterLabel}`;
+    return input.savedProjectName === null
+      ? resolve(
+          msg("Project filter paused: the saved project is not on {machine}", {
+            machine: input.environmentFilterLabel,
+          }),
+        )
+      : resolve(
+          msg("Project filter paused: {project} is not on {machine}", {
+            project: input.savedProjectName,
+            machine: input.environmentFilterLabel,
+          }),
+        );
   }
-  return "Filter threads by project";
+  return resolve(msg("Filter threads by project"));
 }
 
 /**

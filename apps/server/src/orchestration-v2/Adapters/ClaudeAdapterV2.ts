@@ -2417,27 +2417,33 @@ export const layerQueryRunner: Layer.Layer<
           return toolUseId;
         },
       ),
-      subagentModel: Effect.fn("ClaudeAgentSdkQueryRunner.subagentModel")(function* (
-        input: ClaudeAgentSdkSubagentLookupInput,
-      ) {
-        const messages = yield* Effect.tryPromise({
-          try: () =>
-            getSubagentMessages(
-              input.sessionId,
-              input.agentId,
-              input.dir === null ? {} : { dir: input.dir },
-            ),
-          catch: (cause) => queryRunnerError(cause, "getSubagentMessages"),
-        });
-        return (
-          messages
-            .toReversed()
-            .flatMap((message) =>
-              message.type === "assistant" ? [text(field(message.message, "model"))] : [],
-            )
-            .find((model) => model !== undefined) ?? null
-        );
-      }),
+      subagentModel: Effect.fn("ClaudeAgentSdkQueryRunner.subagentModel")(
+        function* (input: ClaudeAgentSdkSubagentLookupInput) {
+          // Read through the worker so the instance's CLAUDE_CONFIG_DIR locates the transcript.
+          const stdout = yield* runClaudeWorker({
+            method: "getSubagentMessages",
+            sessionId: input.sessionId,
+            options: {
+              agentId: input.agentId,
+              ...(input.dir === null ? {} : { dir: input.dir }),
+            },
+            environment: input.environment,
+          }).pipe(
+            Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+            Effect.provideService(Path.Path, path),
+          );
+          const messages = yield* decodeClaudeHistoryMessages(stdout);
+          return (
+            messages
+              .toReversed()
+              .flatMap((message) =>
+                message.type === "assistant" ? [text(message.message.model)] : [],
+              )
+              .find((model) => model !== undefined) ?? null
+          );
+        },
+        Effect.mapError((cause) => queryRunnerError(cause, "getSubagentMessages")),
+      ),
       assertComplete: Effect.void,
     });
   }),
@@ -3609,7 +3615,9 @@ export const makeClaudeUserMessageWithAttachments = Effect.fnUntraced(function* 
   // so it can neither trigger a skill nor become the skill's ARGUMENTS.
   // providerMessageTextWithAttachmentPaths only ever appends to input.text.
   const dispatch =
-    input.skills === undefined ? undefined : planClaudeSkillDispatch(input.text, input.skills, input.skillMentionsFrom);
+    input.skills === undefined
+      ? undefined
+      : planClaudeSkillDispatch(input.text, input.skills, input.skillMentionsFrom);
   const attachmentContext = textWithAttachmentPaths.slice(input.text.length).trim();
   const leadingText = [dispatch?.leadingText, attachmentContext]
     .filter((text) => text !== undefined && text.length > 0)
@@ -8143,6 +8151,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               sessionId: nativeThreadId,
               agentId: taskId,
               dir: context.input.runtimePolicy.cwd,
+              environment: adapterOptions.environment,
               threadId: context.input.threadId,
               providerSessionId: input.providerSessionId,
             })

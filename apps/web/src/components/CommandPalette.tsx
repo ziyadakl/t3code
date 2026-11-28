@@ -1480,7 +1480,7 @@ function OpenCommandPaletteDialog(props: {
         kind: "action",
         value: "action:resume-claude-session:none",
         searchTerms: [],
-        title: "No Claude sessions to resume in this project",
+        title: gt("No Claude sessions to resume in this project"),
         icon: <HistoryIcon className={ITEM_ICON_CLASS} />,
         disabled: true,
         run: async () => {},
@@ -1491,7 +1491,7 @@ function OpenCommandPaletteDialog(props: {
         kind: "action",
         value: "action:resume-claude-session:show-archived",
         searchTerms: ["archived", "show archived"],
-        title: "Show archived sessions",
+        title: gt("Show archived sessions"),
         icon: <HistoryIcon className={ITEM_ICON_CLASS} />,
         keepOpen: true,
         secondary: true,
@@ -1500,7 +1500,7 @@ function OpenCommandPaletteDialog(props: {
     }
     pushPaletteView({
       addonIcon: <HistoryIcon className={ADDON_ICON_CLASS} />,
-      groups: [{ value: "claude-sessions", label: "Claude sessions", items }],
+      groups: [{ value: "claude-sessions", label: gt("Claude sessions"), items }],
     });
   }
 
@@ -1707,8 +1707,8 @@ function OpenCommandPaletteDialog(props: {
       kind: "action",
       value: "action:resume-claude-session",
       searchTerms: ["resume", "claude", "session", "import", "desktop", "cli", "continue"],
-      title: "Resume a Claude session",
-      description: "From the Claude desktop app or terminal, in this project",
+      title: gt("Resume a Claude session"),
+      description: gt("From the Claude desktop app or terminal, in this project"),
       icon: <HistoryIcon className={ITEM_ICON_CLASS} />,
       keepOpen: true,
       run: () => openResumePicker(projectRef, false),

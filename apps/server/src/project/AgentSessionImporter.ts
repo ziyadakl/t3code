@@ -276,11 +276,9 @@ const make = Effect.gen(function* () {
   });
 
   /**
-   * Write one transcript's conversation as a settled T3 Code thread bound to the
-   * provider's native session, so the next turn resumes it. Returns null when the thread
-   * was already imported and took the transcript's new messages, or when `skipIfNativeOwned`
-   * found the native session owned by another thread; false when the already imported thread
-   * ran turns in T3 Code, so the transcript is left unrecorded.
+   * Write one transcript as a settled thread bound to its native session. Returns "updated"
+   * when an imported thread took the new messages; null when `skipIfNativeOwned` found another
+   * owner; false when the imported thread ran turns in T3 Code, leaving the transcript unrecorded.
    */
   const importThread = Effect.fn("importAgentThreadV2")(function* (input: {
     readonly projectId: ProjectId;
@@ -357,7 +355,7 @@ const make = Effect.gen(function* () {
       });
       yield* persistRuntime;
       yield* runtimes.recordImportedTranscript({ threadId, source });
-      return null;
+      return "updated" as const;
     }
 
     const model = thread.model ?? DEFAULT_MODEL_BY_PROVIDER[driver] ?? DEFAULT_MODEL;
@@ -590,7 +588,6 @@ const make = Effect.gen(function* () {
           skipIfNativeOwned: true,
           runtimeMode,
         }).pipe(
-          Effect.map((result) => (result === null ? null : true)),
           Effect.catch((cause) =>
             Effect.logWarning("Could not import an agent session", {
               provider: outcome.thread.source,
@@ -602,6 +599,8 @@ const make = Effect.gen(function* () {
         if (imported === true) {
           importedThreadIds.add(threadId);
           importedCount += 1;
+        } else if (imported === "updated") {
+          importedThreadIds.add(threadId);
         } else if (imported === false) {
           skippedCount += 1;
         }

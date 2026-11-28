@@ -153,6 +153,7 @@ const recordingSession = (written: Array<string>) =>
           },
         } as unknown as Session),
       clearCookies: () => Effect.die("unused"),
+      cookiesCleared: () => Effect.die("unused"),
       clearCache: () => Effect.die("unused"),
     }),
   );

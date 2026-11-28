@@ -21,7 +21,9 @@ import { ClaudeOrchestratorReplayHarness } from "../Adapters/ClaudeAdapterV2.tes
 import * as EventSink from "../EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as Orchestrator from "../Orchestrator.ts";
+import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
 import * as ThreadCodeRewindService from "../ThreadCodeRewindService.ts";
+import * as ThreadCommandExecutor from "../ThreadCommandExecutor.ts";
 import { provideDeterministicTestRuntime } from "./DeterministicRuntime.ts";
 import { claudeTurnRunInT3Code } from "./ImportedThreadFixtures.ts";
 import {
@@ -328,6 +330,9 @@ const runImportedRewind = (input: {
               Layer.mock(ProjectService.ProjectService)({}),
               runtimes,
               IdAllocator.layer,
+              // Native-history loading is the only registry use, and these imports skip it.
+              Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
+              ThreadCommandExecutor.layer,
             ),
           ),
           Layer.provideMerge(

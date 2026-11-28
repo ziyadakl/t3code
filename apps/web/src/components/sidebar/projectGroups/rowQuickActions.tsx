@@ -6,6 +6,7 @@
  */
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import type { EnvironmentId } from "@t3tools/contracts";
+import { T, useGT } from "gt-react";
 import { CheckIcon, XIcon } from "lucide-react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import { cn } from "~/lib/utils";
@@ -61,6 +62,7 @@ function SidebarRowQuickActions(props: {
   onSettle: (event: ReactMouseEvent) => void;
   onActionPointerDown: (event: ReactPointerEvent) => void;
 }) {
+  const gt = useGT();
   const { actions } = props;
   if (actions.length === 0) return null;
   return (
@@ -78,7 +80,7 @@ function SidebarRowQuickActions(props: {
             render={
               <button
                 type="button"
-                aria-label="Discard draft"
+                aria-label={gt("Discard draft")}
                 onClick={props.onDiscardDraft}
                 className="inline-flex cursor-pointer items-center rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
               />
@@ -86,7 +88,9 @@ function SidebarRowQuickActions(props: {
           >
             <XIcon className="size-3.5" />
           </TooltipTrigger>
-          <TooltipPopup side="top">Discard draft</TooltipPopup>
+          <TooltipPopup side="top">
+            <T>Discard draft</T>
+          </TooltipPopup>
         </Tooltip>
       ) : null}
       {actions.includes("snooze") ? (
@@ -104,7 +108,7 @@ function SidebarRowQuickActions(props: {
             render={
               <button
                 type="button"
-                aria-label="Settle thread"
+                aria-label={gt("Settle thread")}
                 onClick={props.onSettle}
                 onPointerDown={props.onActionPointerDown}
                 className="-mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
@@ -112,9 +116,11 @@ function SidebarRowQuickActions(props: {
             }
           >
             <CheckIcon className="size-3.5" />
-            {props.slim ? null : "Settle"}
+            {props.slim ? null : <T>Settle</T>}
           </TooltipTrigger>
-          <TooltipPopup>Settle thread</TooltipPopup>
+          <TooltipPopup>
+            <T>Settle thread</T>
+          </TooltipPopup>
         </Tooltip>
       ) : null}
     </span>

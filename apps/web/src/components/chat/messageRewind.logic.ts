@@ -16,6 +16,9 @@ import {
   threadRewindRestores,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
+import { msg } from "gt-react";
+
+import { m } from "~/i18n/messages";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { deriveRevertTurnCountByUserMessageId, type TimelineEntry } from "../../session-logic";
 import { orchestrationEnvironment } from "../../state/orchestration";
@@ -60,7 +63,7 @@ export function messageRewindBlockedReason(
   runs: ReadonlyArray<Pick<OrchestrationV2Run, "status" | "queueHeld">>,
 ): string | null {
   return runs.some((run) => run.status === "queued")
-    ? "Send or remove your queued messages before rewinding."
+    ? m(msg("Send or remove your queued messages before rewinding."))
     : null;
 }
 
@@ -242,7 +245,7 @@ export function deriveMessageRewindTargets(input: {
     return deriveRevertTurnCountByUserMessageId({
       timelineEntries: input.timelineEntries,
       checkpoints: input.turnDiffSummaries,
-      threadStartCheckpointReady: input.threadStartCheckpointReady === true,
+      threadStartCheckpointAvailable: input.threadStartCheckpointReady === true,
       availableRevertTurnCounts: input.availableRevertTurnCounts,
       unsettledRunId: input.unsettledRunId ?? null,
     });

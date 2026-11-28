@@ -1,4 +1,5 @@
 import type { BrowserImportSource } from "@t3tools/contracts";
+import { T, useGT } from "gt-react";
 import { XIcon } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
@@ -24,25 +25,28 @@ export function PreviewCookieImportBanner({
   readonly onChoose: (source: BrowserImportSource) => void;
   readonly onDismiss: () => void;
 }) {
+  const gt = useGT();
   const only = singleImportableSource(sources);
   return (
     <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-1.5">
       <p className="line-clamp-2 min-w-0 flex-1 text-xs text-pretty text-muted-foreground">
-        Stay signed in to your sites by importing cookies from your browser.
+        <T>Stay signed in to your sites by importing cookies from your browser.</T>
       </p>
       {only ? (
         <Button size="xs" onClick={() => onChoose(only)}>
-          Import cookies
+          <T>Import cookies</T>
         </Button>
       ) : (
         <Menu onOpenChange={(open) => open && loadSources()}>
-          <MenuTrigger render={<Button size="xs" />}>Import cookies</MenuTrigger>
+          <MenuTrigger render={<Button size="xs" />}>
+            <T>Import cookies</T>
+          </MenuTrigger>
           <MenuPopup align="end">
             <BrowserImportSourceItems sources={sources} onChoose={onChoose} />
           </MenuPopup>
         </Menu>
       )}
-      <Button size="icon-xs" variant="ghost-muted" aria-label="Dismiss" onClick={onDismiss}>
+      <Button size="icon-xs" variant="ghost-muted" aria-label={gt("Dismiss")} onClick={onDismiss}>
         <XIcon />
       </Button>
     </div>

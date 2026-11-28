@@ -1,4 +1,5 @@
 import type { ThreadRewindChoice } from "@t3tools/contracts";
+import { msg, T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
 import { Button } from "../ui/button";
@@ -16,11 +17,11 @@ import type { MessageRewindMenuRow } from "./messageRewind.logic";
 
 /** Claude Code's `/rewind` menu labels. */
 const REWIND_CHOICE_LABELS: Record<ThreadRewindChoice, string> = {
-  "code-and-conversation": "Restore code and conversation",
-  conversation: "Restore conversation",
-  code: "Restore code",
-  "summarize-from": "Summarize from here",
-  "summarize-up-to": "Summarize up to here",
+  "code-and-conversation": msg("Restore code and conversation"),
+  conversation: msg("Restore conversation"),
+  code: msg("Restore code"),
+  "summarize-from": msg("Summarize from here"),
+  "summarize-up-to": msg("Summarize up to here"),
 };
 
 const isSummarizeChoice = (choice: ThreadRewindChoice) =>
@@ -42,6 +43,8 @@ export function RewindDialog(props: {
   /** "Never mind", Escape or a click outside: closes with no change. */
   onCancel: () => void;
 }) {
+  const gt = useGT();
+  const m = useMessages();
   const [summarizeChoice, setSummarizeChoice] = useState<ThreadRewindChoice | null>(null);
   const [instructions, setInstructions] = useState("");
   const close = () => {
@@ -64,11 +67,15 @@ export function RewindDialog(props: {
     >
       <DialogPopup>
         <DialogHeader>
-          <DialogTitle>Rewind</DialogTitle>
+          <DialogTitle>
+            <T>Rewind</T>
+          </DialogTitle>
           <DialogDescription>
             {summarizeChoice === null
-              ? "Go back to before this message."
-              : `${REWIND_CHOICE_LABELS[summarizeChoice]}. Your files stay as they are.`}
+              ? gt("Go back to before this message.")
+              : gt("{choice}. Your files stay as they are.", {
+                  choice: m(REWIND_CHOICE_LABELS[summarizeChoice]),
+                })}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
@@ -86,11 +93,11 @@ export function RewindDialog(props: {
                       : choose(choice, undefined)
                   }
                 >
-                  {REWIND_CHOICE_LABELS[choice]}
+                  {m(REWIND_CHOICE_LABELS[choice])}
                 </Button>
               ))}
               <Button variant="ghost" size="lg" onClick={close}>
-                Never mind
+                <T>Never mind</T>
               </Button>
               {/* Below the buttons, so a note that changes length moves none of them. */}
               {props.note ? <p className="text-muted-foreground text-sm">{props.note}</p> : null}
@@ -98,8 +105,8 @@ export function RewindDialog(props: {
           ) : (
             <Textarea
               autoFocus
-              aria-label="Summary instructions"
-              placeholder="Add context (optional)"
+              aria-label={gt("Summary instructions")}
+              placeholder={gt("Add context (optional)")}
               value={instructions}
               onChange={(event) => setInstructions(event.target.value)}
             />
@@ -108,7 +115,7 @@ export function RewindDialog(props: {
         {summarizeChoice === null ? null : (
           <DialogFooter>
             <Button variant="outline" onClick={() => setSummarizeChoice(null)}>
-              Back
+              <T>Back</T>
             </Button>
             <Button
               onClick={() => {
@@ -116,7 +123,7 @@ export function RewindDialog(props: {
                 choose(summarizeChoice, text.length === 0 ? undefined : text);
               }}
             >
-              Summarize
+              <T>Summarize</T>
             </Button>
           </DialogFooter>
         )}

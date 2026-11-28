@@ -30,7 +30,6 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Cookies from "effect/http/Cookies";
 import * as HttpEffect from "effect/http/HttpEffect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
@@ -337,6 +336,7 @@ export const layer = HttpApiBuilder.group(
               device: trustedDevice.value,
             });
             yield* appendSessionCookie(
+              request,
               sessions.cookieName,
               issued.sessionToken,
               issued.response.expiresAt,

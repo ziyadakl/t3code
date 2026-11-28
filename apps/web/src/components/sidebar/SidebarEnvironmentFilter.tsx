@@ -4,6 +4,7 @@
  * caller renders it only when more than one machine is known.
  */
 import type { EnvironmentId, EnvironmentMachineKind } from "@t3tools/contracts";
+import { T, useGT } from "gt-react";
 import { ComputerIcon } from "lucide-react";
 
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
@@ -27,6 +28,7 @@ export function SidebarEnvironmentFilter(props: {
   readonly selectedEnvironmentId: EnvironmentId | null;
   readonly onSelect: (environmentId: EnvironmentId | null) => void;
 }) {
+  const gt = useGT();
   const selected =
     props.selectedEnvironmentId === null
       ? null
@@ -44,8 +46,8 @@ export function SidebarEnvironmentFilter(props: {
           <SidebarHeaderIconButton
             label={
               selected
-                ? `Filter threads by machine: ${selected.label}`
-                : "Filter threads by machine"
+                ? gt("Filter threads by machine: {machine}", { machine: selected.label })
+                : gt("Filter threads by machine")
             }
           />
         }
@@ -70,7 +72,9 @@ export function SidebarEnvironmentFilter(props: {
           <MenuRadioItem value={null} closeOnClick>
             <span className="flex min-w-0 items-center gap-2">
               <ComputerIcon aria-hidden className="size-4" />
-              <span className="min-w-0 truncate">All machines</span>
+              <span className="min-w-0 truncate">
+                <T>All machines</T>
+              </span>
             </span>
           </MenuRadioItem>
           <MenuSeparator />

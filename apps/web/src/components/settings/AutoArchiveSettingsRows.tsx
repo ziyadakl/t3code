@@ -1,3 +1,4 @@
+import { msg, useGT } from "gt-react";
 import { useState } from "react";
 import {
   DEFAULT_UNIFIED_SETTINGS,
@@ -5,22 +6,26 @@ import {
   MIN_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
 } from "@t3tools/contracts/settings";
 
+import { m, type MessageResolver } from "../../i18n/messages";
 import { Input } from "../ui/input";
 import { ScopedSwitch } from "./ScopedSwitch";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { SettingResetButton, SettingsRow } from "./settingsLayout";
-import { searchableSetting } from "./settingsSearch";
+import { useSearchableSetting } from "./settingsSearch";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
 
 const AUTO_ARCHIVE_DEFAULT_DAYS = DEFAULT_UNIFIED_SETTINGS.sidebarAutoArchiveSettledAfterDays ?? 7;
 
 /** The "Restore defaults" label for the auto-archive setting, when it differs from its default. */
-export function autoArchiveChangedLabels(settings: {
-  readonly sidebarAutoArchiveSettledAfterDays: number | null;
-}): string[] {
+export function autoArchiveChangedLabels(
+  settings: {
+    readonly sidebarAutoArchiveSettledAfterDays: number | null;
+  },
+  resolve: MessageResolver = m,
+): string[] {
   return settings.sidebarAutoArchiveSettledAfterDays !==
     DEFAULT_UNIFIED_SETTINGS.sidebarAutoArchiveSettledAfterDays
-    ? ["Auto-archive settled threads"]
+    ? [resolve(msg("Auto-archive settled threads"))]
     : [];
 }
 
@@ -36,6 +41,7 @@ function ArchiveDaysInput({
   value: number;
   onCommit: (days: number) => void;
 }) {
+  const gt = useGT();
   const [draft, setDraft] = useState(String(value));
   const [draftSource, setDraftSource] = useState(value);
   if (draftSource !== value) {
@@ -63,13 +69,15 @@ function ArchiveDaysInput({
         }
       }}
       onBlur={() => setDraft(String(value))}
-      aria-label="Days settled before auto-archive"
+      aria-label={gt("Days settled before auto-archive")}
     />
   );
 }
 
 /** The auto-archive switch and its days field, shown only when every connected server supports it. */
 export function AutoArchiveSettingsRows() {
+  const gt = useGT();
+  const searchableSetting = useSearchableSetting();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   const { connectedEnvironments } = useSettingsScope();
@@ -86,12 +94,14 @@ export function AutoArchiveSettingsRows() {
         serverScoped
         settingKeys={["sidebarAutoArchiveSettledAfterDays"]}
         {...searchableSetting("auto-archive-settled-threads")}
-        description="Archive threads that stay settled this long. Helper threads are archived with their parent either way."
+        description={gt(
+          "Archive threads that stay settled this long. Helper threads are archived with their parent either way.",
+        )}
         resetAction={
           settings.sidebarAutoArchiveSettledAfterDays !==
           DEFAULT_UNIFIED_SETTINGS.sidebarAutoArchiveSettledAfterDays ? (
             <SettingResetButton
-              label="auto-archive"
+              ariaLabel={gt("Reset auto-archive to default")}
               onClick={() =>
                 updateSettings({
                   sidebarAutoArchiveSettledAfterDays:
@@ -110,7 +120,7 @@ export function AutoArchiveSettingsRows() {
                 sidebarAutoArchiveSettledAfterDays: checked ? AUTO_ARCHIVE_DEFAULT_DAYS : null,
               })
             }
-            aria-label="Auto-archive settled threads"
+            aria-label={gt("Auto-archive settled threads")}
           />
         }
       />
@@ -119,7 +129,7 @@ export function AutoArchiveSettingsRows() {
           serverScoped
           settingKeys={["sidebarAutoArchiveSettledAfterDays"]}
           title={searchableSetting("days-before-auto-archive").title}
-          description="Pinned and snoozed threads are never archived automatically."
+          description={gt("Pinned and snoozed threads are never archived automatically.")}
           control={
             <ArchiveDaysInput
               value={settings.sidebarAutoArchiveSettledAfterDays}

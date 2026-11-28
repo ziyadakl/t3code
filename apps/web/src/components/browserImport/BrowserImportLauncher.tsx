@@ -10,6 +10,7 @@ import {
   type BrowserImportSource,
   type EnvironmentId,
 } from "@t3tools/contracts";
+import { msg, T } from "gt-react";
 import { useRef, useState, type ReactNode } from "react";
 
 import { resolveEnvironmentOptionLabel } from "~/components/BranchToolbar.logic";
@@ -24,6 +25,7 @@ import {
   useClientSettings,
   useClientSettingsHydrated,
 } from "~/hooks/useSettings";
+import { m } from "~/i18n/messages";
 import { readLocalApi } from "~/localApi";
 import { useEnvironment, usePrimaryEnvironmentId } from "~/state/environments";
 
@@ -216,8 +218,8 @@ export function useBrowserImportLauncher() {
           .catch(() => {
             toastManager.add({
               type: "error",
-              title: "Could not open System Settings",
-              description: "Open Privacy & Security → Full Disk Access manually.",
+              title: m(msg("Could not open System Settings")),
+              description: m(msg("Open Privacy & Security → Full Disk Access manually.")),
             });
           });
       }}
@@ -251,9 +253,19 @@ export function BrowserImportSourceItems({
   readonly disabled?: boolean;
   readonly onChoose: (source: BrowserImportSource) => void;
 }) {
-  if (sources === null) return <MenuItem disabled>Looking for browsers…</MenuItem>;
+  if (sources === null)
+    return (
+      <MenuItem disabled>
+        <T>Looking for browsers…</T>
+      </MenuItem>
+    );
   const importable = importableBrowserSources(sources);
-  if (importable.length === 0) return <MenuItem disabled>No supported browsers found</MenuItem>;
+  if (importable.length === 0)
+    return (
+      <MenuItem disabled>
+        <T>No supported browsers found</T>
+      </MenuItem>
+    );
   return importable.map((source) => (
     <MenuItem key={source.id} disabled={disabled} onClick={() => onChoose(source)}>
       {source.name}

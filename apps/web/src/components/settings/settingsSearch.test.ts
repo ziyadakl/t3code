@@ -124,6 +124,7 @@ describe("searchSettings", () => {
       canManageLocalBackend: false,
       isWslSettingsRowVisible: false,
       hasThreadAutoSettlement: false,
+      hasThreadAutoArchive: false,
     };
     for (const enabled of [false, true]) {
       const navPaths = settingsNavGroups(enabled).flatMap((group) => group.paths);

@@ -39,7 +39,10 @@ const adapter = {
   openSession: () => Effect.die("No provider process needed to archive threads"),
 } as ProviderAdapterV2["Service"];
 const layerDatabase = SqlitePersistence.layerMemory;
-const layerProjections = ProjectionStore.layer.pipe(Layer.provide(layerDatabase));
+const layerProjections = ProjectionStore.layer.pipe(
+  Layer.provide(layerDatabase),
+  Layer.provide(NodeCrypto.layerDigest),
+);
 const layerOrchestration = ProviderReplayHarness.layerWithRegistry(
   { name: "thread-archive" },
   ProviderAdapterRegistry.layerFromAdapters([adapter]),

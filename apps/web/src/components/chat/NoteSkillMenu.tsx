@@ -8,6 +8,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { useGT } from "gt-react";
 import { createPortal } from "react-dom";
 
 import { useTheme } from "~/hooks/useTheme";
@@ -45,6 +46,7 @@ export function useNoteSkillMenu({
   const { noteSkills } = use(ComposerContextActionsContext);
   const { resolvedTheme } = useTheme();
   const listId = useId();
+  const gt = useGT();
   const [cursor, setCursor] = useState<number | null>(null);
   const [dismissedStart, setDismissedStart] = useState<number | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
@@ -64,7 +66,9 @@ export function useNoteSkillMenu({
             description:
               skill.shortDescription ??
               skill.description ??
-              (skill.scope ? `${skill.scope} skill` : "Run provider skill"),
+              (skill.scope
+                ? gt("{scope} skill", { scope: skill.scope })
+                : gt("Run provider skill")),
           })),
           slashTrigger.query,
         )

@@ -1,4 +1,5 @@
 import type { MessageId } from "@t3tools/contracts";
+import { T, useGT, useMessages } from "gt-react";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useState, type KeyboardEvent } from "react";
 
@@ -46,8 +47,12 @@ export function RewindPicker(props: RewindPickerProps) {
     >
       <DialogPopup>
         <DialogHeader>
-          <DialogTitle>Rewind</DialogTitle>
-          <DialogDescription>Pick a message to go back to before it.</DialogDescription>
+          <DialogTitle>
+            <T>Rewind</T>
+          </DialogTitle>
+          <DialogDescription>
+            <T>Pick a message to go back to before it.</T>
+          </DialogDescription>
         </DialogHeader>
         {/* Mounted only while open, so each opening starts on the newest message. The
             listbox is the popup's first tabbable element, so it takes the initial focus. */}
@@ -85,6 +90,8 @@ function RewindPickerList(props: {
   onChoose: (messageId: MessageId) => void;
 }) {
   const { items } = props;
+  const gt = useGT();
+  const m = useMessages();
   const idPrefix = useId();
   const [index, setIndex] = useState(() => initialRewindIndex(items.length));
   // The list can shrink while open (a rewind landed elsewhere); never point past it.
@@ -125,7 +132,7 @@ function RewindPickerList(props: {
     <DialogPanel>
       <div
         role="listbox"
-        aria-label="Messages"
+        aria-label={gt("Messages")}
         aria-activedescendant={items[selected] ? optionId(selected) : undefined}
         tabIndex={0}
         className="flex flex-col gap-px outline-none"
@@ -151,7 +158,7 @@ function RewindPickerList(props: {
               onClick={() => props.onChoose(item.messageId)}
             >
               <span data-rewind-label className="min-w-0 flex-1 truncate">
-                {rewindItemLabel(item)}
+                {rewindItemLabel(item, m)}
               </span>
               {time ? (
                 <span

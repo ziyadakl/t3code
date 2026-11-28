@@ -11,6 +11,7 @@ import type {
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId } from "@t3tools/contracts";
+import { T, useGT, useMessages } from "gt-react";
 import { useEffect, useRef, type ReactNode } from "react";
 
 import { useClientSettings } from "../../hooks/useSettings";
@@ -99,7 +100,7 @@ function ShowAllMachinesButton(props: { onClick: () => void }) {
       onClick={props.onClick}
       className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-2xs font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
     >
-      Show all machines
+      <T>Show all machines</T>
     </button>
   );
 }
@@ -115,6 +116,8 @@ export function useSidebarEnvironmentFilterUi(input: {
   projectScopeKeys: ReadonlyArray<string>;
 }) {
   const { environmentFilterId, environmentLabelById, allProjectGroups, projectScopeKeys } = input;
+  const gt = useGT();
+  const messages = useMessages();
   const environments = useEnvironmentIdentities();
   const machineByEnvironmentId = useEnvironmentMachines();
   const setSelectedEnvironmentId = useEnvironmentFilterStore(
@@ -180,19 +183,22 @@ export function useSidebarEnvironmentFilterUi(input: {
       sidebarSearchEnvironmentIds(connectedEnvironmentIds, environmentFilterId),
     /** The project-scope trigger's label; says so when the machine filter pauses a saved project scope. */
     scopeTriggerLabel(scopedProjectGroups: ReadonlyArray<{ readonly displayName: string }>) {
-      return sidebarProjectScopeTriggerLabel({
-        projectScopeKey,
-        scopedProjectName:
-          scopedProjectGroups.length > 0
-            ? scopedProjectGroups.map((project) => project.displayName).join(", ")
-            : null,
-        savedProjectName:
-          allProjectGroups
-            .filter((group) => projectScopeKeys.includes(group.projectKey))
-            .map((group) => group.displayName)
-            .join(", ") || null,
-        environmentFilterLabel: label,
-      });
+      return sidebarProjectScopeTriggerLabel(
+        {
+          projectScopeKey,
+          scopedProjectName:
+            scopedProjectGroups.length > 0
+              ? scopedProjectGroups.map((project) => project.displayName).join(", ")
+              : null,
+          savedProjectName:
+            allProjectGroups
+              .filter((group) => projectScopeKeys.includes(group.projectKey))
+              .map((group) => group.displayName)
+              .join(", ") || null,
+          environmentFilterLabel: label,
+        },
+        messages,
+      );
     },
     /** Replaces the search list's empty message while filtered; null when unfiltered. */
     searchEmptyState(isPending: boolean): ReactNode | null {
@@ -200,7 +206,9 @@ export function useSidebarEnvironmentFilterUi(input: {
       return (
         <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs">
           <p role="status" className="text-sidebar-muted-foreground">
-            {isPending ? "Searching thread messages…" : `No threads found on ${label}`}
+            {isPending
+              ? gt("Searching thread messages…")
+              : gt("No threads found on {machine}", { machine: label })}
           </p>
           {isPending ? null : <ShowAllMachinesButton onClick={showAllMachines} />}
         </div>
@@ -215,10 +223,13 @@ export function useSidebarEnvironmentFilterUi(input: {
         <>
           <span>
             {scopedProjectGroups.length > 1
-              ? `No threads in these projects on ${label}`
+              ? gt("No threads in these projects on {machine}", { machine: label })
               : scopedProjectGroups[0]
-                ? `No threads in ${scopedProjectGroups[0].displayName} on ${label}`
-                : `No threads on ${label}`}
+                ? gt("No threads in {project} on {machine}", {
+                    project: scopedProjectGroups[0].displayName,
+                    machine: label,
+                  })
+                : gt("No threads on {machine}", { machine: label })}
           </span>
           <ShowAllMachinesButton onClick={showAllMachines} />
         </>

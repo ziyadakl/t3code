@@ -456,6 +456,7 @@ function ConfigureStep({
   onContinue,
 }: ConfigureStepProps) {
   const gt = useGT();
+  const m = useMessages();
   const existingTarget =
     target.kind === "existing"
       ? targetProfiles.find((profile) => profile.id === target.profileId)
@@ -638,13 +639,21 @@ function LoadingSitesStep({ sourceName }: { readonly sourceName: string }) {
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Finding your sites</DialogTitle>
-        <DialogDescription>Reading which sites {sourceName} has cookies for.</DialogDescription>
+        <DialogTitle>
+          <T>Finding your sites</T>
+        </DialogTitle>
+        <DialogDescription>
+          <T>
+            Reading which sites <Var>{sourceName}</Var> has cookies for.
+          </T>
+        </DialogDescription>
       </DialogHeader>
       <DialogPanel>
         <div className="flex items-center gap-3 py-2">
           <Spinner size="md" tone="muted" />
-          <span className="text-sm text-muted-foreground">Reading cookies…</span>
+          <span className="text-sm text-muted-foreground">
+            <T>Reading cookies…</T>
+          </span>
         </div>
       </DialogPanel>
     </>
@@ -655,9 +664,9 @@ function LoadingSitesStep({ sourceName }: { readonly sourceName: string }) {
 const SITE_FILTER_THRESHOLD = 8;
 
 const SENSITIVE_LABEL: Readonly<Record<NonNullable<BrowserImportSite["sensitive"]>, string>> = {
-  banking: "Banking",
-  email: "Email",
-  signIn: "Sign-in",
+  banking: msg("Banking"),
+  email: msg("Email"),
+  signIn: msg("Sign-in"),
 };
 
 /** Lets the user tick which sites' cookies come over. */
@@ -676,6 +685,8 @@ function SitesStep({
   readonly onBack: () => void;
   readonly onImport: () => void;
 }) {
+  const gt = useGT();
+  const m = useMessages();
   const [query, setQuery] = useState("");
   const filterId = useId();
   const visible = filterSites(sites, query);
@@ -690,25 +701,31 @@ function SitesStep({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Choose sites to import</DialogTitle>
+        <DialogTitle>
+          <T>Choose sites to import</T>
+        </DialogTitle>
         <DialogDescription>
-          Only the sites you tick come over. Banking, email and sign-in sites start unticked.
+          <T>Only the sites you tick come over. Banking, email and sign-in sites start unticked.</T>
         </DialogDescription>
       </DialogHeader>
       <DialogPanel>
         {sites.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{profileName} has no cookies to import.</p>
+          <p className="text-sm text-muted-foreground">
+            <T>
+              <Var>{profileName}</Var> has no cookies to import.
+            </T>
+          </p>
         ) : (
           <>
             {sites.length > SITE_FILTER_THRESHOLD ? (
               <div className="mb-3">
                 <label htmlFor={filterId} className="sr-only">
-                  Filter sites
+                  <T>Filter sites</T>
                 </label>
                 <Input
                   id={filterId}
                   type="search"
-                  placeholder="Filter sites"
+                  placeholder={gt("Filter sites")}
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                 />
@@ -716,7 +733,9 @@ function SitesStep({
             ) : null}
             <div className="mb-2 flex items-center justify-between gap-2">
               <span className="text-xs tabular-nums text-muted-foreground" aria-live="polite">
-                {selected.length} of {sites.length} selected
+                <T>
+                  <Var>{selected.length}</Var> of <Var>{sites.length}</Var> selected
+                </T>
               </span>
               <div className="flex items-center gap-1">
                 <Button
@@ -739,7 +758,9 @@ function SitesStep({
             </div>
             {visible.length === 0 ? (
               <p className="py-2 text-sm text-muted-foreground">
-                No sites match &ldquo;{query.trim()}&rdquo;.
+                <T>
+                  No sites match &ldquo;<Var>{query.trim()}</Var>&rdquo;.
+                </T>
               </p>
             ) : (
               <>
@@ -756,15 +777,21 @@ function SitesStep({
                             {entry.domain}
                           </span>
                           <span className="block truncate text-xs tabular-nums text-muted-foreground">
-                            {cookieResultCount(entry.cookieCount)}
-                            {entry.signedIn ? " · Signed in" : ""}
+                            {gt(
+                              "{count, plural, one {{formatted} cookie} other {{formatted} cookies}}",
+                              {
+                                count: entry.cookieCount,
+                                formatted: entry.cookieCount.toLocaleString(),
+                              },
+                            )}
+                            {entry.signedIn ? ` · ${gt("Signed in")}` : ""}
                           </span>
                         </span>
                         {entry.current || entry.sensitive ? (
                           <span className="shrink-0 text-xs text-muted-foreground">
                             {[
-                              entry.current ? "This site" : undefined,
-                              entry.sensitive ? SENSITIVE_LABEL[entry.sensitive] : undefined,
+                              entry.current ? gt("This site") : undefined,
+                              entry.sensitive ? m(SENSITIVE_LABEL[entry.sensitive]) : undefined,
                             ]
                               .filter((label) => label !== undefined)
                               .join(" · ")}
@@ -776,7 +803,9 @@ function SitesStep({
                 </ul>
                 {hidden > 0 ? (
                   <p className="mt-2 text-xs tabular-nums text-muted-foreground">
-                    {hidden.toLocaleString()} more. Type to filter.
+                    <T>
+                      <Var>{hidden.toLocaleString()}</Var> more. Type to filter.
+                    </T>
                   </p>
                 ) : null}
               </>
@@ -786,10 +815,12 @@ function SitesStep({
       </DialogPanel>
       <DialogFooter>
         <Button variant="outline" onClick={onBack}>
-          Back
+          <T>Back</T>
         </Button>
         <Button disabled={selected.length === 0} onClick={onImport}>
-          {selected.length === 1 ? "Import 1 site" : `Import ${selected.length} sites`}
+          {gt("{count, plural, =1 {Import 1 site} other {Import {count} sites}}", {
+            count: selected.length,
+          })}
         </Button>
       </DialogFooter>
     </>
@@ -846,6 +877,7 @@ function DoneStep({
   readonly onClose: () => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const environment = destinationEnvironmentName;
   return (
     <>
@@ -886,7 +918,7 @@ function DoneStep({
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
             {gt("Skipped", { $context: "heading, cookie domains that were skipped" })}
           </p>
-          <p className="mt-1 text-sm text-foreground">{formatSkippedDomains(skippedDomains)}</p>
+          <p className="mt-1 text-sm text-foreground">{formatSkippedDomains(skippedDomains, m)}</p>
         </DialogPanel>
       ) : null}
       <DialogFooter>

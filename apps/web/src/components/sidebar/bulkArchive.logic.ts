@@ -6,6 +6,8 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import type { AsyncResult } from "effect/reactivity";
+import { msg } from "gt-react";
+import { m } from "../../i18n/messages";
 import type { SidebarThreadSummary } from "../../types";
 
 /**
@@ -47,7 +49,7 @@ export async function archiveSelectedThreadEntries<
 
 function failureMessage(failure: AsyncResult.Failure<unknown, unknown>): string {
   const error = squashAtomCommandFailure(failure);
-  return error instanceof Error ? error.message : "An error occurred.";
+  return error instanceof Error ? error.message : m(msg("An error occurred."));
 }
 
 /**
@@ -69,12 +71,15 @@ export async function archiveThreadsAndReport<
   });
   for (const failure of outcome.followupFailures) {
     if (isAtomCommandInterrupted(failure)) continue;
-    input.reportError("Thread archived, but navigation failed", failureMessage(failure));
+    input.reportError(m(msg("Thread archived, but navigation failed")), failureMessage(failure));
   }
   if (outcome.mutationFailure) {
     input.removeFromSelection(outcome.archivedThreadKeys);
     if (!isAtomCommandInterrupted(outcome.mutationFailure)) {
-      input.reportError("Failed to archive threads", failureMessage(outcome.mutationFailure));
+      input.reportError(
+        m(msg("Failed to archive threads")),
+        failureMessage(outcome.mutationFailure),
+      );
     }
     return;
   }
@@ -98,7 +103,7 @@ export function buildBulkArchiveContextMenuItem<
   return {
     item: {
       id: "archive",
-      label: `Archive (${targets.length})`,
+      label: m(msg("Archive ({count})", { count: targets.length })),
       disabled: targets.length === 0,
     },
     targets,
@@ -122,8 +127,8 @@ export function resolveBulkArchiveCompletion(input: {
     return {
       selection: "keep-skipped",
       notice: {
-        title: "Nothing archived",
-        description: "The selected threads started running or were already archived.",
+        title: m(msg("Nothing archived")),
+        description: m(msg("The selected threads started running or were already archived.")),
       },
     };
   }
@@ -131,11 +136,17 @@ export function resolveBulkArchiveCompletion(input: {
   return {
     selection: "keep-skipped",
     notice: {
-      title: `Archived ${archivedCount} thread${archivedCount === 1 ? "" : "s"}`,
-      description:
-        skippedCount === 1
-          ? "1 was skipped because it started running or was already archived."
-          : `${skippedCount} were skipped because they started running or were already archived.`,
+      title: m(
+        msg("{count, plural, one {Archived {count} thread} other {Archived {count} threads}}", {
+          count: archivedCount,
+        }),
+      ),
+      description: m(
+        msg(
+          "{count, plural, one {{count} was skipped because it started running or was already archived.} other {{count} were skipped because they started running or were already archived.}}",
+          { count: skippedCount },
+        ),
+      ),
     },
   };
 }

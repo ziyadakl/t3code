@@ -2,8 +2,10 @@ import type { EnvironmentThreadShell, ThreadStructure } from "@t3tools/client-ru
 import type { ComposerThreadTarget } from "../../composerDraftStore";
 import type { ComposerHandleRef } from "../../composerHandleContext";
 import type { SessionPhase } from "../../types";
+import { msg } from "gt-react";
 import { useRef, useState, useEffect, type ComponentProps } from "react";
 import { toastManager } from "../ui/toast";
+import { m } from "../../i18n/messages";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import {
   AuthOrchestrationOperateScope,
@@ -193,14 +195,22 @@ export function useMessageRewind(input: MessageRewindInput) {
     if (!supportsConversationRollback && !supportsMessageRewind) {
       setThreadError(
         activeThread.id,
-        "This provider does not support reverting conversation history. Start a new thread instead.",
+        m(
+          msg(
+            "This provider does not support reverting conversation history. Start a new thread instead.",
+          ),
+        ),
       );
       return;
     }
     if (activeEnvironmentUnavailable && activeEnvironmentUnavailableLabel) {
       setThreadError(
         activeThread.id,
-        `Reconnect ${activeEnvironmentUnavailableLabel} before reverting checkpoints.`,
+        m(
+          msg("Reconnect {environment} before reverting checkpoints.", {
+            environment: activeEnvironmentUnavailableLabel,
+          }),
+        ),
       );
       return;
     }
@@ -236,7 +246,10 @@ export function useMessageRewind(input: MessageRewindInput) {
       turnCount,
       action,
       // Keep the live checkpoint identity when command context refetches a bounded window.
-      checkpoint: findRevertCheckpoint(serverProjection?.checkpoints ?? [], turnCount),
+      checkpoint:
+        serverProjection === undefined || serverProjection === null
+          ? undefined
+          : findRevertCheckpoint(serverProjection, turnCount),
       draftTarget: composerDraftTarget,
       composerHasPendingAttachments: composerRef.current?.hasPendingAttachments() === true,
       createAssetUrl: createAttachmentAssetUrl,
@@ -248,7 +261,11 @@ export function useMessageRewind(input: MessageRewindInput) {
       return;
     }
     if (rewind.notice !== null) {
-      toastManager.add({ type: "warning", title: "Rewind finished", description: rewind.notice });
+      toastManager.add({
+        type: "warning",
+        title: m(msg("Rewind finished")),
+        description: rewind.notice,
+      });
     }
     if (rewind.prompt !== null && currentRouteThreadKeyRef.current === routeThreadKey) {
       const nextPrompt = rewind.prompt;
@@ -267,7 +284,10 @@ export function useMessageRewind(input: MessageRewindInput) {
   ) => {
     if (!activeThread || isRevertingCheckpoint) return;
     if (phase === "running" || isSendBusy) {
-      setThreadError(activeThread.id, "Interrupt the current turn before reverting checkpoints.");
+      setThreadError(
+        activeThread.id,
+        m(msg("Interrupt the current turn before reverting checkpoints.")),
+      );
       return;
     }
     await withRewindProgress(() => performRewind(turnCount, messageId, action));
@@ -369,7 +389,7 @@ export function useMessageRewind(input: MessageRewindInput) {
         .catch((error: unknown) => {
           setThreadError(
             threadId,
-            error instanceof Error ? error.message : "Failed to start the rewind.",
+            error instanceof Error ? error.message : m(msg("Failed to start the rewind.")),
           );
         })
         .finally(() => {

@@ -24,6 +24,7 @@ import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
+import { layerNoTaskFolders } from "./ProviderTurnStartService.testkit.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
 
 const unrelatedProject = Option.some({
@@ -108,6 +109,7 @@ const rewindLayer = (input: {
         } as never),
     }),
     Layer.mock(RuntimePolicy.RuntimePolicyV2)({ resolve: () => Effect.succeed({} as never) }),
+    layerNoTaskFolders,
   );
   // The real conversation rollback, as the effect worker wires it.
   const layer = ThreadRewindService.layer.pipe(

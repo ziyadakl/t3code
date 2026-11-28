@@ -476,14 +476,6 @@ export function unshownFailedHubAccounts(
           shownRows.add(hubRowKey(resolveKey, environmentId, source, account));
         }
       }
-      // The pooled views skip a hub account they cannot draw; say so here.
-      for (const account of source.accounts) {
-        if (account.usageLimits.unavailable?.reason !== "probeFailed") continue;
-        const name = account.email ?? account.id;
-        notices.push(
-          `${label(environmentLabel, source.label)}: ${name}: ${limitsNotice(account.usageLimits)}`,
-        );
-      }
     }
   }
   const failed = new Map<UsageLimitSourceAccount, string>();

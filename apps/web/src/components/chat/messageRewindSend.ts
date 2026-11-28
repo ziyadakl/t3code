@@ -14,6 +14,8 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
+import { msg } from "gt-react";
+import { m } from "~/i18n/messages";
 import { randomUUID } from "~/lib/utils";
 import {
   type ComposerFileAttachment,
@@ -170,6 +172,8 @@ export async function rewindToMessageWithChoice(input: {
     store.addFiles(draftTarget, restoredFiles, { allowDuplicates: true });
     return { error: null, prompt: nextPrompt, notice };
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Failed to revert thread state." };
+    return {
+      error: error instanceof Error ? error.message : m(msg("Failed to revert thread state.")),
+    };
   }
 }

@@ -423,7 +423,7 @@ describe("CLIProxyAPI built-in management API", () => {
         upstream: () => ({ status: 429, body: { error: "rate_limited" } }),
       });
       const api = yield* test.api;
-      const result = yield* api.readAccounts(config);
+      const { accounts: result } = yield* api.readAccounts(config);
       expect(result[0]?.usageLimits.unavailable).toBeUndefined();
       const [session, weekly] = result[0]?.usageLimits.windows ?? [];
       expect(session).toMatchObject({ id: "five_hour", resetsAt: "2026-10-08T05:20:00.000Z" });
@@ -446,7 +446,7 @@ describe("CLIProxyAPI built-in management API", () => {
         upstream: () => ({ status: 429, body: {} }),
       });
       const api = yield* test.api;
-      const result = yield* api.readAccounts(config);
+      const { accounts: result } = yield* api.readAccounts(config);
       expect(result[0]?.usageLimits.unavailable?.reason).toBe("probeFailed");
     }),
   );

@@ -25,6 +25,7 @@ import * as Stream from "effect/Stream";
 import { TestClock } from "effect/testing";
 
 import * as Orchestrator from "../Orchestrator.ts";
+import { isImportedTranscriptRun } from "../ThreadRewindTargets.ts";
 import type { RecordedCommandOutput } from "./CommandOutputRecorder.ts";
 import type { ProviderReplayGate } from "@t3tools/provider-testing/replayGate";
 
@@ -234,11 +235,12 @@ const findPendingRuntimeRequest = (projection: OrchestrationV2ThreadProjection) 
   projection.runtimeRequests.find((request) => request.status === "pending");
 
 // A run completes before its turn-end checkpoint capture; the scenario settles after both.
+// Runs imported from a transcript never get a checkpoint, so they settle on completion.
 const hasActiveRun = (projection: OrchestrationV2ThreadProjection) =>
   projection.runs.some(
     (run) =>
       ["preparing", "queued", "starting", "running", "waiting"].includes(run.status) ||
-      (run.status === "completed" && run.checkpointId === null),
+      (run.status === "completed" && run.checkpointId === null && !isImportedTranscriptRun(run)),
   );
 
 const SCENARIO_WAIT_ATTEMPTS = 10_000;

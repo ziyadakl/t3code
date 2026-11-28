@@ -5,9 +5,11 @@
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import type { ContextMenuItem } from "@t3tools/contracts";
+import { msg } from "gt-react";
 import type { RefObject } from "react";
 
 import { useThreadActions } from "../../hooks/useThreadActions";
+import { m } from "../../i18n/messages";
 import { useClientSettings } from "../../hooks/useSettings";
 import { readLocalApi } from "../../localApi";
 import { useThreadSelectionStore } from "../../threadSelectionStore";
@@ -63,7 +65,12 @@ export function useSidebarBulkArchive(input: {
           if (confirmThreadArchive) {
             const confirmed = await settlePromise(() =>
               api.dialogs.confirm(
-                `Archive ${archivableThreads.length} thread${archivableThreads.length === 1 ? "" : "s"}?`,
+                m(
+                  msg(
+                    "{count, plural, one {Archive {count} thread?} other {Archive {count} threads?}}",
+                    { count: archivableThreads.length },
+                  ),
+                ),
               ),
             );
             if (confirmed._tag === "Failure" || !confirmed.value) return;

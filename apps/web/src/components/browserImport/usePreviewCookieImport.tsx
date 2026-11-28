@@ -1,8 +1,10 @@
 import type { BrowserImportSource, EnvironmentId } from "@t3tools/contracts";
+import { msg } from "gt-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { previewBridge } from "~/components/preview/previewBridge";
 import { toastManager } from "~/components/ui/toast";
+import { m } from "~/i18n/messages";
 
 import {
   browserImportSupported,
@@ -122,7 +124,10 @@ export function usePreviewCookieImport(input: {
         loadSources();
       },
       notifyFailure: () =>
-        toastManager.add({ type: "error", title: "Couldn't check your browsers. Try again." }),
+        toastManager.add({
+          type: "error",
+          title: m(msg("Couldn't check your browsers. Try again.")),
+        }),
     });
   };
 

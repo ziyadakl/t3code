@@ -11,6 +11,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import { threadWokeAt } from "@t3tools/client-runtime/state/thread-settled";
 import { resolveSidebarFloatToTopStatusSet } from "@t3tools/contracts/settings";
 import * as Schema from "effect/Schema";
+import { T, useMessages } from "gt-react";
 import { FolderIcon, ChevronRightIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { useLocalStorage } from "../../../hooks/useLocalStorage";
@@ -190,12 +191,14 @@ function SidebarNeedsYouHeader(props: { empty: boolean }) {
   return (
     <div data-testid="sidebar-needs-you-header">
       <div className="flex h-8 items-center gap-2 px-2 text-xs font-medium text-sidebar-muted-foreground/60">
-        <span className="shrink-0">Needs you</span>
+        <span className="shrink-0">
+          <T>Needs you</T>
+        </span>
         <span aria-hidden className="h-px min-w-2 flex-1 bg-sidebar-border/60" />
       </div>
       {props.empty ? (
         <p className="px-2.5 pb-1.5 text-xs text-sidebar-muted-foreground/60">
-          Nothing is waiting on you.
+          <T>Nothing is waiting on you.</T>
         </p>
       ) : null}
     </div>
@@ -209,7 +212,12 @@ function SidebarProjectGroupHeader(props: {
   onToggle: () => void;
 }) {
   const { header } = props;
-  const counts = resolveSidebarProjectGroupCounts(header.statusCounts, { open: header.open });
+  const messages = useMessages();
+  const counts = resolveSidebarProjectGroupCounts(
+    header.statusCounts,
+    { open: header.open },
+    messages,
+  );
   return (
     <SidebarMenuButton
       aria-expanded={header.open}
