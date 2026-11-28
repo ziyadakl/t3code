@@ -25,17 +25,12 @@ describe("parseAgentSessionTranscript", () => {
       }),
       expect.not.objectContaining({ nativeUserMessageId: expect.anything() }),
       expect.not.objectContaining({ nativeUserMessageId: expect.anything() }),
-      // Interrupted before Claude replied: a rewind after it resumes at the prompt.
+      // Interrupted before Claude replied: the marker is hidden, and a rewind after
+      // this turn resumes at it, the record the next prompt follows.
       expect.objectContaining({
         role: "user",
         text: "Now add a title",
         nativeUserMessageId: "prompt-2",
-        nativeTurnId: "prompt-2",
-      }),
-      expect.objectContaining({
-        role: "user",
-        text: "[Request interrupted by user]",
-        nativeUserMessageId: "interrupt-2",
         nativeTurnId: "interrupt-2",
       }),
       expect.objectContaining({

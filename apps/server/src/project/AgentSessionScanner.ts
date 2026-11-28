@@ -506,6 +506,11 @@ function claudeCommand(text: string): { readonly text: string; readonly titleTex
   return { text: args.length === 0 ? name : `${name} ${args}`, titleText: args };
 }
 
+/** The record Claude writes when the user stops a turn. */
+function isClaudeInterruptMarker(text: string): boolean {
+  return /^\[Request interrupted by user(?: for tool use)?\]$/.test(text);
+}
+
 /** What a Claude user turn shows the user typed, and the part of it that may name the thread. */
 function claudeUserText(text: string): { readonly text: string; readonly titleText: string } {
   const outputEnd = claudeUiOutputEnd(text);
@@ -514,7 +519,7 @@ function claudeUserText(text: string): { readonly text: string; readonly titleTe
     // Only Claude writes task notifications, sometimes with trailing markup of its own.
     text.startsWith("<task-notification>") ||
     isClaudeShellOutput(text) ||
-    /^\[Request interrupted by user(?: for tool use)?\]$/.test(text)
+    isClaudeInterruptMarker(text)
   ) {
     return { text: "", titleText: "" };
   }
@@ -746,8 +751,13 @@ function parseAgentSessionRecords(
         seenClaudeUuids.add(uuid);
       }
       const position = { uuid, recordIndex, replyBefore: lastClaudeReply };
-      // Replies without text, such as tool calls, still end a turn.
-      if (record.type === "assistant" && uuid !== undefined) {
+      // Replies without text, such as tool calls, still end a turn, and so does the hidden
+      // marker of a stopped turn: a rewind to after that turn resumes at the marker.
+      if (
+        uuid !== undefined &&
+        (record.type === "assistant" ||
+          isClaudeInterruptMarker(extractText(record.message?.content)))
+      ) {
         lastClaudeReply = { uuid, recordIndex };
       }
       const { text, titleText } = claudeVisibleText(record);

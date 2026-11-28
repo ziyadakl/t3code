@@ -344,15 +344,23 @@ const make = Effect.gen(function* () {
         return yield* new AgentSessionThreadModifiedError({ threadId });
       }
       // A transcript can change after the import. A thread T3 Code never ran a turn in takes
-      // its new messages; the transcript is recorded only once the thread holds them.
-      const untouched = yield* untouchedImport(threadId);
-      if (Option.isNone(untouched)) return false;
-      yield* threadRecords.syncImport({
+      // its new messages; the transcript is recorded only once the thread holds them. Thread
+      // commands write whole thread rows, so hold their lock from the re-read through the write.
+      const synced = yield* threadCommands.withLock(
         threadId,
-        thread,
-        records: untouched.value,
-        append: true,
-      });
+        Effect.gen(function* () {
+          const untouched = yield* untouchedImport(threadId);
+          if (Option.isNone(untouched)) return false;
+          yield* threadRecords.syncImport({
+            threadId,
+            thread,
+            records: untouched.value,
+            append: true,
+          });
+          return true;
+        }),
+      );
+      if (!synced) return false;
       yield* persistRuntime;
       yield* runtimes.recordImportedTranscript({ threadId, source });
       return "updated" as const;

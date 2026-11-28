@@ -260,6 +260,14 @@ describe("sidebar numbered jumps", () => {
   });
 });
 
+// Fork: project groups are on by default and start folded, so a folded group
+// lists only the open thread. Tests written for upstream's flat inbox turn them off.
+function flatInbox(): Disposable {
+  const previous = getClientSettings();
+  __setClientSettingsForTests({ ...previous, sidebarProjectGroupsEnabled: false });
+  return { [Symbol.dispose]: () => __setClientSettingsForTests(previous) };
+}
+
 function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShell {
   return makeThreadFixture({
     environmentId: EnvironmentId.make("local"),
@@ -273,6 +281,7 @@ describe("sidebar render isolation", () => {
   // regression: #33100 Cmd+J re-rendered every sidebar row, which took hundreds of ms with many threads
   it("does not re-render thread rows when a quick Mod shortcut opens and focuses the terminal", async () => {
     using stack = new DisposableStack();
+    using _flat = flatInbox();
     const activeProject = project("active");
     const threads = Array.from({ length: 5 }, (_, index) => threadShell(activeProject.id, index));
     const routeThreadRef: ScopedThreadRef = {
@@ -398,6 +407,7 @@ describe("sidebar thread rename", () => {
 describe("sidebar thread click", () => {
   // regression: #40715 macOS counts quick clicks on different rows, so the next row got detail 2 and was ignored
   it("opens another thread when the click arrives with a double-click count", async () => {
+    using _flat = flatInbox();
     const activeProject = project("active");
     const threads = [threadShell(activeProject.id, 0), threadShell(activeProject.id, 1)];
     const routeThreadRef: ScopedThreadRef = {
@@ -574,6 +584,7 @@ describe("sidebar thread menu on a phone", () => {
 
 describe("sidebar selection menu", () => {
   it("counts only the selected threads Settle will settle", async () => {
+    using _flat = flatInbox();
     const activeProject = project("active");
     const activeThread = threadShell(activeProject.id, 0);
     const settledThread = makeThreadFixture({
