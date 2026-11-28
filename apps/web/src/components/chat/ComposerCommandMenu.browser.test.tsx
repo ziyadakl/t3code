@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { render } from "../../../test/render";
@@ -52,4 +53,26 @@ it("keeps the tooltip open when highlighting scrolls a row into view", async () 
   await screen.rerender(<Menu activeItemId="command:25" />);
   await vi.waitFor(() => expect(onScroll).toHaveBeenCalled());
   expect(tooltipText()).toBe(`${LONG} 25`);
+});
+
+it("opens the description beside the menu, clear of the other rows", async () => {
+  const size = { width: window.innerWidth, height: window.innerHeight };
+  await page.viewport(1280, 800);
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(size.width, size.height),
+  };
+  await using _screen = await render(<Menu activeItemId="command:3" />);
+  await vi.waitFor(() => expect(tooltipText()).toBe(`${LONG} 3`));
+
+  const menu = viewport().getBoundingClientRect();
+  const row = document
+    .querySelector('[data-composer-item-id="command:3"]')!
+    .getBoundingClientRect();
+  await vi.waitFor(() => {
+    const popup = document
+      .querySelector('[data-slot="tooltip-popup"]:not([data-ending-style])')!
+      .getBoundingClientRect();
+    expect(popup.left).toBeGreaterThanOrEqual(menu.right);
+    expect(popup.top).toBeCloseTo(row.top, -1);
+  });
 });
