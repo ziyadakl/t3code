@@ -232,6 +232,7 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
     props.triggerKind === "slash-command" && props.item.type === "skill" ? props.item.skill : null;
   const pullRequestPresentation =
     props.item.type === "pull-request" ? resolvePullRequestState(props.item.pullRequest, m) : null;
+  const rowRef = useRef<HTMLDivElement>(null);
   const descriptionRef = useRef<HTMLSpanElement>(null);
   const [descriptionTruncated, setDescriptionTruncated] = useState(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the rendered description so only cut-off text gets a tooltip
@@ -244,6 +245,7 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
 
   return (
     <CommandItem
+      ref={rowRef}
       render={<div id={props.optionId} />}
       aria-selected={props.isActive}
       value={props.item.id}
@@ -316,7 +318,10 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
           >
             {props.item.description}
           </TooltipTrigger>
-          <TooltipPopup>{props.item.description}</TooltipPopup>
+          {/* Beside the menu, level with the row, so it covers neither the other rows nor the composer. */}
+          <TooltipPopup anchor={rowRef} side="right" align="start" sideOffset={12}>
+            {props.item.description}
+          </TooltipPopup>
         </Tooltip>
         {skillSourceKind ? (
           <SkillSourceBadge
