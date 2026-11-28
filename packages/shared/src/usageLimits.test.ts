@@ -1470,8 +1470,8 @@ describe("collectLimitNotices", () => {
       ],
     ]);
     expect(collectLimitNotices(pool)).toEqual([
-      "Pool: a@example.com: Could not read limits.",
-      "Pool: claude-b.json: The hub could not read this account's usage.",
+      "Pool · a@example.com: Could not read limits.",
+      "Pool · claude-b: The hub could not read this account's usage.",
     ]);
   });
 });
