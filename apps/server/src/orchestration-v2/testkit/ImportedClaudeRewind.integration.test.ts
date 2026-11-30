@@ -13,6 +13,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 
 import * as ProviderSessionRuntime from "../../persistence/ProviderSessionRuntime.ts";
+import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as AgentSessionImporter from "../../project/AgentSessionImporter.ts";
 import * as AgentSessionScanner from "../../project/AgentSessionScanner.ts";
 import * as ImportedRewindHeal from "../../project/ImportedRewindHeal.ts";
@@ -21,6 +22,7 @@ import { ClaudeOrchestratorReplayHarness } from "../Adapters/ClaudeAdapterV2.tes
 import * as EventSink from "../EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as Orchestrator from "../Orchestrator.ts";
+import * as ProjectionMaintenance from "../ProjectionMaintenance.ts";
 import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
 import * as ThreadCodeRewindService from "../ThreadCodeRewindService.ts";
 import * as ThreadCommandExecutor from "../ThreadCommandExecutor.ts";
@@ -333,6 +335,8 @@ const runImportedRewind = (input: {
               // Native-history loading is the only registry use, and these imports skip it.
               Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
               ThreadCommandExecutor.layer,
+              // The harness builds this same in-memory database, so both share it.
+              ProjectionMaintenance.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
             ),
           ),
           Layer.provideMerge(

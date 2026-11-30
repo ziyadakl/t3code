@@ -1285,6 +1285,7 @@ it.effect(
           IdAllocator.layer,
           Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
           ThreadCommandExecutor.layer,
+          ProjectionMaintenance.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
         ),
       ),
     );
@@ -1436,6 +1437,7 @@ it.effect("imports a transcript with background tool calls as a thread at rest",
             IdAllocator.layer,
             Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
             ThreadCommandExecutor.layer,
+            ProjectionMaintenance.layer,
           ),
         ),
       );
@@ -1611,6 +1613,7 @@ const storeBackedImporter = (input?: {
             IdAllocator.layer,
             Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
             ThreadCommandExecutor.layer,
+            ProjectionMaintenance.layer,
           ),
         ),
       );
