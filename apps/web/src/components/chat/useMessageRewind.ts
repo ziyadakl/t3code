@@ -66,6 +66,8 @@ function useThreadRewindPreview(
   );
 }
 
+type RewindTargetsInput = Parameters<typeof deriveMessageRewindTargets>[0];
+
 export interface MessageRewindInput {
   readonly environmentId: EnvironmentId;
   readonly routeThreadRef: ScopedThreadRef;
@@ -90,6 +92,11 @@ export interface MessageRewindInput {
   readonly isServerThread: boolean;
   readonly timelineEntries: Parameters<typeof deriveMessageRewindTargets>[0]["timelineEntries"];
   readonly turnDiffSummaries: Parameters<typeof revertTouchesFiles>[0];
+  // The same inputs the timeline passes, so the Esc picker and the timeline pick one turn count.
+  readonly historyGaps: RewindTargetsInput["historyGaps"];
+  readonly threadStartCheckpointReady: boolean;
+  readonly availableRevertTurnCounts: RewindTargetsInput["availableRevertTurnCounts"];
+  readonly unsettledRunId: Exclude<RewindTargetsInput["unsettledRunId"], undefined>;
   readonly onInterrupt: () => Promise<void> | void;
 }
 
@@ -408,8 +415,12 @@ export function useMessageRewind(input: MessageRewindInput) {
   const messageRewindTargets = deriveMessageRewindTargets({
     timelineEntries,
     turnDiffSummaries,
+    historyGaps: input.historyGaps,
     supportsConversationRollback,
     supportsMessageRewind,
+    threadStartCheckpointReady: input.threadStartCheckpointReady,
+    availableRevertTurnCounts: input.availableRevertTurnCounts,
+    unsettledRunId: input.unsettledRunId,
   });
   const [rewindPickerThreadKey, setRewindPickerThreadKey] = useState<string | null>(null);
   const rewindPickerOpen = rewindPickerThreadKey === routeThreadKey;

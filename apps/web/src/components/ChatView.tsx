@@ -2,6 +2,7 @@ import { isCompactCommand } from "@t3tools/shared/compactCommand";
 import { DEV_SERVER_TERMINAL_ID } from "~/devServer";
 import { MessageRewindOverlays } from "./chat/MessageRewindOverlays";
 import { useMessageRewind } from "./chat/useMessageRewind";
+import { deriveUnsettledRunId } from "./chat/MessagesTimeline.logic";
 import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages, plural, part as gtPart } from "gt-react";
@@ -3196,6 +3197,10 @@ export default function ChatView(props: ChatViewProps) {
       isServerThread,
       timelineEntries,
       turnDiffSummaries,
+      historyGaps: threadHistoryControls?.gaps,
+      threadStartCheckpointReady: threadStartCheckpointAvailable,
+      availableRevertTurnCounts,
+      unsettledRunId: deriveUnsettledRunId(activeActivityRun, activeRunningTurnId),
       onInterrupt,
     });
   const onCompactContext = () => {
