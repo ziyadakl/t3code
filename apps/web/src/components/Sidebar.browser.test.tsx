@@ -315,6 +315,8 @@ describe("sidebar project labels for older records", () => {
       __setClientSettingsForTests({
         ...DEFAULT_CLIENT_SETTINGS,
         sidebarProjectGroupingMode: mode,
+        // Fork: folded project groups drop the project name from rows; check the flat list.
+        sidebarProjectGroupsEnabled: false,
       });
       const older = { ...project("older"), title: "Desktop", workspaceRoot: "/projects/Desktop" };
       const newer = {
@@ -434,7 +436,12 @@ describe("sidebar render isolation", () => {
     using stack = new DisposableStack();
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarWorkingShelfEnabled: false });
+    // Fork: folded project groups hide the rows this test reads; use the flat list.
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      sidebarWorkingShelfEnabled: false,
+      sidebarProjectGroupsEnabled: false,
+    });
 
     const activeProject = project("active");
     const threads = ["aa", "ba", "ca", "da"].map((activeOrderKey, index) => ({
@@ -646,7 +653,12 @@ describe("sidebar settle and advance", () => {
     using stack = new DisposableStack();
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarWorkingShelfEnabled: false });
+    // Fork: folded project groups hide the rows this test reads; use the flat list.
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      sidebarWorkingShelfEnabled: false,
+      sidebarProjectGroupsEnabled: false,
+    });
 
     const local = project("local-work");
     const linked = { ...project("linked-work"), environmentId: EnvironmentId.make("linked") };
