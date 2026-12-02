@@ -6,7 +6,7 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import type { AsyncResult } from "effect/reactivity";
-import { msg } from "gt-react";
+import { msg, plural, part } from "gt-react";
 import { m } from "../../i18n/messages";
 import type { SidebarThreadSummary } from "../../types";
 
@@ -103,7 +103,7 @@ export function buildBulkArchiveContextMenuItem<
   return {
     item: {
       id: "archive",
-      label: m(msg("Archive ({count})", { count: targets.length })),
+      label: m(msg`Archive (${{ count: targets.length }})`),
       disabled: targets.length === 0,
     },
     targets,
@@ -137,15 +137,22 @@ export function resolveBulkArchiveCompletion(input: {
     selection: "keep-skipped",
     notice: {
       title: m(
-        msg("{count, plural, one {Archived {count} thread} other {Archived {count} threads}}", {
-          count: archivedCount,
-        }),
+        msg`${plural(
+          { count: archivedCount },
+          {
+            one: part`Archived ${{ count: archivedCount }} thread`,
+            other: part`Archived ${{ count: archivedCount }} threads`,
+          },
+        )}`,
       ),
       description: m(
-        msg(
-          "{count, plural, one {{count} was skipped because it started running or was already archived.} other {{count} were skipped because they started running or were already archived.}}",
+        msg`${plural(
           { count: skippedCount },
-        ),
+          {
+            one: part`${{ count: skippedCount }} was skipped because it started running or was already archived.`,
+            other: part`${{ count: skippedCount }} were skipped because they started running or were already archived.`,
+          },
+        )}`,
       ),
     },
   };

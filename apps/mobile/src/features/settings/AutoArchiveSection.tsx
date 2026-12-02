@@ -18,10 +18,10 @@ export function AutoArchiveSection(props: {
   const gt = useGT();
   const { archiveAfterDays, disabled, write } = props;
   return (
-    <SettingsSection title={gt("Auto-archive")}>
+    <SettingsSection title={gt`Auto-archive`}>
       <SettingsSwitchRow
         icon="archivebox"
-        label={gt("Auto-archive settled threads")}
+        label={gt`Auto-archive settled threads`}
         value={archiveAfterDays !== null}
         disabled={disabled}
         onValueChange={(value) =>
@@ -37,7 +37,7 @@ export function AutoArchiveSection(props: {
           <ThreadDaysField
             value={archiveAfterDays}
             disabled={disabled}
-            label={gt("Days settled before auto-archive")}
+            label={gt`Days settled before auto-archive`}
             onValueChange={(value) => write({ sidebarAutoArchiveSettledAfterDays: value })}
           />
         </View>

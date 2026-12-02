@@ -46,7 +46,7 @@ export function PreviewCookieImportBanner({
           </MenuPopup>
         </Menu>
       )}
-      <Button size="icon-xs" variant="ghost-muted" aria-label={gt("Dismiss")} onClick={onDismiss}>
+      <Button size="icon-xs" variant="ghost-muted" aria-label={gt`Dismiss`} onClick={onDismiss}>
         <XIcon />
       </Button>
     </div>

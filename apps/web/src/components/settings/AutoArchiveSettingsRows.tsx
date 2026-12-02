@@ -69,7 +69,7 @@ function ArchiveDaysInput({
         }
       }}
       onBlur={() => setDraft(String(value))}
-      aria-label={gt("Days settled before auto-archive")}
+      aria-label={gt`Days settled before auto-archive`}
     />
   );
 }
@@ -94,14 +94,12 @@ export function AutoArchiveSettingsRows() {
         serverScoped
         settingKeys={["sidebarAutoArchiveSettledAfterDays"]}
         {...searchableSetting("auto-archive-settled-threads")}
-        description={gt(
-          "Archive threads that stay settled this long. Helper threads are archived with their parent either way.",
-        )}
+        description={gt`Archive threads that stay settled this long. Helper threads are archived with their parent either way.`}
         resetAction={
           settings.sidebarAutoArchiveSettledAfterDays !==
           DEFAULT_UNIFIED_SETTINGS.sidebarAutoArchiveSettledAfterDays ? (
             <SettingResetButton
-              ariaLabel={gt("Reset auto-archive to default")}
+              ariaLabel={gt`Reset auto-archive to default`}
               onClick={() =>
                 updateSettings({
                   sidebarAutoArchiveSettledAfterDays:
@@ -120,7 +118,7 @@ export function AutoArchiveSettingsRows() {
                 sidebarAutoArchiveSettledAfterDays: checked ? AUTO_ARCHIVE_DEFAULT_DAYS : null,
               })
             }
-            aria-label={gt("Auto-archive settled threads")}
+            aria-label={gt`Auto-archive settled threads`}
           />
         }
       />
@@ -129,7 +127,7 @@ export function AutoArchiveSettingsRows() {
           serverScoped
           settingKeys={["sidebarAutoArchiveSettledAfterDays"]}
           title={searchableSetting("days-before-auto-archive").title}
-          description={gt("Pinned and snoozed threads are never archived automatically.")}
+          description={gt`Pinned and snoozed threads are never archived automatically.`}
           control={
             <ArchiveDaysInput
               value={settings.sidebarAutoArchiveSettledAfterDays}

@@ -102,6 +102,8 @@ export const openProviderThreadSession = Effect.fnUntraced(function* (
     providerSessionId: input.providerSessionId,
     modelSelection,
     runtimePolicy,
+    // A provider that cannot open this thread (a retired adapter) fails here, not mid-rewind.
+    expectedDriver: providerThread.nativeThreadRef?.driver ?? providerThread.driver,
     ...(existingSession === undefined ? {} : { resumeFromSession: existingSession }),
     ...(providerThread.nativeThreadRef?.nativeId == null
       ? {}

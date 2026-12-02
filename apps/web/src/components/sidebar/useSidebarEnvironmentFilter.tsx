@@ -207,8 +207,8 @@ export function useSidebarEnvironmentFilterUi(input: {
         <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs">
           <p role="status" className="text-sidebar-muted-foreground">
             {isPending
-              ? gt("Searching thread messages…")
-              : gt("No threads found on {machine}", { machine: label })}
+              ? gt`Searching thread messages…`
+              : gt`No threads found on ${{ machine: label }}`}
           </p>
           {isPending ? null : <ShowAllMachinesButton onClick={showAllMachines} />}
         </div>
@@ -223,13 +223,10 @@ export function useSidebarEnvironmentFilterUi(input: {
         <>
           <span>
             {scopedProjectGroups.length > 1
-              ? gt("No threads in these projects on {machine}", { machine: label })
+              ? gt`No threads in these projects on ${{ machine: label }}`
               : scopedProjectGroups[0]
-                ? gt("No threads in {project} on {machine}", {
-                    project: scopedProjectGroups[0].displayName,
-                    machine: label,
-                  })
-                : gt("No threads on {machine}", { machine: label })}
+                ? gt`No threads in ${{ project: scopedProjectGroups[0].displayName }} on ${{ machine: label }}`
+                : gt`No threads on ${{ machine: label }}`}
           </span>
           <ShowAllMachinesButton onClick={showAllMachines} />
         </>

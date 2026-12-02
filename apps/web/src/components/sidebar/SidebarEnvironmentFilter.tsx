@@ -46,8 +46,8 @@ export function SidebarEnvironmentFilter(props: {
           <SidebarHeaderIconButton
             label={
               selected
-                ? gt("Filter threads by machine: {machine}", { machine: selected.label })
-                : gt("Filter threads by machine")
+                ? gt`Filter threads by machine: ${{ machine: selected.label }}`
+                : gt`Filter threads by machine`
             }
           />
         }

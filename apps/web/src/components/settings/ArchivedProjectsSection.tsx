@@ -4,7 +4,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts";
-import { T, useGT, useMessages, Var } from "gt-react";
+import { T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { ArchiveX } from "lucide-react";
 
 import { useEnvironments } from "../../state/environments";
@@ -49,7 +49,7 @@ export function ArchivedProjectsSection({
     environments.find((environment) => environment.environmentId === environmentId)?.label ?? null;
 
   return (
-    <SettingsSection title={gt("Archived projects")}>
+    <SettingsSection title={gt`Archived projects`}>
       {archivedProjects.map((project) => {
         const threadCount = threadCountByProject.get(`${project.environmentId}:${project.id}`) ?? 0;
         const label = showEnvironment ? environmentLabel(project.environmentId) : null;
@@ -75,9 +75,13 @@ export function ArchivedProjectsSection({
                   </Var>
                 </T>
                 {" · "}
-                {gt("{count, plural, one {{count} thread} other {{count} threads}}", {
-                  count: threadCount,
-                })}
+                {gt`${plural(
+                  { count: threadCount },
+                  {
+                    one: part`${{ count: threadCount }} thread`,
+                    other: part`${{ count: threadCount }} threads`,
+                  },
+                )}`}
                 {label ? ` · ${label}` : null}
                 {` · ${project.workspaceRoot}`}
               </>
@@ -88,7 +92,7 @@ export function ArchivedProjectsSection({
                 variant="outline"
                 size="xs"
                 className="shrink-0"
-                aria-label={gt("Unarchive project {title}", { title: project.title })}
+                aria-label={gt`Unarchive project ${{ title: project.title }}`}
                 onClick={() => {
                   void (async () => {
                     const result = await updateProject({
@@ -100,9 +104,9 @@ export function ArchivedProjectsSection({
                       toastManager.add(
                         stackedThreadToast({
                           type: "error",
-                          title: gt("Failed to unarchive project"),
+                          title: gt`Failed to unarchive project`,
                           description:
-                            error instanceof Error ? error.message : gt("An error occurred."),
+                            error instanceof Error ? error.message : gt`An error occurred.`,
                         }),
                       );
                     }

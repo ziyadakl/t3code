@@ -12,7 +12,7 @@ import {
   type SidebarV2TopStatusKind,
 } from "../../Sidebar.logic";
 import { sortInboxThreadsByReturn } from "@t3tools/client-runtime/state/thread-inbox";
-import { msg } from "gt-react";
+import { msg, type Msg } from "gt-react";
 import { m, type MessageResolver } from "../../../i18n/messages";
 import { parseTimestampDate } from "../../../timestampFormat";
 import type { SidebarThreadSummary } from "../../../types";
@@ -252,59 +252,59 @@ export type SidebarTopStatusIcon =
  */
 const SIDEBAR_TOP_STATUS_DISPLAY = {
   approval: {
-    label: msg("Approval", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Approval`,
     icon: "approval",
     className: "text-warning-foreground",
   },
   input: {
-    label: msg("Input", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Input`,
     icon: "input",
     className: "text-indigo-600 dark:text-indigo-300",
   },
   // A guest is waiting on the owner.
   request: {
-    label: msg("Request", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Request`,
     icon: "request",
     className: "text-guest-foreground",
   },
   failed: {
-    label: msg("Failed", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Failed`,
     icon: "failed",
     className: "text-error-foreground",
   },
   limited: {
-    label: msg("Limited", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Limited`,
     icon: "failed",
     className: "text-warning-foreground",
   },
   woke: {
-    label: msg("Woke", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Woke`,
     icon: "woke",
     className: "text-warning-foreground",
   },
   done: {
-    label: msg("Done", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Done`,
     icon: "done",
     className: "text-success-foreground",
   },
   // Waiting is calm background presence (post-settle background roster), not
   // active progress, so the label keeps full strength.
   waiting: {
-    label: msg("Waiting", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Waiting`,
     icon: "waiting",
     className: "text-muted-foreground",
   },
   // No shimmer: a label that animates forever is noise in a sidebar full of
   // them (and repaints every vsync on high-refresh displays).
   working: {
-    label: msg("Working", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Working`,
     icon: "working",
     className: "text-info-foreground",
   },
 } as const satisfies Record<
   SidebarV2TopStatusKind,
   {
-    readonly label: string;
+    readonly label: string | Msg;
     readonly icon: SidebarTopStatusIcon | null;
     readonly className: string;
   }

@@ -66,9 +66,7 @@ export function useNoteSkillMenu({
             description:
               skill.shortDescription ??
               skill.description ??
-              (skill.scope
-                ? gt("{scope} skill", { scope: skill.scope })
-                : gt("Run provider skill")),
+              (skill.scope ? gt`${{ scope: skill.scope }} skill` : gt`Run provider skill`),
           })),
           slashTrigger.query,
         )

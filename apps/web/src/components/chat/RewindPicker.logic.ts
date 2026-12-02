@@ -1,5 +1,5 @@
 import type { MessageId } from "@t3tools/contracts";
-import { msg } from "gt-react";
+import { msg, plural, part } from "gt-react";
 
 import { m, type MessageResolver } from "~/i18n/messages";
 import type { TimelineEntry } from "../../session-logic";
@@ -62,9 +62,13 @@ export function rewindItemLabel(
   const attachments = item.attachmentCount;
   if (attachments > 0)
     return resolve(
-      msg("{count, plural, one {{count} attachment} other {{count} attachments}}", {
-        count: attachments,
-      }),
+      msg`${plural(
+        { count: attachments },
+        {
+          one: part`${{ count: attachments }} attachment`,
+          other: part`${{ count: attachments }} attachments`,
+        },
+      )}`,
     );
   return resolve(msg("Empty message"));
 }

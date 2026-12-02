@@ -34,12 +34,12 @@ export function DevServerControl({
 }: DevServerControlProps) {
   const gt = useGT();
   const toggleLabel = running
-    ? gt("Stop {name}", { name: script.name })
-    : gt("Start {name}", { name: script.name });
+    ? gt`Stop ${{ name: script.name }}`
+    : gt`Start ${{ name: script.name }}`;
   return (
     <div
       role="group"
-      aria-label={gt("Dev server")}
+      aria-label={gt`Dev server`}
       // A lone toggle is a plain row; the split surface only joins two halves.
       className={hasOutput ? THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS : "flex w-full"}
     >
@@ -69,9 +69,7 @@ export function DevServerControl({
             />
           ) : null}
         </TooltipTrigger>
-        <TooltipPopup side="top">
-          {running ? gt("Stop the dev server") : script.command}
-        </TooltipPopup>
+        <TooltipPopup side="top">{running ? gt`Stop the dev server` : script.command}</TooltipPopup>
       </Tooltip>
       {hasOutput ? (
         <>
@@ -83,7 +81,7 @@ export function DevServerControl({
                   size="sm"
                   variant="ghost"
                   part="secondary"
-                  aria-label={gt("Show dev server output")}
+                  aria-label={gt`Show dev server output`}
                   onClick={onShowOutput}
                 />
               }

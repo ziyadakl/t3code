@@ -207,9 +207,7 @@ export function useMessageRewind(input: MessageRewindInput) {
       setThreadError(
         activeThread.id,
         m(
-          msg("Reconnect {environment} before reverting checkpoints.", {
-            environment: activeEnvironmentUnavailableLabel,
-          }),
+          msg`Reconnect ${{ environment: activeEnvironmentUnavailableLabel }} before reverting checkpoints.`,
         ),
       );
       return;

@@ -72,10 +72,8 @@ export function RewindDialog(props: {
           </DialogTitle>
           <DialogDescription>
             {summarizeChoice === null
-              ? gt("Go back to before this message.")
-              : gt("{choice}. Your files stay as they are.", {
-                  choice: m(REWIND_CHOICE_LABELS[summarizeChoice]),
-                })}
+              ? gt`Go back to before this message.`
+              : gt`${{ choice: m(REWIND_CHOICE_LABELS[summarizeChoice]) }}. Your files stay as they are.`}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
@@ -105,8 +103,8 @@ export function RewindDialog(props: {
           ) : (
             <Textarea
               autoFocus
-              aria-label={gt("Summary instructions")}
-              placeholder={gt("Add context (optional)")}
+              aria-label={gt`Summary instructions`}
+              placeholder={gt`Add context (optional)`}
               value={instructions}
               onChange={(event) => setInstructions(event.target.value)}
             />

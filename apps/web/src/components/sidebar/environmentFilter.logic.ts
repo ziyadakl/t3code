@@ -95,22 +95,15 @@ export function sidebarProjectScopeTriggerLabel(
   resolve: MessageResolver = m,
 ): string {
   if (input.scopedProjectName !== null) {
-    return resolve(
-      msg("Filter threads by project: {project}", { project: input.scopedProjectName }),
-    );
+    return resolve(msg`Filter threads by project: ${{ project: input.scopedProjectName }}`);
   }
   if (input.projectScopeKey !== null && input.environmentFilterLabel !== null) {
     return input.savedProjectName === null
       ? resolve(
-          msg("Project filter paused: the saved project is not on {machine}", {
-            machine: input.environmentFilterLabel,
-          }),
+          msg`Project filter paused: the saved project is not on ${{ machine: input.environmentFilterLabel }}`,
         )
       : resolve(
-          msg("Project filter paused: {project} is not on {machine}", {
-            project: input.savedProjectName,
-            machine: input.environmentFilterLabel,
-          }),
+          msg`Project filter paused: ${{ project: input.savedProjectName }} is not on ${{ machine: input.environmentFilterLabel }}`,
         );
   }
   return resolve(msg("Filter threads by project"));

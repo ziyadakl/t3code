@@ -5,7 +5,7 @@
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import type { ContextMenuItem } from "@t3tools/contracts";
-import { msg } from "gt-react";
+import { msg, plural, part } from "gt-react";
 import type { RefObject } from "react";
 
 import { useThreadActions } from "../../hooks/useThreadActions";
@@ -66,10 +66,13 @@ export function useSidebarBulkArchive(input: {
             const confirmed = await settlePromise(() =>
               api.dialogs.confirm(
                 m(
-                  msg(
-                    "{count, plural, one {Archive {count} thread?} other {Archive {count} threads?}}",
+                  msg`${plural(
                     { count: archivableThreads.length },
-                  ),
+                    {
+                      one: part`Archive ${{ count: archivableThreads.length }} thread?`,
+                      other: part`Archive ${{ count: archivableThreads.length }} threads?`,
+                    },
+                  )}`,
                 ),
               ),
             );

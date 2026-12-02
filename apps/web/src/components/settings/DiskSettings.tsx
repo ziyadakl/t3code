@@ -11,7 +11,7 @@ import type {
   StorageOverviewCategoryKey,
   StorageOverviewWorktree,
 } from "@t3tools/contracts";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { Trash2Icon } from "lucide-react";
 import { useState } from "react";
 
@@ -63,7 +63,7 @@ function DiskBar({ overview }: { overview: StorageOverview }) {
     <div className="space-y-2.5 px-3 py-3 sm:px-4">
       <div
         role="img"
-        aria-label={gt("Disk use by category")}
+        aria-label={gt`Disk use by category`}
         className="flex h-1.5 gap-px overflow-hidden rounded-full bg-muted"
       >
         {overview.categories.map((category, index) => (
@@ -128,7 +128,7 @@ function WorktreeRow({
                 <Button
                   size="icon-xs"
                   variant="ghost-destructive"
-                  aria-label={gt("Delete worktree {name}", { name })}
+                  aria-label={gt`Delete worktree ${{ name }}`}
                   onClick={() => onDelete(worktree)}
                 >
                   <Trash2Icon />
@@ -222,14 +222,20 @@ function DeleteWorktreeDialog({
           {uncommitted > 0 ? (
             <p className="text-sm text-destructive">
               {canSave
-                ? gt(
-                    "{count, plural, one {Delete loses {count} uncommitted file.} other {Delete loses {count} uncommitted files.}}",
+                ? gt`${plural(
                     { count: uncommitted },
-                  )
-                : gt(
-                    "{count, plural, one {{count} uncommitted file will be lost.} other {{count} uncommitted files will be lost.}}",
+                    {
+                      one: part`Delete loses ${{ count: uncommitted }} uncommitted file.`,
+                      other: part`Delete loses ${{ count: uncommitted }} uncommitted files.`,
+                    },
+                  )}`
+                : gt`${plural(
                     { count: uncommitted },
-                  )}
+                    {
+                      one: part`${{ count: uncommitted }} uncommitted file will be lost.`,
+                      other: part`${{ count: uncommitted }} uncommitted files will be lost.`,
+                    },
+                  )}`}
             </p>
           ) : null}
         </AlertDialogHeader>
@@ -302,7 +308,7 @@ function MachineStorage({
       const failure = squashAtomCommandFailure(result);
       toastManager.add({
         type: "error",
-        title: gt("Could not delete worktree"),
+        title: gt`Could not delete worktree`,
         description: failure instanceof Error ? failure.message : String(failure),
       });
       // The refusal usually means the list is out of date: close, and measure again.
@@ -318,7 +324,7 @@ function MachineStorage({
       )}
       <SettingsSection
         id="disk-overview"
-        title={gt("Disk")}
+        title={gt`Disk`}
         headerAction={
           <div className="flex items-center gap-2">
             {isPending ? (
@@ -334,7 +340,7 @@ function MachineStorage({
                   <Button
                     size="icon-xs"
                     variant="ghost-muted"
-                    aria-label={gt("Refresh")}
+                    aria-label={gt`Refresh`}
                     disabled={isPending}
                     onClick={refreshNow}
                   >
@@ -356,7 +362,7 @@ function MachineStorage({
         ) : null}
       </SettingsSection>
       {data === null ? null : (
-        <SettingsSection id="disk-worktrees" title={gt("Worktrees")}>
+        <SettingsSection id="disk-worktrees" title={gt`Worktrees`}>
           {data.worktrees.length === 0 ? (
             <p className="px-3 py-3 text-sm text-muted-foreground sm:px-4">
               <T>No worktrees</T>

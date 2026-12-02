@@ -80,7 +80,7 @@ function SidebarRowQuickActions(props: {
             render={
               <button
                 type="button"
-                aria-label={gt("Discard draft")}
+                aria-label={gt`Discard draft`}
                 onClick={props.onDiscardDraft}
                 className="inline-flex cursor-pointer items-center rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
               />
@@ -108,7 +108,7 @@ function SidebarRowQuickActions(props: {
             render={
               <button
                 type="button"
-                aria-label={gt("Settle thread")}
+                aria-label={gt`Settle thread`}
                 onClick={props.onSettle}
                 onPointerDown={props.onActionPointerDown}
                 className="-mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"

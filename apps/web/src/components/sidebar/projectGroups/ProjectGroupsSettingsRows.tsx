@@ -7,7 +7,7 @@ import {
   type SidebarFloatToTopStatus,
 } from "@t3tools/contracts/settings";
 import * as Equal from "effect/Equal";
-import { msg, useGT, useMessages } from "gt-react";
+import { msg, useGT, useMessages, type Msg } from "gt-react";
 
 import { Switch } from "../../ui/switch";
 import { SettingResetButton, SettingsRow } from "../../settings/settingsLayout";
@@ -17,42 +17,42 @@ import { useScopedSettings, useUpdateScopedSettings } from "../../settings/useSc
 
 const SIDEBAR_FLOAT_TO_TOP_STATUS_OPTIONS: ReadonlyArray<{
   readonly status: SidebarFloatToTopStatus;
-  readonly label: string;
+  readonly label: string | Msg;
   readonly ariaLabel: string;
 }> = [
   {
     status: "done",
-    label: msg("Done", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Done`,
     ariaLabel: msg("Float Done threads to the top"),
   },
   {
     status: "input",
-    label: msg("Needs input", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Needs input`,
     ariaLabel: msg("Float Needs input threads to the top"),
   },
   {
     status: "approval",
-    label: msg("Needs approval", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Needs approval`,
     ariaLabel: msg("Float Needs approval threads to the top"),
   },
   {
     status: "failed",
-    label: msg("Failed", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Failed`,
     ariaLabel: msg("Float Failed threads to the top"),
   },
   {
     status: "woke",
-    label: msg("Woke", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Woke`,
     ariaLabel: msg("Float Woke threads to the top"),
   },
   {
     status: "limited",
-    label: msg("Limited", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Limited`,
     ariaLabel: msg("Float Limited threads to the top"),
   },
   {
     status: "waiting",
-    label: msg("Waiting", { $context: "thread status" }),
+    label: msg({ context: "thread status" })`Waiting`,
     ariaLabel: msg("Float Waiting threads to the top"),
   },
 ];
@@ -95,14 +95,12 @@ export function ProjectGroupsSettingsRows() {
     <>
       <SettingsRow
         {...searchableSetting("sidebar-project-groups")}
-        description={gt(
-          "Fold active threads under one header per project. Turn off for a flat list.",
-        )}
+        description={gt`Fold active threads under one header per project. Turn off for a flat list.`}
         resetAction={
           settings.sidebarProjectGroupsEnabled !==
           DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupsEnabled ? (
             <SettingResetButton
-              ariaLabel={gt("Reset project groups to default")}
+              ariaLabel={gt`Reset project groups to default`}
               onClick={() =>
                 updateSettings({
                   sidebarProjectGroupsEnabled: DEFAULT_UNIFIED_SETTINGS.sidebarProjectGroupsEnabled,
@@ -117,7 +115,7 @@ export function ProjectGroupsSettingsRows() {
             onCheckedChange={(checked) =>
               updateSettings({ sidebarProjectGroupsEnabled: Boolean(checked) })
             }
-            aria-label={gt("Group threads by project")}
+            aria-label={gt`Group threads by project`}
           />
         }
       />
@@ -125,16 +123,14 @@ export function ProjectGroupsSettingsRows() {
       {settings.sidebarProjectGroupsEnabled ? (
         <SettingsRow
           {...searchableSetting("sidebar-float-to-top")}
-          description={gt(
-            "Threads with these statuses sit above the project groups until the status clears.",
-          )}
+          description={gt`Threads with these statuses sit above the project groups until the status clears.`}
           resetAction={
             !Equal.equals(
               settings.sidebarFloatToTopStatuses,
               DEFAULT_UNIFIED_SETTINGS.sidebarFloatToTopStatuses,
             ) ? (
               <SettingResetButton
-                ariaLabel={gt("Reset float to the top to default")}
+                ariaLabel={gt`Reset float to the top to default`}
                 onClick={() =>
                   updateSettings({
                     sidebarFloatToTopStatuses: DEFAULT_UNIFIED_SETTINGS.sidebarFloatToTopStatuses,

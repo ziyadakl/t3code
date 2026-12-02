@@ -1,6 +1,7 @@
 // Fork (Claude rewind): the rewind menu's decisions, kept out of Upstream's ChatView.logic.ts,
 // session-logic.ts and MessagesTimeline.logic.ts. Pure functions; `useMessageRewind` drives them.
 import type { ThreadCheckpointSummary } from "@t3tools/client-runtime/state/thread-checkpoints";
+import type { ThreadHistoryGapSeam } from "@t3tools/client-runtime/state/threads";
 import {
   type CommandId,
   type EnvironmentId,
@@ -232,6 +233,7 @@ export function deriveRewindTurnCountByUserMessageId(
 export function deriveMessageRewindTargets(input: {
   readonly timelineEntries: ReadonlyArray<TimelineEntry>;
   readonly turnDiffSummaries: ReadonlyArray<ThreadCheckpointSummary>;
+  readonly historyGaps?: ReadonlyArray<ThreadHistoryGapSeam> | undefined;
   readonly supportsConversationRollback: boolean;
   readonly supportsMessageRewind: boolean;
   readonly threadStartCheckpointReady?: boolean;
@@ -245,6 +247,7 @@ export function deriveMessageRewindTargets(input: {
     return deriveRevertTurnCountByUserMessageId({
       timelineEntries: input.timelineEntries,
       checkpoints: input.turnDiffSummaries,
+      historyGaps: input.historyGaps,
       threadStartCheckpointAvailable: input.threadStartCheckpointReady === true,
       availableRevertTurnCounts: input.availableRevertTurnCounts,
       unsettledRunId: input.unsettledRunId ?? null,

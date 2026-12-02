@@ -132,7 +132,7 @@ function RewindPickerList(props: {
     <DialogPanel>
       <div
         role="listbox"
-        aria-label={gt("Messages")}
+        aria-label={gt`Messages`}
         aria-activedescendant={items[selected] ? optionId(selected) : undefined}
         tabIndex={0}
         className="flex flex-col gap-px outline-none"
