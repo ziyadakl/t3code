@@ -1122,7 +1122,14 @@ describe("buildThreadFeed", () => {
       ).map((entry) => entry.id);
 
     expect(presentedIds()).toEqual(["message-user", "message-plan", "message-final"]);
-    expect(presentedIds(subagent)).toEqual(["message-user", "run-fold:run-1", "message-final"]);
+    // The fork keeps every reply longer than a one-line progress note out of the fold
+    // (`isFoldableProgressNote`), so the plan stays visible beside the folded subagent.
+    expect(presentedIds(subagent)).toEqual([
+      "message-user",
+      "message-plan",
+      "run-fold:run-1",
+      "message-final",
+    ]);
   });
 
   it("keeps a substantive reply visible before a trailing watch_pull_request wrap-up", () => {

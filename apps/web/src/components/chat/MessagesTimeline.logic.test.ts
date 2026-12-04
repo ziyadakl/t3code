@@ -3390,9 +3390,11 @@ describe("v2 run and attempt history", () => {
         proposedPlan: { id: "plan-1", runId, planMarkdown: "# Plan", status: "active" },
       } as never;
       for (const work of [subagent, render, sent, proposedPlan, tool("work-1", 5)]) {
-        expect(rowIds(turn(work))).not.toContain("assistant-plan");
+        // The fork keeps every reply longer than a one-line progress note out of the turn
+        // fold (`isFoldableProgressNote`), hide-all's included; zen still hides it as real work.
+        expect(rowIds(turn(work))).toContain("assistant-plan");
         expect(rowIds(turn(work), "zen")).not.toContain("assistant-plan");
-        expect(rowIds(turn(work), "hideAll")).not.toContain("assistant-plan");
+        expect(rowIds(turn(work), "hideAll")).toContain("assistant-plan");
       }
     });
   });
