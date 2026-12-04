@@ -160,6 +160,8 @@ export interface RollbackConversationInput {
   readonly afterSessionOpen?: Effect.Effect<void, unknown>;
   /** File work that runs once the provider rewound. */
   readonly restoreFiles: Effect.Effect<void, unknown>;
+  /** Cleanup that runs after the rewind commits, once stale checkpoint refs are gone. */
+  readonly afterCommit?: Effect.Effect<void, unknown>;
   /** Repositories a rewind command left as they were, reported on the thread first. */
   readonly unrestored?: {
     readonly requestId: CommandId;
@@ -306,12 +308,6 @@ export const layer: Layer.Layer<
               });
         yield* input.restoreFiles;
         const { staleCheckpoints } = source;
-        for (const scope of source.scopes) {
-          const staleRefs = staleCheckpoints.filter((candidate) => candidate.scopeId === scope.id);
-          if (staleRefs.length > 0) {
-            yield* checkpoints.deleteStaleRefs({ scope, checkpoints: staleRefs });
-          }
-        }
 
         // Thread commands write full provider thread rows under this lock. Without
         // it, a message sent during the rollback can plan against the old native
@@ -411,6 +407,24 @@ export const layer: Layer.Layer<
             yield* eventSink.write({ events });
           }),
         );
+
+        // After the rewind commits: these wait on the folder's lock, which a turn-end capture can
+        // hold until its Git timeout. Still before this effect ends, so the next turn's baseline
+        // is taken after them.
+        for (const scope of source.scopes) {
+          const staleRefs = staleCheckpoints.filter((candidate) => candidate.scopeId === scope.id);
+          if (staleRefs.length > 0) {
+            yield* checkpoints.deleteStaleRefs({ scope, checkpoints: staleRefs }).pipe(
+              Effect.catch((cause) =>
+                Effect.logWarning("Edit from here kept stale checkpoint refs", {
+                  threadId: input.threadId,
+                  cause,
+                }),
+              ),
+            );
+          }
+        }
+        if (input.afterCommit !== undefined) yield* input.afterCommit;
       },
     );
 
@@ -678,11 +692,11 @@ export const layer: Layer.Layer<
               scopes: [scope, ...repositories],
             });
           }
-          yield* checkpoints.discardRepositorySnapshots({
-            rootScope: scope,
-            thread: context.thread,
-            ordinals: runsToRollback.map((run) => run.ordinal),
-          });
+        }),
+        afterCommit: checkpoints.discardRepositorySnapshots({
+          rootScope: scope,
+          thread: context.thread,
+          ordinals: runsToRollback.map((run) => run.ordinal),
         }),
         ...(input.requestId !== undefined && unrestorable.length > 0
           ? {

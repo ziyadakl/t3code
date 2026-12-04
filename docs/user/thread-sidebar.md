@@ -70,6 +70,8 @@ Enable **Settings → Labs → Boring sidebar (group by project)** on web/deskto
 - **Automatic archiving**: Threads that stay settled for seven days are archived. Any change to a settled thread, including unarchiving it, restarts that count. Pinned, snoozed, and working threads, and threads a scheduled task posts into, are never archived automatically. Change the number of days or turn this off with **Auto-archive settled threads** in **Settings → Threads**.
 - **Helper threads**: Archiving a thread also archives the helper threads its agent started, and unarchiving it brings back the ones archived with it; a helper you archived earlier stays archived. A helper that is still working is left alone and archived once it has been idle for a day. Helpers whose parent thread is archived or deleted are archived even with auto-archive off. If you unarchive one to read it, it is archived again a day later unless you unarchive its parent.
 
+![Dragging down from one thread's Settle button selects the threads below it; releasing settles all of them and the Settled count goes up](./images/drag-to-settle.webp)
+
 ### Snooze options
 
 Customize presets in **Settings → Threads → Snooze options** (durations like `3 hours` or times like `9:00 PM tomorrow`), or pick **Snooze → Custom…** for an exact date/time or duration. **Snooze → Indefinitely** keeps a thread snoozed until you wake it (it still wakes early on approvals, questions, errors, or new messages). Choose **Wake thread** to bring a thread back early.
@@ -95,6 +97,8 @@ When you have added more than one machine, the machine menu in the sidebar heade
 ## Open a thread beside the one you are in
 
 On web and desktop, subagents, side chats, and [threads on linked machines](./remote-access.md#read-a-linked-machines-threads) open as a tab in the right panel by default so your main thread stays visible.
+
+![The right panel, highlighted, open beside a thread. Its + button opens a new tab: Browser, Terminal, Files, Diff, Pull request, Linked items, Device, or Side chat](./images/right-panel.webp)
 
 - Hold `Cmd`/`Ctrl` while clicking (or middle-click) to open in the main view instead.
 - Change the default in **Settings → Chat → Open subagents and side chats in**.

@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { NonBlankString, TrimmedNonEmptyString } from "./baseSchemas.ts";
 import { BrowserProfileId } from "./browserProfile.ts";
 
 const BROWSER_IMPORT_SOURCE_IDS = [
@@ -42,7 +42,7 @@ export const BrowserImportFailureReason = Schema.Literals([
 export type BrowserImportFailureReason = typeof BrowserImportFailureReason.Type;
 
 export const BrowserImportSourceProfile = Schema.Struct({
-  directory: TrimmedNonEmptyString,
+  directory: NonBlankString,
   name: TrimmedNonEmptyString,
   cookieCount: Schema.optional(Schema.Int),
 });
@@ -90,7 +90,7 @@ export type BrowserImportSite = typeof BrowserImportSite.Type;
 const SourceProfileFields = {
   sourceId: BrowserImportSourceId,
   /** As listed by `BrowserImportSourceProfile.directory`. */
-  sourceProfileDirectory: TrimmedNonEmptyString,
+  sourceProfileDirectory: NonBlankString,
 };
 
 export const BrowserImportSitesInput = Schema.Struct({
