@@ -57,6 +57,8 @@ it("keeps custom thread shortcuts working after the composer takes focus", async
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    // The fork folds project groups at start, which hides the thread rows this test traverses.
+    sidebarProjectGroupsEnabled: false,
   });
   await page.viewport(1400, 900);
   const path = (id: string) => `/${ENVIRONMENT_ID}/${id}`;
