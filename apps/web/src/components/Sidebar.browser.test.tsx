@@ -748,7 +748,12 @@ describe("sidebar settle and advance", () => {
     using stack = new DisposableStack();
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarWorkingShelfEnabled: false });
+    // Fork: folded project groups hide the next rows this test advances to; use the flat list.
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      sidebarWorkingShelfEnabled: false,
+      sidebarProjectGroupsEnabled: false,
+    });
 
     const local = project("local-work");
     const current = { ...threadShell(local.id, 0), activeOrderKey: "aa" };
