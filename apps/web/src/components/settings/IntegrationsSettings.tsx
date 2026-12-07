@@ -123,7 +123,7 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 const FILL_VALUE = "fill";
 const RESPONSIVE_VALUE = "responsive";
 
-export function browserProfileRemovalAvailable(
+function browserProfileRemovalAvailable(
   bridgeAvailable: boolean,
   environmentsReady: boolean,
   environmentCount: number,

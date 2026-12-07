@@ -173,12 +173,7 @@ export function parseBinaryCookies(
     }));
 }
 
-/**
- * Whether a filesystem error is the OS refusing access. A TCC denial arrives as EPERM,
- * which Effect tags `Unknown` rather than `PermissionDenied` (EACCES), so the errno is
- * checked too; otherwise a Full Disk Access refusal reads as a generic failure.
- */
-export const isPermissionDenied = (error: PlatformError.PlatformError): boolean => {
+const isPermissionDenied = (error: PlatformError.PlatformError): boolean => {
   // TCC returns EPERM (Effect Unknown); EACCES is a POSIX denial that Full Disk Access cannot fix.
   const code = (error.reason as { cause?: { code?: unknown } }).cause?.code;
   return code === "EPERM";

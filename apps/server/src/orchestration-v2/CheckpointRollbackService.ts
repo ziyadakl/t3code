@@ -2,6 +2,7 @@ import {
   CheckpointId,
   CheckpointScopeId,
   type CommandId,
+  isIntermediateCheckpointBaseline,
   latestProviderTurnForAttempt,
   type OrchestrationV2DomainEvent,
   type ProviderSessionId,
@@ -35,7 +36,11 @@ import {
 import { CheckpointRestoreError, CheckpointServiceV2 } from "./CheckpointService.ts";
 import { EventSinkV2 } from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import { type ProjectionRecords, ProjectionStoreV2 } from "./ProjectionStore.ts";
+import {
+  type ProjectionCheckpointRollbackContext,
+  type ProjectionRecords,
+  ProjectionStoreV2,
+} from "./ProjectionStore.ts";
 import { GIT_INDEX_LOCKED_DETAIL } from "../vcs/VcsProcess.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -147,6 +152,10 @@ export type RollbackSource = {
   readonly rootNodes: RollbackProjection["nodes"];
   readonly staleCheckpoints: RollbackProjection["checkpoints"];
   readonly scopes: RollbackProjection["checkpointScopes"];
+  /** Inline handoffs delivered with a discarded prompt, cleared so the next run re-delivers. */
+  readonly discardedInlineHandoffs?: ProjectionCheckpointRollbackContext["discardedInlineHandoffs"];
+  /** Task lists and plans of the discarded runs, marked superseded. */
+  readonly discardedPlans?: ProjectionCheckpointRollbackContext["discardedPlans"];
 };
 
 export interface RollbackConversationInput {
@@ -156,6 +165,13 @@ export interface RollbackConversationInput {
   readonly providerSessionId: ProviderSessionId;
   readonly targetOrdinal: number;
   readonly checkpointId: CheckpointId | undefined;
+  /**
+   * The target is a checkpoint between a failed run and its handoff run: the provider
+   * conversation goes back to its start, keeping the thread's first run ordinal.
+   */
+  readonly intermediateBaseline?: boolean;
+  /** The handoff whose inline delivery an intermediate baseline discards. */
+  readonly rewindHandoff?: ProjectionCheckpointRollbackContext["rewindHandoff"];
   /** Runs once the provider session is open, before the provider rewinds. */
   readonly afterSessionOpen?: Effect.Effect<void, unknown>;
   /** File work that runs once the provider rewound. */
@@ -259,7 +275,7 @@ export const layer: Layer.Layer<
         );
         const nativeResumeAt = threadStartResumeAt(source.providerTurns, providerThread.id);
         const rollbackTarget: ProviderAdapter.ProviderAdapterV2RollbackTarget =
-          targetOrdinal === 0
+          targetOrdinal === 0 || input.intermediateBaseline === true
             ? {
                 type: "thread_start",
                 ...(input.checkpointId === undefined ? {} : { checkpointId: input.checkpointId }),
@@ -298,8 +314,11 @@ export const layer: Layer.Layer<
                 };
               });
 
+        // A first prompt stopped before the provider started left no native conversation to rewind.
+        const providerNeverStarted =
+          providerThread.nativeThreadRef?.nativeId == null && providerThreadTurns.length === 0;
         const snapshot =
-          runsToRollback.length === 0
+          runsToRollback.length === 0 || providerNeverStarted
             ? { providerThread }
             : yield* session.rollbackThread({
                 providerThread,
@@ -357,11 +376,38 @@ export const layer: Layer.Layer<
                 occurredAt: now,
                 payload: {
                   ...snapshot.providerThread,
+                  ...(input.intermediateBaseline === true
+                    ? { firstRunOrdinal: providerThread.firstRunOrdinal }
+                    : {}),
                   lastRunOrdinal: targetOrdinal === 0 ? null : targetOrdinal,
                   updatedAt: now,
                 },
               }),
             );
+            const { rewindHandoff } = input;
+            const handoffsToClear = [
+              ...(rewindHandoff === undefined ? [] : [rewindHandoff]),
+              ...(source.discardedInlineHandoffs ?? []).filter(
+                (candidate) => candidate.id !== rewindHandoff?.id,
+              ),
+            ];
+            for (const discarded of handoffsToClear) {
+              // Inline history was part of the discarded prompt, even if the native session kept its id.
+              const { delivery: _discarded, ...handoff } = discarded;
+              events.push(
+                yield* makeEvent({
+                  type: "context-handoff.updated",
+                  threadId: input.threadId,
+                  providerInstanceId: providerThread.providerInstanceId,
+                  occurredAt: now,
+                  payload: {
+                    ...handoff,
+                    toProviderThreadId: snapshot.providerThread.id,
+                    updatedAt: now,
+                  },
+                }),
+              );
+            }
             for (const staleCheckpoint of staleCheckpoints) {
               events.push(
                 yield* makeEvent({
@@ -372,6 +418,20 @@ export const layer: Layer.Layer<
                   providerInstanceId: providerThread.providerInstanceId,
                   occurredAt: now,
                   payload: { ...staleCheckpoint, status: "stale" },
+                }),
+              );
+            }
+            // Every reader skips superseded plans, so the discarded turn's tasks and plan stop showing.
+            for (const plan of source.discardedPlans ?? []) {
+              events.push(
+                yield* makeEvent({
+                  type: "plan.updated",
+                  threadId: input.threadId,
+                  ...(plan.runId === null ? {} : { runId: plan.runId }),
+                  nodeId: plan.nodeId,
+                  providerInstanceId: providerThread.providerInstanceId,
+                  occurredAt: now,
+                  payload: { ...plan, status: "superseded" },
                 }),
               );
             }
@@ -497,9 +557,14 @@ export const layer: Layer.Layer<
         });
       }
 
-      const targetOrdinal = checkpoint.appRunOrdinal ?? 0;
+      const intermediateBaseline = isIntermediateCheckpointBaseline(checkpoint);
+      const rewindHandoff = context.rewindHandoff;
+      if (intermediateBaseline && (restoreFiles || rewindHandoff?.delivery?.status !== "inline")) {
+        return yield* invalidTarget();
+      }
+      const targetOrdinal = checkpoint.appRunOrdinal ?? checkpoint.ordinalWithinScope;
       // Checked before any worktree is recreated or file restored.
-      if (targetOrdinal !== 0) {
+      if (targetOrdinal !== 0 && !intermediateBaseline) {
         const targetTurn =
           latestProviderTurnForAttempt(context.providerTurns, targetAttempt?.id) ??
           context.providerTurns.find((turn) => turn.id === targetAttempt?.providerTurnId);
@@ -666,11 +731,19 @@ export const layer: Layer.Layer<
           rootNodes: context.rootNodes,
           staleCheckpoints: context.staleCheckpoints,
           scopes: [scope],
+          ...(context.discardedInlineHandoffs === undefined
+            ? {}
+            : { discardedInlineHandoffs: context.discardedInlineHandoffs }),
+          ...(context.discardedPlans === undefined
+            ? {}
+            : { discardedPlans: context.discardedPlans }),
         },
         providerThread,
         providerSessionId: providerThread.providerSessionId,
         targetOrdinal,
         checkpointId: checkpoint.id,
+        intermediateBaseline,
+        ...(rewindHandoff === undefined ? {} : { rewindHandoff }),
         afterSessionOpen: Effect.gen(function* () {
           if (setAside === undefined) return;
           const { aside } = setAside;

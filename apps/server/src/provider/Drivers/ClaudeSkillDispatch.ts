@@ -18,6 +18,21 @@ import { SKILL_MENTION_PATTERN, SKILL_NAME_SOURCE } from "@t3tools/shared/compos
  */
 const TYPED_SLASH_PATTERN = new RegExp(`(^|\\s)\\/(${SKILL_NAME_SOURCE})[.,;?!]*(?=\\s|$)`, "gu");
 
+/**
+ * Whether `text` may name a skill: a `$name` chip, a typed `/name`, or a `/name` in a quote's
+ * note. A cheap check before skills are loaded; `planClaudeSkillDispatch` decides.
+ */
+export function hasClaudeSkillMention(text: string): boolean {
+  return (
+    [SKILL_MENTION_PATTERN, TYPED_SLASH_PATTERN].some(
+      (pattern) => !text.matchAll(pattern).next().done,
+    ) ||
+    collectAssistantCitations(text).some(
+      ({ citation }) => !(citation.comment ?? "").matchAll(TYPED_SLASH_PATTERN).next().done,
+    )
+  );
+}
+
 export type ClaudeSkillTarget = Pick<ServerProviderSkill, "path" | "userInvocationOnly">;
 
 export interface ClaudeSkillDispatch {
