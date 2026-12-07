@@ -577,7 +577,6 @@ function useSidebarThreads(input: {
     routeThreadKey,
     snoozeNow: partition.snoozeNow,
     observedReturnAt: inboxReturns.returnedAt,
-    workingShelfEnabled,
     suppressed: folderGroups !== null,
   });
   const projectFolders =
@@ -847,7 +846,7 @@ function isOptimisticDropReleased(input: {
 }
 
 // Build maps in a hook so the compiler can prove they are frozen and cache them.
-function useSidebarLookups() {
+function useSidebarLookups(isSearching: boolean) {
   const gt = useGT();
   const environments = useEnvironmentIdentities();
   const serverConfigs = useServerConfigs();
@@ -858,7 +857,7 @@ function useSidebarLookups() {
     environments.map((environment) => [environment.environmentId, environment.label] as const),
   );
   const { allProjects, threads, environmentFilterId, projects, projectGroups, allProjectGroups } =
-    useSidebarEnvironmentFilter({ environments, environmentLabelById });
+    useSidebarEnvironmentFilter({ environments, environmentLabelById, isSearching });
   // Lookups span every machine: the open thread or draft stays listed on any
   // machine and still needs its project's icon and name.
   const projectByKey = new Map(
@@ -978,6 +977,9 @@ function readRouteThreadKey(router: AnyRouter): string | null {
 export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReveal }) {
   const gt = useGT();
   const messages = useMessages();
+  const [threadSearchQuery, setThreadSearchQuery] = useState("");
+  // Upstream reads live thread shells while searching; quiet ones otherwise.
+  const isSearchingThreads = threadSearchQuery.trim().length > 0;
   const {
     allProjects,
     threads,
@@ -993,7 +995,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     projectGroupByScopeKey,
     projectIconFallbacksByKey,
     projectScopeItems: lookupProjectScopeItems,
-  } = useSidebarLookups();
+  } = useSidebarLookups(isSearchingThreads);
   // New thread spans every machine, so it counts every machine's groups.
   const allOpenProjectGroupCount = pickableProjectGroups(allProjectGroups).length;
   const allProjectGroupCount = allProjectGroups.length;
@@ -1106,7 +1108,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // Hold dropped rows until server placement is confirmed; block another pickup from replacing the hold.
   const [optimisticDrop, setOptimisticDrop] = useState<SidebarOptimisticDrop | null>(null);
   const threadSearchInputRef = useRef<HTMLInputElement>(null);
-  const [threadSearchQuery, setThreadSearchQuery] = useState("");
   const [searchHighlightKey, setSearchHighlightKey] = useState<string | null>(null);
   const [scrollActiveSearchResult, setScrollActiveSearchResult] = useState(true);
   const connectedEnvironmentIds = useConnectedEnvironmentIds();
@@ -1200,7 +1201,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             ),
           ),
         );
-  const isSearchingThreads = threadSearchQuery.trim().length > 0;
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const listedThreads =
     promotingDraftThreadKeys.length === 0

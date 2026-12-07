@@ -4,13 +4,15 @@
  * every other active thread sits in a foldable group for its project.
  */
 import {
-  hasUnseenCompletion,
-  resolveSidebarThreadStatus,
   resolveThreadLastVisitedAt,
   type SidebarListItem,
-  type SidebarThreadStatus,
   type SidebarV2TopStatusKind,
 } from "../../Sidebar.logic";
+import {
+  hasUnseenCompletion,
+  resolveThreadListStatus,
+  type ThreadListStatus,
+} from "@t3tools/client-runtime/state/thread-status";
 import { sortInboxThreadsByReturn } from "@t3tools/client-runtime/state/thread-inbox";
 import { msg, type Msg } from "gt-react";
 import { m, type MessageResolver } from "../../../i18n/messages";
@@ -18,7 +20,7 @@ import { parseTimestampDate } from "../../../timestampFormat";
 import type { SidebarThreadSummary } from "../../../types";
 
 type ThreadStatusInput = Parameters<typeof hasUnseenCompletion>[0];
-type SidebarThreadStatusInput = Parameters<typeof resolveSidebarThreadStatus>[0];
+type SidebarThreadStatusInput = Parameters<typeof resolveThreadListStatus>[0];
 type LogicalProjectRef = {
   readonly projectKey: string;
   readonly memberProjectRefs: ReadonlyArray<{
@@ -44,7 +46,7 @@ function buildLogicalProjectKeyLookup(
 }
 
 function resolveSidebarV2TopStatus(input: {
-  readonly status: SidebarThreadStatus;
+  readonly status: ThreadListStatus;
   readonly isUnread: boolean;
   readonly isWoke: boolean;
 }): SidebarV2TopStatusKind | null {
@@ -161,7 +163,7 @@ export function buildSidebarGroupedActiveModel<
     if (!rankByKey.has(projectKey)) rankByKey.set(projectKey, rankByKey.size);
     const attention = input.resolveAttention(thread);
     const topStatus = resolveSidebarV2TopStatus({
-      status: resolveSidebarThreadStatus(thread),
+      status: resolveThreadListStatus(thread),
       ...attention,
     });
     if (topStatus !== null && input.floatStatuses.has(topStatus)) {

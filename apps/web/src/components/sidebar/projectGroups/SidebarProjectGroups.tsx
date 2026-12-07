@@ -58,7 +58,6 @@ export function useSidebarInboxGroups<TProject extends GroupedProject>(input: {
   readonly routeThreadKey: string | null;
   readonly snoozeNow: string;
   readonly observedReturnAt?: (thread: EnvironmentThreadShell) => number | undefined;
-  readonly workingShelfEnabled: boolean;
   /** Upstream's boring-mode folders are on: they take precedence. */
   readonly suppressed: boolean;
 }) {
@@ -108,18 +107,11 @@ export function useSidebarInboxGroups<TProject extends GroupedProject>(input: {
     if (foldKey !== null) toggleGroup(foldKey);
   };
   const projectByKey = new Map(projects.map((project) => [project.projectKey, project]));
-  // The inbox keeps a user-arranged order only while it is neither time-ordered
-  // (Working beta) nor grouped by project, where rows hold places.
-  const inboxArrangeable = !input.workingShelfEnabled && grouped === null;
   return {
     grouped,
     toggleGroup,
     openGroupForDrop,
     projectByKey,
-    inboxArrangeable,
-    activeTimeOrdered: !inboxArrangeable,
-    // Grouped, the inbox has no flat order for a dragged row to land in.
-    flatTimeOrdered: input.workingShelfEnabled && grouped === null,
     /** The active threads in keyboard order. Folded group rows don't render,
         so they leave keyboard order and jump hints. */
     orderedActive: grouped?.visibleThreads ?? activeThreads,

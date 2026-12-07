@@ -46,6 +46,8 @@ type EnvironmentIdentities = ReturnType<typeof useEnvironmentIdentities>;
 export function useSidebarEnvironmentFilter(input: {
   environments: EnvironmentIdentities;
   environmentLabelById: ReadonlyMap<EnvironmentId, string>;
+  /** A thread search is active; upstream lists live thread shells then. */
+  isSearching: boolean;
 }): {
   allProjects: ReadonlyArray<EnvironmentProject>;
   threads: ReadonlyArray<EnvironmentThreadShell>;
@@ -55,12 +57,12 @@ export function useSidebarEnvironmentFilter(input: {
   projectGroups: ReadonlyArray<SidebarProjectSnapshot>;
   allProjectGroups: ReadonlyArray<SidebarProjectSnapshot>;
 } {
-  const { environments, environmentLabelById } = input;
+  const { environments, environmentLabelById, isSearching } = input;
   const allProjectGroups = useSidebarProjectGroups();
-  // Quiet threads: see useSidebarProjectGroups.
+  // Quiet threads (see useSidebarProjectGroups), live while searching as upstream does.
   const { projects: allProjects, threads } = withoutArchivedProjects(
     useProjects(),
-    useQuietThreadShells(),
+    useQuietThreadShells(isSearching),
   );
   const selectedEnvironmentId = useEnvironmentFilterStore((store) => store.selectedEnvironmentId);
   const delegatedUnderParent = useDelegatedUnderParent();

@@ -153,7 +153,9 @@ import * as PortScanner from "../src/preview/PortScanner.ts";
 import * as ServerBrowser from "../src/preview/ServerBrowser.ts";
 import * as ExternalLauncher from "../src/process/externalLauncher.ts";
 import * as ProcessRunner from "../src/processRunner.ts";
+import * as ThreadCodeRewindService from "../src/orchestration-v2/ThreadCodeRewindService.ts";
 import * as AgentSessionImporter from "../src/project/AgentSessionImporter.ts";
+import * as AgentSessionResume from "../src/project/AgentSessionResume.ts";
 import * as AgentSessionScanner from "../src/project/AgentSessionScanner.ts";
 import * as ManagedProjectFolders from "../src/project/ManagedProjectFolders.ts";
 import * as ProjectCloneTracker from "../src/project/ProjectCloneTracker.ts";
@@ -195,6 +197,7 @@ import * as SourceControlDiscovery from "../src/sourceControl/SourceControlDisco
 import * as SourceControlRepositoryService from "../src/sourceControl/SourceControlRepositoryService.ts";
 import * as SourceControlSignIn from "../src/sourceControl/SourceControlSignIn.ts";
 import * as StorageCleanup from "../src/storageCleanup.ts";
+import * as StorageOverview from "../src/storageOverview/StorageOverview.ts";
 import * as AnalyticsService from "../src/telemetry/AnalyticsService.ts";
 import * as TerminalManager from "../src/terminal/Manager.ts";
 import * as TextGenerators from "../src/textGeneration/TextGenerators.ts";
@@ -1321,6 +1324,10 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         Layer.mock(AcpRegistrySessions.AcpRegistrySessions)({}),
         Layer.mock(AgentSessionImporter.AgentSessionImporter)({}),
         Layer.mock(AgentSessionScanner.AgentSessionScanner)({}),
+        // Fork services (session resume, storage overview, code rewind); unused by the benchmark.
+        Layer.mock(AgentSessionResume.AgentSessionResume)({}),
+        Layer.mock(StorageOverview.StorageOverview)({}),
+        Layer.mock(ThreadCodeRewindService.ThreadCodeRewindServiceV2)({}),
         Layer.mock(AnalyticsService.AnalyticsService)({
           record: () => Effect.succeed(false),
           recordOwners: () => Effect.void,

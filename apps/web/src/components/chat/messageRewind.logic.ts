@@ -237,7 +237,7 @@ export function deriveMessageRewindTargets(input: {
   readonly supportsConversationRollback: boolean;
   readonly supportsMessageRewind: boolean;
   readonly threadStartCheckpointReady?: boolean;
-  readonly availableRevertTurnCounts?: ReadonlySet<number> | undefined;
+  readonly availableRevertTurnCounts?: ReadonlyMap<RunId | null, number> | undefined;
   readonly unsettledRunId?: RunId | null;
 }): Map<ChatMessage["id"], number> {
   if (input.supportsMessageRewind) {

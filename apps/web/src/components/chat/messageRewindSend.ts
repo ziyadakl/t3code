@@ -23,7 +23,7 @@ import {
   type DraftId,
   useComposerDraftStore,
 } from "../../composerDraftStore";
-import type { findRevertCheckpoint } from "../../session-logic";
+import type { findRevertCheckpoint } from "@t3tools/client-runtime/state/thread-checkpoints";
 import { readPreparedConnection } from "../../state/session";
 import type { ChatMessage } from "../../types";
 import { prepareRevertedMessageAttachments } from "../ChatView.logic";
