@@ -58,8 +58,8 @@ jobs:
           - platform: mac
             arch: arm64
             # Each label is its own pool of arm64 machines, and either can run dry: macos-15 had none
-            # for 7 attempts on 2026-12-04, macos-26 none for 3 on 2026-12-07, macos-15 none for 3 on 2026-12-09. Move to the other one.
-            runner: macos-26
+            # for 7 attempts on 2026-12-04, macos-26 none for 3 on 2026-12-07, macos-15 none for 3 on 2026-12-09. Move to the other one. On 2026-12-09 both had none for hours, so one build ran on the owner's Mac as a one-job runner (label t3-mac-once); this line goes back to macos-26 right after.
+            runner: t3-mac-once
             rust_target: aarch64-apple-darwin
             resource_key: darwin-arm64
           # Ubuntu 24.04's glibc (2.39) is the oldest any Work box runs.
