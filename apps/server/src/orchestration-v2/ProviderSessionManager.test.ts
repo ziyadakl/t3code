@@ -19,6 +19,7 @@ import {
   ProviderDriverKind,
   ProviderInstanceId,
   type ProviderSessionId,
+  type RuntimeMode,
   ThreadId,
   ServerSettingsError,
   type ThreadToolOverrides,
@@ -311,6 +312,7 @@ function makeThreadCreatedEvent(input: {
   readonly projectId?: ProjectId;
   readonly delegatedBy?: ThreadId;
   readonly toolOverrides?: ThreadToolOverrides;
+  readonly runtimeMode?: RuntimeMode;
 }) {
   return Effect.gen(function* () {
     const projectId =
@@ -330,7 +332,7 @@ function makeThreadCreatedEvent(input: {
       title: "Provider session manager",
       providerInstanceId: modelSelection.instanceId,
       modelSelection,
-      runtimeMode: "full-access",
+      runtimeMode: input.runtimeMode ?? "full-access",
       interactionMode: "default",
       branch: null,
       worktreePath: null,
@@ -959,6 +961,9 @@ function runBrowserAccessScenario(input: {
   readonly enableAgentDeviceAccess?: boolean;
   readonly enableDeviceSupport?: boolean;
   readonly enableAgentComputerAccess?: boolean;
+  readonly runtimeMode?: RuntimeMode;
+  /** After the first open, change the thread's mode and reopen; the reopened session's config is returned. */
+  readonly switchRuntimeModeTo?: RuntimeMode;
   readonly createThread?: boolean;
   readonly projectExists?: boolean;
   readonly delegatedBy?: ThreadId;
@@ -992,23 +997,39 @@ function runBrowserAccessScenario(input: {
         providerInstanceId: modelSelection.instanceId,
         threadId,
       });
+      const created = yield* makeThreadCreatedEvent({
+        idAllocator,
+        threadId,
+        now,
+        projectId,
+        ...(input.delegatedBy === undefined ? {} : { delegatedBy: input.delegatedBy }),
+        ...(input.toolOverrides === undefined ? {} : { toolOverrides: input.toolOverrides }),
+        ...(input.runtimeMode === undefined ? {} : { runtimeMode: input.runtimeMode }),
+      });
       if (input.createThread !== false) {
-        yield* eventSink.write({
-          events: [
-            yield* makeThreadCreatedEvent({
-              idAllocator,
-              threadId,
-              now,
-              projectId,
-              ...(input.delegatedBy === undefined ? {} : { delegatedBy: input.delegatedBy }),
-              ...(input.toolOverrides === undefined ? {} : { toolOverrides: input.toolOverrides }),
-            }),
-          ],
-        });
+        yield* eventSink.write({ events: [created] });
       }
       yield* manager
         .open({ threadId, providerSessionId, modelSelection, runtimePolicy })
         .pipe(Effect.ignore);
+      if (input.switchRuntimeModeTo !== undefined) {
+        yield* eventSink.write({
+          events: [
+            {
+              id: yield* idAllocator.allocate.event({ threadId }),
+              type: "thread.runtime-mode-updated",
+              threadId,
+              occurredAt: now,
+              payload: { ...created.payload, runtimeMode: input.switchRuntimeModeTo },
+            },
+          ],
+        });
+        // A mode change restarts the provider session (ProviderSessionTransitionPolicy).
+        yield* manager.close(providerSessionId).pipe(Effect.ignore);
+        yield* manager
+          .open({ threadId, providerSessionId, modelSelection, runtimePolicy })
+          .pipe(Effect.ignore);
+      }
     }).pipe(
       Effect.provide(
         layerTest({
@@ -1048,7 +1069,8 @@ function runBrowserAccessScenario(input: {
       ),
     );
 
-    return (yield* Ref.get(mcpConfigs))[0];
+    const configs = yield* Ref.get(mcpConfigs);
+    return input.switchRuntimeModeTo === undefined ? configs[0] : configs.at(-1);
   });
 }
 
@@ -5252,6 +5274,43 @@ it.effect("ProviderSessionManagerV2 grants computer capability only on macOS whe
       projectExists: false,
     }).pipe(Effect.provideService(HostProcess.Platform, "darwin"));
     assert.isTrue(missingProjectOnMac?.capabilities?.has("computer"));
+  }),
+);
+
+it.effect("ProviderSessionManagerV2 grants computer capability only to full-access threads", () =>
+  Effect.gen(function* () {
+    const base = {
+      enableAgentBrowserAccess: false,
+      projectOverride: false,
+      enableAgentComputerAccess: true,
+    };
+    for (const runtimeMode of ["approval-required", "auto-accept-edits", "auto"] as const) {
+      const asking = yield* runBrowserAccessScenario({ ...base, runtimeMode }).pipe(
+        Effect.provideService(HostProcess.Platform, "darwin"),
+      );
+      assert.isDefined(asking?.capabilities);
+      assert.isFalse(asking?.capabilities?.has("computer"), runtimeMode);
+    }
+
+    const full = yield* runBrowserAccessScenario({ ...base, runtimeMode: "full-access" }).pipe(
+      Effect.provideService(HostProcess.Platform, "darwin"),
+    );
+    assert.isTrue(full?.capabilities?.has("computer"));
+
+    const lowered = yield* runBrowserAccessScenario({
+      ...base,
+      runtimeMode: "full-access",
+      switchRuntimeModeTo: "approval-required",
+    }).pipe(Effect.provideService(HostProcess.Platform, "darwin"));
+    assert.isDefined(lowered?.capabilities);
+    assert.isFalse(lowered?.capabilities?.has("computer"));
+
+    const raised = yield* runBrowserAccessScenario({
+      ...base,
+      runtimeMode: "approval-required",
+      switchRuntimeModeTo: "full-access",
+    }).pipe(Effect.provideService(HostProcess.Platform, "darwin"));
+    assert.isTrue(raised?.capabilities?.has("computer"));
   }),
 );
 

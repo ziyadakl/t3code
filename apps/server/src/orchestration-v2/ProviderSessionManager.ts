@@ -577,8 +577,11 @@ export const layerWithOptions = (
           return yield* Effect.gen(function* () {
             const platform = yield* HostProcess.Platform;
             const settings = yield* serverSettings.value.getSettings;
-            const computer = platform === "darwin" && settings.enableAgentComputerAccess;
             const thread = yield* projectionStore.getThread(threadId);
+            const computer =
+              platform === "darwin" &&
+              settings.enableAgentComputerAccess &&
+              thread.runtimeMode === "full-access";
             const entries = Object.values(settings.projectSettingsOverrides);
             const browserOverridden = entries.some(
               (entry) => entry.enableAgentBrowserAccess !== undefined,
