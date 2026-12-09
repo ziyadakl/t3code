@@ -1572,7 +1572,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     useSidebarOutlines({
       sections: [
         ["pinned", pinnedThreads],
-        ["active", projectFolders === null ? activeThreads : []],
+        // Project groups render Active themselves, like upstream's folders; outlines there would
+        // draw thread-group members with no heading.
+        [
+          "active",
+          projectFolders === null && projectGroupsLayout.grouped === null ? activeThreads : [],
+        ],
         ["working", workingShelfExpanded ? visibleWorkingThreads : []],
         ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
         ["settled", settledShelfExpanded ? renderedSettledThreads : []],
