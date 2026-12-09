@@ -269,7 +269,7 @@ describe("citation comment skill list", () => {
     expect(onSave).toHaveBeenCalledWith("run /triage ");
   });
 
-  it("closes only the list on Escape, and the note on a second Escape", async () => {
+  it("closes only the list on Escape, and asks before a second Escape discards the note", async () => {
     using _source = setup();
     await using _screen = await mount(
       undefined,
@@ -285,8 +285,10 @@ describe("citation comment skill list", () => {
     expect(textarea()?.value).toBe("/x");
     expect(options()).toEqual([]);
 
+    // The typed note is a change, so the second Escape asks before discarding it.
     await userEvent.keyboard("{Escape}");
-    await vi.waitFor(() => expect(textarea()).toBeNull());
+    expect(textarea()?.value).toBe("/x");
+    expect(document.activeElement?.textContent).toBe("Keep editing");
   });
 
   it("picks with ArrowDown then Enter, and with a click", async () => {
@@ -336,5 +338,40 @@ describe("citation comment skill list", () => {
     await userEvent.keyboard("/tri");
     expect(textarea()?.value).toBe("/tri");
     expect(options()).toEqual([]);
+  });
+});
+
+describe("citation comment discard confirmation", () => {
+  const pressEscape = (target: Element) =>
+    act(async () => {
+      target.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+    });
+
+  it("asks before Escape or Cancel discards a typed comment", async () => {
+    using source = setup();
+    const onSave = vi.fn(() => true);
+    await using _screen = await mount(source.sourceAnchor, onSave);
+    await typeComment("Check the second source");
+    textarea()!.focus();
+    textarea()!.setSelectionRange(2, 8);
+
+    await pressEscape(textarea()!);
+    expect(textarea()?.value).toBe("Check the second source");
+    expect(document.activeElement?.textContent).toBe("Keep editing");
+
+    await pressEscape(document.activeElement!);
+    expect(document.activeElement).toBe(textarea());
+    expect([textarea()!.selectionStart, textarea()!.selectionEnd]).toEqual([2, 8]);
+
+    await clickButton("Cancel");
+    await clickButton("Keep editing");
+    expect(document.activeElement).toBe(textarea());
+
+    await clickButton("Cancel");
+    await clickButton("Discard");
+    expect(textarea()).toBeNull();
+    expect(onSave).not.toHaveBeenCalled();
   });
 });
