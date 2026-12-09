@@ -1,7 +1,7 @@
 import { expect, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { EnvironmentId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ProviderInstanceId, type RuntimeMode, ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Sink from "effect/Sink";
@@ -15,7 +15,9 @@ import * as ServerSettings from "../../../serverSettings.ts";
 import * as McpHttpServer from "../../McpHttpServer.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
-import { liveThreadsLayer } from "../../McpToolAccess.testkit.ts";
+import { OrchestratorProjectionError } from "../../../orchestration-v2/Orchestrator.ts";
+import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
+import { liveThreadShell, liveThreadsLayer } from "../../McpToolAccess.testkit.ts";
 import * as ComputerHandlers from "./handlers.ts";
 import { ComputerContentToolkit } from "./tools.ts";
 
@@ -114,11 +116,15 @@ const layerComputerUse = (calls: WorkerRequest[], failingAction?: number) =>
     ),
   );
 
-const layerTest = (calls: WorkerRequest[], failingAction?: number) =>
+const layerTest = (
+  calls: WorkerRequest[],
+  failingAction?: number,
+  threads: Layer.Layer<ThreadManagement.ThreadManagementService> = liveThreadsLayer,
+) =>
   McpHttpServer.layerComputerTools.pipe(
     Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
     Layer.provideMerge(layerComputerUse(calls, failingAction)),
-    Layer.provideMerge(liveThreadsLayer),
+    Layer.provideMerge(threads),
   );
 
 it.effect("exposes computer tools with image content and session-bound action receipts", () => {
@@ -224,6 +230,64 @@ it.effect(
       Effect.provideService(McpInvocationContext.McpInvocationContext, invocation),
       Effect.provideService(McpSchema.McpServerClient, client),
       Effect.provide(layerTest(calls)),
+    );
+  },
+);
+
+it.effect(
+  "reads the thread's live runtime mode on every call, so a lowered mode loses computer use",
+  () => {
+    const calls: WorkerRequest[] = [];
+    // The credential keeps `computer`; only the thread shell changes, as when Codex switches mode in place.
+    let mode: RuntimeMode | "unreadable" | "missing" = "full-access";
+    const threads = Layer.mock(ThreadManagement.ThreadManagementService)({
+      getThreadShell: (threadId) =>
+        mode === "unreadable"
+          ? Effect.fail(new OrchestratorProjectionError({ threadId, cause: new Error("disk I/O") }))
+          : mode === "missing"
+            ? Effect.succeed(null)
+            : Effect.succeed(liveThreadShell(threadId, { runtimeMode: mode })),
+    });
+    return Effect.gen(function* () {
+      const server = yield* McpServer.McpServer;
+      const built = yield* ComputerContentToolkit;
+      const snapshot = built
+        .handle("computer_snapshot", { app: "Calculator" })
+        .pipe(Stream.unwrap, Stream.run(Sink.last()), Effect.flatMap(Effect.fromOption));
+      const allowed = yield* server.callTool({
+        name: "computer_snapshot",
+        arguments: { app: "Calculator" },
+      });
+      expect(allowed.isError).toBe(false);
+      expect(calls).toHaveLength(1);
+
+      mode = "approval-required";
+      expect(yield* Effect.flip(snapshot)).toMatchObject({
+        _tag: "ComputerUseError",
+        code: "requires_full_access",
+      });
+      const lowered = yield* server.callTool({
+        name: "computer_status",
+        arguments: {},
+      });
+      expect(lowered.isError).toBe(true);
+      expect((lowered.content[0] as { text: string }).text).toContain(
+        "only available to threads in full access",
+      );
+
+      for (const unread of ["unreadable", "missing"] as const) {
+        mode = unread;
+        expect(yield* Effect.flip(snapshot)).toMatchObject({
+          _tag: "ComputerUseError",
+          code: "requires_full_access",
+        });
+      }
+      expect(calls).toHaveLength(1);
+    }).pipe(
+      Effect.provide(McpToolAccess.HandlersLayer.layer(ComputerHandlers.layerContent)),
+      Effect.provideService(McpInvocationContext.McpInvocationContext, invocation),
+      Effect.provideService(McpSchema.McpServerClient, client),
+      Effect.provide(layerTest(calls, undefined, threads)),
     );
   },
 );

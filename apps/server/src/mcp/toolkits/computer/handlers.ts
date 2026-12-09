@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import { requireFullAccessThread } from "../../../computerUse/computerAccess.ts";
 import * as ComputerUse from "../../../computerUse/ComputerUse.ts";
 import { ComputerUseError } from "../../../computerUse/protocol.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -6,9 +7,12 @@ import * as McpToolAccess from "../../McpToolAccess.ts";
 import { ComputerContentToolkit, ComputerToolkit } from "./tools.ts";
 
 // External OAuth callers have no thread and cannot reach the host computer.
+// The thread's mode is read on every call: some providers lower it without a new credential.
 // Parts are URI-encoded because thread ids such as "mcp:<uuid>" contain colons.
 const caller = McpInvocationContext.requireMcpCapability("computer").pipe(
   Effect.flatMap((scope) => McpInvocationContext.requireThreadScope(scope, "computer use")),
+  Effect.mapError(() => new ComputerUseError({ code: "disabled" })),
+  Effect.tap((scope) => requireFullAccessThread(scope.thread.threadId)),
   Effect.map((scope) =>
     [
       scope.environmentId,
@@ -19,7 +23,6 @@ const caller = McpInvocationContext.requireMcpCapability("computer").pipe(
       .map(encodeURIComponent)
       .join(":"),
   ),
-  Effect.mapError(() => new ComputerUseError({ code: "disabled" })),
 );
 
 // ComputerUse checks the live computer-use settings before every operation and batch step.

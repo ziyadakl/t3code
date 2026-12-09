@@ -309,6 +309,7 @@ export const captureFilePrefix = (workerPid: number) => `t3-computer-${workerPid
 export class ComputerUseError extends Schema.TaggedError<ComputerUseError>()("ComputerUseError", {
   code: Schema.Literals([
     "disabled",
+    "requires_full_access",
     "app_denied",
     "app_blocked",
     "capture_denied",
@@ -337,6 +338,8 @@ export class ComputerUseError extends Schema.TaggedError<ComputerUseError>()("Co
     switch (this.code) {
       case "disabled":
         return "Computer use is off. Enable it in Settings → Devices → Computer use on the environment you want to control.";
+      case "requires_full_access":
+        return "Computer use is only available to threads in full access. This thread's runtime mode asks for approval, so computer tools are refused. Ask the user to switch the thread to full access if they want computer use; never change it yourself.";
       case "app_denied":
         return "This app is not allowed for computer use. Ask the user to enable Allow all computer apps or add it to Allowed computer apps in Settings → Devices → Computer use.";
       case "app_blocked":
