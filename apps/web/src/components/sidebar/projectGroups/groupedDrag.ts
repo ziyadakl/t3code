@@ -5,7 +5,8 @@
  */
 import type { SidebarListItem, SidebarSection } from "../../Sidebar.logic";
 
-type ThreadItem = Extract<SidebarListItem, { kind: "thread" }>;
+/** A dragged row: a thread, or a thread group heading carrying its members. */
+type DraggedItem = Exclude<SidebarListItem, { kind: "marker" }>;
 
 const isGroupedInboxMarker = (item: SidebarListItem) =>
   item.kind === "marker" && (item.marker === "needs-you-header" || item.marker === "project-group");
@@ -28,7 +29,7 @@ export function groupedRowKeys(items: readonly SidebarListItem[]): ReadonlySet<s
  */
 export function projectGroupedInbox(
   items: readonly SidebarListItem[],
-  active: ThreadItem,
+  active: DraggedItem,
   target: { readonly section: SidebarSection },
 ): SidebarListItem[] {
   const inbox: SidebarListItem[] = [];

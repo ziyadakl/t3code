@@ -34,7 +34,7 @@ function layout(
       item.kind === "marker" &&
       (item.marker === "pinned-header" || item.marker === "pinned-divider");
     const height =
-      item.kind === "thread"
+      item.kind !== "marker"
         ? (item.section === "pinned" || item.section === "active" ? cardHeight : 36) * scale
         : boundary
           ? 24 * scale

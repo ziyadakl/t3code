@@ -403,7 +403,7 @@ describe("buildSidebarGroupedActiveRows", () => {
     });
   const describeItems = (items: readonly SidebarListItem[]) =>
     items.map((item) =>
-      item.kind === "thread"
+      item.kind !== "marker"
         ? item.key
         : item.marker === "project-group"
           ? `${item.displayName} (${item.open ? "open" : "folded"})`

@@ -1930,7 +1930,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         : "group-any-hover/sidebar-row:opacity-0"),
                     // Snooze and Settle are wider than the time, so they take its place instead of
                     // covering the title. Hidden, it must not take their clicks.
-                    ((!props.compact && variantAction === "settle" && showSnoozeButton) || outline) &&
+                    ((!props.compact && variantAction === "settle" && showSnoozeButton) ||
+                      outline) &&
                       !isWoke &&
                       "group-any-hover/sidebar-row:pointer-events-none group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0",
                     // The open menu takes the row's hover, so it holds the label where hover put it.
