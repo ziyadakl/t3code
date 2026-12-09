@@ -20,6 +20,8 @@ Almost everything runs in the background. The app stays behind your windows, you
 
 The Apple menu and each app's Services menu stay out of reach, shortcuts included, because they act outside the allowed app.
 
+Some apps are always blocked, even with **Allow all computer apps** on or the app in the list: T3 Code itself, terminal apps (Terminal, iTerm, Ghostty, Warp, WezTerm, Alacritty, kitty, Hyper, Tabby, Rio), and apps that grant macOS permissions, hold passwords or run scripts (System Settings, Keychain Access, Passwords, Script Editor, Automator, Shortcuts). Driving one would let an agent approve its own requests, change a thread's mode or run shell commands, getting around the thread's approval mode.
+
 ## Screen captures
 
 **Allow computer screen captures** is a separate switch and also needs macOS **Screen Recording** permission. With it, agents can see an allowed app's window, even when other windows cover it, and click positions in that image, for canvases, games and custom controls. Password fields are left out of text snapshots, but captures are not redacted, so complete logins yourself.

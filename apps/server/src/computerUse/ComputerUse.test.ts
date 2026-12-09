@@ -341,7 +341,7 @@ it.effect("blocks native work until enabled, including screen capture's separate
       "disabled",
     );
     yield* settings.updateSettings({ enableAgentComputerAccess: true });
-    expect(yield* code(computer.snapshot("a", { app: "Terminal", includeImage: false }))).toBe(
+    expect(yield* code(computer.snapshot("a", { app: "TextEdit", includeImage: false }))).toBe(
       "app_denied",
     );
     expect(yield* code(computer.snapshot("a", { app: "Calculator", includeImage: true }))).toBe(
@@ -413,6 +413,24 @@ it.effect("all-app access still requires computer access and the separate captur
     );
     expect(calls).toHaveLength(0);
   }).pipe(Effect.provide(setup(calls, false)));
+});
+
+it.effect("always blocks T3 Code and terminals, even when all apps or the app is allowed", () => {
+  const calls: WorkerRequest[] = [];
+  return Effect.gen(function* () {
+    const computer = yield* ComputerUse.ComputerUse;
+    const settings = yield* ServerSettings.ServerSettingsService;
+    yield* settings.updateSettings({
+      enableAgentComputerAccess: true,
+      computerUseAllowAllApps: true,
+      computerUseAllowedApps: ["T3 Code", "Terminal"],
+    });
+    for (const app of ["T3 Code", "Terminal", "iTerm2", "System Settings"]) {
+      expect(yield* code(computer.open("a", { app, activate: true }))).toBe("app_blocked");
+      expect(yield* code(computer.snapshot("a", { app, includeImage: false }))).toBe("app_blocked");
+    }
+    expect(calls).toHaveLength(0);
+  }).pipe(Effect.provide(setup(calls)));
 });
 
 it.effect("keeps refs within the issuing provider session and consumes writes exactly once", () => {

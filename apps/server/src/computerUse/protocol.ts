@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { BLOCKED_APP_MESSAGE } from "./blockedApps.ts";
 
 const BoundedText = Schema.String.check(Schema.isMaxLength(16_384));
 /** One request frame to the worker: the longest text, escaped, plus its target. */
@@ -309,6 +310,7 @@ export class ComputerUseError extends Schema.TaggedError<ComputerUseError>()("Co
   code: Schema.Literals([
     "disabled",
     "app_denied",
+    "app_blocked",
     "capture_denied",
     "snapshot_expired",
     "invalid_ref",
@@ -337,6 +339,8 @@ export class ComputerUseError extends Schema.TaggedError<ComputerUseError>()("Co
         return "Computer use is off. Enable it in Settings → Devices → Computer use on the environment you want to control.";
       case "app_denied":
         return "This app is not allowed for computer use. Ask the user to enable Allow all computer apps or add it to Allowed computer apps in Settings → Devices → Computer use.";
+      case "app_blocked":
+        return BLOCKED_APP_MESSAGE;
       case "capture_denied":
         return "Screen capture is off. Ask the user to enable it in Settings → Devices → Computer use, or request a text-only snapshot.";
       case "snapshot_expired":

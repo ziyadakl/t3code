@@ -7,6 +7,7 @@ import * as Result from "effect/Result";
 import * as Semaphore from "effect/Semaphore";
 import * as ServerSettings from "../serverSettings.ts";
 import * as AgentCursor from "./agentCursor.ts";
+import { isBlockedComputerApp } from "./blockedApps.ts";
 import * as Driver from "./Driver.ts";
 import { parseKeyChord } from "./keys.ts";
 import { type Capture, captureToScreen } from "./pointerTarget.ts";
@@ -319,6 +320,7 @@ const make = Effect.gen(function* () {
           receipts.clear();
           return Effect.fail(fail("disabled"));
         }
+        if (isBlockedComputerApp(app)) return Effect.fail(fail("app_blocked"));
         if (!current.computerUseAllowAllApps && !current.computerUseAllowedApps.includes(app))
           return Effect.fail(fail("app_denied"));
         if (includeImage && !current.enableComputerScreenCapture)
