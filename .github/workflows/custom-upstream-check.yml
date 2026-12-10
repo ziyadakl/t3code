@@ -1,0 +1,55 @@
+name: Custom Upstream Check
+
+# Fork only. Once a day, test-merges upstream/main (pingdotgg/t3code) into custom-v2 and prepares a
+# sync: a draft pull request when it merges cleanly, one "Upstream sync: conflicts" issue when it
+# does not. It never pushes custom-v2 and merges nothing. scripts/custom/daily-upstream-check.sh
+# does the work; CUSTOM.md ("Daily Upstream check") explains it.
+#
+# GitHub runs a schedule only from the default branch, which here is the upstream mirror `main`
+# (see custom-mac-build.yml). Until custom-v2 is the default branch, only the manual dispatch runs.
+#
+# 07:23 UTC is 02:23 EST / 03:23 EDT: done, with CI and the builds it starts, well before the Mac's
+# nightly switch at 05:15 ET (tokenmaxxing tools/t3_signing/nightly-switch.sh), which installs only
+# a merged sync anyway.
+on:
+  schedule:
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write # push the sync/upstream-* branch
+  pull-requests: write # open the draft pull request
+  issues: write # the conflicts issue
+  actions: write # start CI and the builds on the sync branch
+
+concurrency:
+  group: custom-upstream-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Test-merge upstream
+    if: github.repository == 'ziyadakl/t3code'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # Full history, so git finds where custom-v2 and upstream/main meet. Only the script's
+      # folder is written to disk: the merge runs on git objects, never on a checkout. The script
+      # merges into origin/custom-v2 whichever branch it was started from.
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          sparse-checkout: scripts/custom
+
+      - name: Test-merge and prepare the sync
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          git --version
+          git remote add upstream https://github.com/pingdotgg/t3code.git
+          bash scripts/custom/daily-upstream-check.sh
