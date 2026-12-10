@@ -57,9 +57,12 @@ jobs:
         include:
           - platform: mac
             arch: arm64
-            # Each label is its own pool of arm64 machines, and either can run dry: macos-15 had none
-            # for 7 attempts on 2026-12-04, macos-26 none for 3 on 2026-12-07, macos-15 none for 3 on 2026-12-09. Move to the other one. On 2026-12-09 both had none for hours; a one-job runner on the owner's Mac stalled on 0.12 MB/s GitHub downloads.
-            runner: macos-26
+            # Cross-built on Linux: GitHub's macOS arm64 pools (macos-15, macos-26) ran dry for hours
+            # on 2026-12-04, -07, -09 and -10. build-exe embeds Node's darwin-arm64 binary, cargo-zigbuild
+            # links the resource monitor against a macOS SDK, pnpm installs the darwin-arm64 native
+            # packages, and rcodesign signs ad hoc. The Mac re-signs every build before installing it.
+            runner: ubuntu-24.04
+            exe_target: darwin-arm64
             rust_target: aarch64-apple-darwin
             resource_key: darwin-arm64
           # Ubuntu 24.04's glibc (2.39) is the oldest any Work box runs.
@@ -125,10 +128,10 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: native/resource-monitor/target/${{ env.RUST_TARGET }}/release/t3-resource-monitor
-          key: resource-monitor-${{ env.RUST_TARGET }}-${{ hashFiles('native/resource-monitor/Cargo.lock', 'native/resource-monitor/Cargo.toml', 'native/resource-monitor/src/**') }}
+          key: resource-monitor-${{ env.RUST_TARGET }}-${{ matrix.exe_target && 'zig-' || '' }}${{ hashFiles('native/resource-monitor/Cargo.lock', 'native/resource-monitor/Cargo.toml', 'native/resource-monitor/src/**') }}
 
       - name: Setup Rust
-        if: steps.resource_monitor_cache.outputs.cache-hit != 'true'
+        if: steps.resource_monitor_cache.outputs.cache-hit != 'true' && !matrix.exe_target
         uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
         with:
           toolchain: stable
@@ -137,14 +140,62 @@ jobs:
       # release-desktop.yml gets this for free inside the Electron artifact
       # build, which this workflow does not run, so compile it explicitly.
       - name: Build resource monitor
-        if: steps.resource_monitor_cache.outputs.cache-hit != 'true'
+        if: steps.resource_monitor_cache.outputs.cache-hit != 'true' && !matrix.exe_target
         run: cargo build --locked --release --target "$RUST_TARGET" --manifest-path native/resource-monitor/Cargo.toml
+
+      # sysinfo links IOKit, CoreFoundation and libobjc, which zig alone does not ship; the
+      # cargo-zigbuild image carries a macOS SDK (SDKROOT=/opt/MacOSX11.3.sdk). sysinfo needs a
+      # newer rustc than the image's, hence the stable install.
+      - name: Cross-build resource monitor (cargo-zigbuild)
+        if: steps.resource_monitor_cache.outputs.cache-hit != 'true' && matrix.exe_target
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD/native/resource-monitor:/src" -w /src \
+            ghcr.io/rust-cross/cargo-zigbuild@sha256:3abe26afb5537ea225c223c6790c1bf056271ef51ea52d2c4e343c569c8f129a \
+            sh -euc "rustup toolchain install stable --profile minimal --target $RUST_TARGET >/dev/null
+              rustup default stable >/dev/null
+              cargo zigbuild --locked --release --target $RUST_TARGET
+              chown -R $(id -u):$(id -g) target"
+          file "native/resource-monitor/target/$RUST_TARGET/release/t3-resource-monitor"
+
+      # build-cli-archive.ts signs Mac contents with `codesign --force --sign - [--entitlements F] PATH`.
+      # On Linux this shim does the same ad-hoc signature with rcodesign (apple-codesign).
+      - name: Install rcodesign as codesign
+        if: matrix.exe_target
+        shell: bash
+        env:
+          RCODESIGN_URL: https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0/apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz
+          RCODESIGN_SHA256: dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/cross-bin"
+          mkdir -p "$bin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/rcodesign.tgz" "$RCODESIGN_URL"
+          echo "$RCODESIGN_SHA256  $RUNNER_TEMP/rcodesign.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/rcodesign.tgz" -C "$bin" --strip-components=1 --wildcards '*/rcodesign'
+          cat > "$bin/codesign" <<'SHIM'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          args=()
+          while [ $# -gt 1 ]; do
+            case "$1" in
+              --force | --timestamp) shift ;;
+              --sign) [ "$2" = "-" ] || { echo "codesign shim: ad hoc only, got --sign $2" >&2; exit 1; }; shift 2 ;;
+              --entitlements) args+=(--entitlements-xml-file "$2"); shift 2 ;;
+              *) echo "codesign shim: unsupported flag $1" >&2; exit 1 ;;
+            esac
+          done
+          exec "$(dirname "$0")/rcodesign" sign "${args[@]}" "$1"
+          SHIM
+          chmod +x "$bin/codesign"
+          echo "$bin" >> "$GITHUB_PATH"
 
       - name: Build web client and server bundle
         run: vp run --filter t3 build
 
       - name: Build CLI single-executable
-        run: node apps/server/scripts/cli.ts build-exe --verbose
+        run: node apps/server/scripts/cli.ts build-exe --verbose ${{ matrix.exe_target && format('--target {0}', matrix.exe_target) || '' }}
 
       - name: Stage resource monitor for the CLI archive
         shell: bash
@@ -173,13 +224,96 @@ jobs:
             --output-dir release-cli
 
       - name: Smoke-test CLI archive
+        if: '!matrix.exe_target'
         shell: bash
         run: node scripts/smoke-cli-archive.ts --archive release-cli/* --expect-version "$VERSION"
+
+      # A Mac binary cannot run here, so check the archive statically instead: every executable
+      # and native addon is Mach-O arm64 (no Linux ELF slipped in), each one's ad-hoc signature
+      # hashes match its bytes (what macOS checks at exec), and t3 carries this build's version.
+      - name: Static check of cross-built CLI archive
+        if: matrix.exe_target
+        shell: bash
+        run: |
+          set -euo pipefail
+          inspect="$RUNNER_TEMP/archive-inspect"
+          mkdir -p "$inspect"
+          tar -xzf release-cli/*.tar.gz -C "$inspect" --strip-components=1
+          cat > "$RUNNER_TEMP/macho_check.py" <<'PY'
+          import hashlib, struct, sys
+
+          # Recompute every code-page hash of a Mach-O arm64 file's CodeDirectory, which
+          # is what macOS checks for an ad-hoc signature (rcodesign verify cannot judge ad hoc).
+          def check(path):
+              data = open(path, "rb").read()
+              magic, cputype, _, _, ncmds = struct.unpack_from("<IiiII", data, 0)
+              if magic != 0xFEEDFACF or cputype != 0x0100000C:
+                  return f"not a 64-bit arm64 Mach-O (magic {magic:#x}, cpu {cputype:#x})"
+              off, sig = 32, None
+              for _ in range(ncmds):
+                  cmd, size = struct.unpack_from("<II", data, off)
+                  if cmd == 0x1D:
+                      sig = struct.unpack_from("<II", data, off + 8)
+                  off += size
+              if sig is None:
+                  return "no code signature"
+              base = sig[0]
+              smagic, _, count = struct.unpack_from(">III", data, base)
+              if smagic != 0xFADE0CC0:
+                  return "bad signature superblob"
+              slots, cds = set(), 0
+              for i in range(count):
+                  slot, boff = struct.unpack_from(">II", data, base + 12 + 8 * i)
+                  slots.add(slot)
+                  b = base + boff
+                  if struct.unpack_from(">I", data, b)[0] != 0xFADE0C02:
+                      continue
+                  cds += 1
+                  version, flags, hoff = struct.unpack_from(">III", data, b + 8)
+                  nslots, limit = struct.unpack_from(">II", data, b + 28)
+                  hsize, htype, _, pshift = struct.unpack_from(">BBBB", data, b + 36)
+                  if version >= 0x20300:
+                      limit = struct.unpack_from(">Q", data, b + 56)[0] or limit
+                  algo = {1: "sha1", 2: "sha256"}.get(htype)
+                  if algo is None:
+                      return f"unknown hash type {htype}"
+                  page = 1 << pshift
+                  for n in range(nslots):
+                      want = data[b + hoff + n * hsize : b + hoff + (n + 1) * hsize]
+                      got = hashlib.new(algo, data[n * page : min((n + 1) * page, limit)]).digest()[:hsize]
+                      if want != got:
+                          return f"page {n} hash mismatch ({algo})"
+              if cds == 0:
+                  return "no CodeDirectory"
+              return None, slots
+
+
+          if __name__ == "__main__":
+              bad = 0
+              for p in sys.argv[1:]:
+                  r = check(p)
+                  if isinstance(r, str):
+                      print(f"FAIL {p}: {r}")
+                      bad += 1
+                  else:
+                      print(f"ok   {p} (signature slots {sorted(r[1])})")
+              sys.exit(1 if bad else 0)
+          PY
+          elf=$(find "$inspect" -type f -exec file {} + | grep -E ': +ELF' || true)
+          [ -z "$elf" ] || { echo "Linux binaries in the Mac archive:"; echo "$elf"; exit 1; }
+          mapfile -t machos < <(find "$inspect" -type f -exec file {} + | grep 'Mach-O' | cut -d: -f1)
+          file "${machos[@]}"
+          if file "${machos[@]}" | grep -v 'arm64' | grep -q .; then echo "non-arm64 Mach-O found"; exit 1; fi
+          test -d "$inspect/node_modules/node-pty/prebuilds/darwin-arm64"
+          python3 -I "$RUNNER_TEMP/macho_check.py" "$inspect/t3" "$inspect/resource-monitor/darwin-arm64/t3-resource-monitor" \
+            $(find "$inspect" -type f \( -name '*.node' -o -name '*.dylib' -o -name spawn-helper \))
+          grep -c --text -F "$VERSION" "$inspect/t3"
+          rcodesign print-signature-info "$inspect/t3" | grep -E 'flags|identifier|entitlements' | head
 
       # codesign only exists on macOS, so record its verdict here for anyone
       # inspecting the artifact from a Linux box later.
       - name: Report signing state
-        if: matrix.platform == 'mac'
+        if: matrix.platform == 'mac' && !matrix.exe_target
         shell: bash
         run: |
           set -euo pipefail
