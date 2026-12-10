@@ -1,0 +1,338 @@
+{
+  "4319a336a34392fd": "No Claude sessions to resume in this project",
+  "7d17180bfd13b668": "Show archived sessions",
+  "3ee9f36cc697698b": "Claude sessions",
+  "a31de45ae53bab56": "Resume a Claude session",
+  "5c647970326a1177": "From the Claude desktop app or terminal, in this project",
+  "e021f7bc2e887170": "Banking",
+  "5f906399845f916b": "Email",
+  "d0e591f300bfefff": "Sign-in",
+  "73f9ac9e9fb3832d": "Filter sites",
+  "43cbc31fb6573d6c": "This site",
+  "db1f7009243b8925": [
+    [
+      "count",
+      "plural",
+      {
+        "=1": "Import 1 site",
+        "other": ["Import ", ["count"], " sites"]
+      }
+    ]
+  ],
+  "43a39a325e87cb4e": "That profile is no longer available.",
+  "aee37125b3a478fa": [
+    "Into ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "48d5bde03376a971": "Finding your sites",
+  "7bd6337671a5961f": [
+    "Reading which sites ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " has cookies for."
+  ],
+  "8ce67d4525df7ed7": "Reading cookies…",
+  "7f67a83efe8d33bb": "Choose sites to import",
+  "316716576b0175c6": "Only the sites you tick come over. Banking, email and sign-in sites start unticked.",
+  "983c1cb165956b11": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " has no cookies to import."
+  ],
+  "230d47a2490a3126": "Filter sites",
+  "957c5b5920ad9440": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " of ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " selected"
+  ],
+  "c2a06299a94648be": [
+    "No sites match “",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "”."
+  ],
+  "18a14353eec166f0": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " more. Type to filter."
+  ],
+  "078a9efe292b7bdf": "Stay signed in to your sites by importing cookies from your browser.",
+  "7e25dde99fb99b2b": "Import cookies",
+  "cd9dfa293615484f": "Couldn't check your browsers. Try again.",
+  "2d6b69433d8adfb7": ["Context window ", ["percentage"], " used"],
+  "4376844b31638931": ["Context window ", ["tokens"], " tokens used"],
+  "dc603f5047028d44": "Context window usage",
+  "b732cd7f92f30f56": "Context Window",
+  "20ead14b9cbf54ea": "Total processed",
+  "bb131215712faa48": "Compact context",
+  "cdb5a7e80d588fdc": "Dev server",
+  "ce9cb18c3f521def": "Stop the dev server",
+  "acb7c360980581f7": "Show dev server output",
+  "a67e6719014f2ee7": "Show output",
+  "6fd2125368e97c50": "Restore code and conversation",
+  "1b2479df57060ca8": "Restore conversation",
+  "88fce047772ffbd6": "Restore code",
+  "71f6f2bb0179d8ab": "Summarize from here",
+  "23f016f51c82cba5": "Summarize up to here",
+  "fe45b97cb3ccb43a": "Go back to before this message.",
+  "7ba46475c625bd09": [["choice"], ". Your files stay as they are."],
+  "5012e177988a71d5": "Summary instructions",
+  "65e7532e0ac12e0f": "Add context (optional)",
+  "3e8bb8694c3ac5e8": "Rewind",
+  "3b659392fe398d68": "Never mind",
+  "6e8eb333cc919c2a": "Summarize",
+  "10eb8f35fb042680": "Empty message",
+  "84173d68900b5a55": "Messages",
+  "b247e4c55a881a01": "Pick a message to go back to before it.",
+  "eb87b7176704cb39": "Send or remove your queued messages before rewinding.",
+  "a45761aed0981213": "Failed to stop the dev server.",
+  "7680b30c242029fc": "Rewind finished",
+  "461cff7efc2c5782": "Failed to start the rewind.",
+  "3ec06902a9f74a10": "Import cookies from browser",
+  "08551caa6ab933b8": "Archived projects",
+  "d95855c349d15cb6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " thread"],
+        "other": [["count"], " threads"]
+      }
+    ]
+  ],
+  "62cc27aff9e1a29c": ["Unarchive project ", ["title"]],
+  "e1e8654e70eb2cf8": [
+    "Archived",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "4f10e7a23b9185ea": "取消归档",
+  "3e4c09e80ef06226": "Auto-archive settled threads",
+  "0a6a8acc8a396549": "Days settled before auto-archive",
+  "ac1a8beb203f86f5": "Archive threads that stay settled this long. Helper threads are archived with their parent either way.",
+  "f059101f2a48b0df": "Reset auto-archive to default",
+  "f07445a94d1d5e1a": "Pinned and snoozed threads are never archived automatically.",
+  "594c5908a935e365": "Logs",
+  "3a737984d55cea59": "Disk use by category",
+  "c0bd6faf59dacda6": ["Delete worktree ", ["name"]],
+  "def4a1cc7cfdd0b1": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Delete loses ", ["count"], " uncommitted file."],
+        "other": ["Delete loses ", ["count"], " uncommitted files."]
+      }
+    ]
+  ],
+  "7a08cab6ed171d4d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " uncommitted file will be lost."],
+        "other": [["count"], " uncommitted files will be lost."]
+      }
+    ]
+  ],
+  "d4e4ce83f0ea9296": "Could not delete worktree",
+  "2a6bc8a2f4e05c87": "磁盘",
+  "0a474ea90b803b6a": "Delete worktree",
+  "0958a32f40829c0d": "Its threads and branch stay; a thread rebuilds the folder when you message it.",
+  "ee9565205cd247a3": "Its threads stay.",
+  "7e1a205a6a7f263a": "Its branch stays.",
+  "e8801629423c5697": "Delete worktree?",
+  "aba29e77e52bca46": "删除",
+  "9849bd70404c7885": "Save & delete",
+  "09b44094bef96691": "No worktrees",
+  "7506c67f7a8ec716": "sidebar archive cleanup old settled helper subagent automatically",
+  "a3bb6d2aff1d18ab": "thread archive timeout sidebar",
+  "009d54a3c33f470b": "Storage",
+  "d848075cec832a18": ["Filter threads by machine: ", ["machine"]],
+  "085fe97dcaedce43": "Filter threads by machine",
+  "19f49d6dd1bd57a7": "All machines",
+  "8d8b0e129dd2f920": "Failed to archive threads",
+  "9880288bddc83b5a": ["Archive (", ["count"], ")"],
+  "2ead7fb0632afe31": "Nothing archived",
+  "d8535135dae0b8a6": "The selected threads started running or were already archived.",
+  "0d19b97dc2f0b3fb": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Archived ", ["count"], " thread"],
+        "other": ["Archived ", ["count"], " threads"]
+      }
+    ]
+  ],
+  "fb8aac2daf62178c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " was skipped because it started running or was already archived."],
+        "other": [["count"], " were skipped because they started running or were already archived."]
+      }
+    ]
+  ],
+  "9890094ca3498f49": ["Filter threads by project: ", ["project"]],
+  "0d1cfdc96764ea54": ["Project filter paused: the saved project is not on ", ["machine"]],
+  "3610a9e266c36fde": ["Project filter paused: ", ["project"], " is not on ", ["machine"]],
+  "52df2c66071357de": "Filter threads by project",
+  "09f903630758b13d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Archive ", ["count"], " thread?"],
+        "other": ["Archive ", ["count"], " threads?"]
+      }
+    ]
+  ],
+  "fa9fd768201be684": ["No threads found on ", ["machine"]],
+  "05d625ed191b6393": ["No threads in these projects on ", ["machine"]],
+  "27620547a1ad0ce3": ["No threads in ", ["project"], " on ", ["machine"]],
+  "61fc963ade33e92e": ["No threads on ", ["machine"]],
+  "f0a6baaf59a9236d": "Show all machines",
+  "0d7568d27031d7ba": "Float Done threads to the top",
+  "e43506eb6b18bd46": "Needs input",
+  "857a68d66a3742ff": "Float Needs input threads to the top",
+  "f6a43bc42835c997": "待批准",
+  "7d4fdcbbe6f1e83b": "Float Needs approval threads to the top",
+  "1df382b353e05d6e": "Float Failed threads to the top",
+  "5431fa18a9344e9b": "已唤醒",
+  "b05c75db88ae82e5": "Float Woke threads to the top",
+  "b84aec628386fb22": "受限",
+  "56d49bd9fe606c5b": "Float Limited threads to the top",
+  "69fd4c620b3d8091": "Float Waiting threads to the top",
+  "ffeb00dd98bc87fb": "Group threads by project",
+  "b3abc0a84fe5844e": "Float to the top",
+  "a2dedaea74413f4d": "Fold active threads under one header per project. Turn off for a flat list.",
+  "726cff82eb60e5b0": "Reset project groups to default",
+  "839c6f8ce025e442": "Threads with these statuses sit above the project groups until the status clears.",
+  "83311c06359cdf77": "Reset float to the top to default",
+  "1b7c524fccf06537": "等你处理",
+  "72aa52db6b4ca047": "Nothing is waiting on you.",
+  "efe2bbd413d7506e": "待批准",
+  "2b18d34e3b03e681": "输入",
+  "ba2a66e7577e404d": "待响应",
+  "535b5ab4b0d88f16": "fold collapse threads project headers groups sidebar flat list layout",
+  "45ca4621e25389c1": "needs you statuses done input approval failed woke limited waiting sidebar groups",
+  "84b62d969ad8102a": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["已使用计算机控制 ", ["count"], " 次"]
+      }
+    ]
+  ],
+  "3367ba3a1439e17b": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["尝试使用计算机控制 ", ["count"], " 次"]
+      }
+    ]
+  ],
+  "7c15ab8d94cfc3a4": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "已检查计算机访问权限",
+        "declined": "已拒绝检查计算机访问权限",
+        "failed": "检查计算机访问权限失败",
+        "inProgress": "正在检查计算机访问权限",
+        "other": "正在检查计算机访问权限",
+        "stopped": "已停止检查计算机访问权限"
+      }
+    ]
+  ],
+  "348578075e2aa888": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "已读取 Mac 应用",
+        "declined": "已拒绝读取 Mac 应用",
+        "failed": "读取 Mac 应用失败",
+        "inProgress": "正在读取 Mac 应用",
+        "other": "正在读取 Mac 应用",
+        "stopped": "已停止读取 Mac 应用"
+      }
+    ]
+  ],
+  "cf3f7996960323b8": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "已使用 Mac 应用",
+        "declined": "已拒绝使用 Mac 应用",
+        "failed": "使用 Mac 应用失败",
+        "inProgress": "正在使用 Mac 应用",
+        "other": "正在使用 Mac 应用",
+        "stopped": "已停止使用 Mac 应用"
+      }
+    ]
+  ],
+  "47f8ef2adb6f9c6d": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "已打开 Mac 应用",
+        "declined": "已拒绝打开 Mac 应用",
+        "failed": "打开 Mac 应用失败",
+        "inProgress": "正在打开 Mac 应用",
+        "other": "正在打开 Mac 应用",
+        "stopped": "已停止打开 Mac 应用"
+      }
+    ]
+  ],
+  "9cf28c0eb4d87302": "检查计算机访问权限",
+  "bda9f19d146fc4d1": "读取 Mac 应用",
+  "e59697563e24bb0f": "使用 Mac 应用",
+  "d1f938fc0cedf9ae": "打开 Mac 应用",
+  "df451b1725174687": "计算机操控需要运行 macOS 的环境。",
+  "05ec48e8b1abde31": "允许智能体在后台读取和操作此机器上允许的 Mac 应用，包括远程连接时。macOS 必须向 T3 Code 授予辅助功能权限。下次启动智能体会话时生效。",
+  "c352c78ef8bd5ffd": "将智能体计算机访问重置为默认值",
+  "c2887cc619de2abe": "智能体计算机访问",
+  "f70749de3f44bf0d": "允许智能体打开、读取和控制此机器上的任何 Mac 应用，包括之后安装的应用。关闭此选项以仅允许下方列表中的应用。",
+  "0a08e35f24757f93": "将允许所有计算机应用重置为默认值",
+  "59068c3232c373b7": "允许所有计算机应用",
+  "30f075d7c6112bec": "在关闭“允许所有计算机应用”时使用。输入精确的应用名称，以逗号分隔。空列表不允许任何应用。",
+  "25dd14e155efd440": "将允许的计算机应用重置为默认值",
+  "54a5d5ecf78d4023": "允许的计算机应用",
+  "a19e687b545d168d": "计算器, 文本编辑",
+  "07775537f342c75f": "允许智能体截取允许应用的窗口，即使被其他窗口遮挡。还需要 macOS 屏幕录制权限。保持关闭以仅使用纯文本控制。",
+  "b086029a815ef028": "将允许计算机屏幕截图重置为默认值",
+  "049bfe026afee8da": "允许计算机屏幕截图",
+  "c030f90780059145": "原生 macOS 辅助功能 远程控制 计算机操控",
+  "b94a6a0740ec18f9": "原生 macOS 允许列表 白名单 所有 任意 应用 计算机操控 审批",
+  "cf11bc0f60185194": "原生 macOS 允许列表 计算机操控",
+  "70b3188eb73c0b6a": "截图 屏幕录制 计算机操控"
+}

@@ -6,6 +6,7 @@ import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 
 import { mobilePreferencesAtom } from "../state/preferences";
+import { withForkTranslations } from "./custom/forkTranslations";
 import { FormattingLocaleContext } from "./formattingLocale";
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from "./locales";
 
@@ -28,7 +29,8 @@ const CATALOGS: Readonly<Record<string, () => unknown>> = {
 initializeGT({
   defaultLocale: DEFAULT_LOCALE,
   locales: [...SUPPORTED_LOCALES],
-  loadTranslations: async (locale: string) => CATALOGS[locale]?.() ?? {},
+  loadTranslations: async (locale: string) =>
+    withForkTranslations(locale, CATALOGS[locale]?.() ?? {}),
 });
 
 export function useLanguagePreference(): string {

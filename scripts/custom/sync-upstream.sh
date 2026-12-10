@@ -218,6 +218,8 @@ start() {
       indent <<<"$remaining"
     fi
     echo
+    echo "(Translation catalogs in apps/*/src/i18n/translations take Upstream's side: the fork's strings"
+    echo "live in apps/*/src/i18n/custom/translations, see scripts/custom/i18n-overlay.ts.)"
     echo "Resolve them in $worktree as CUSTOM.md says, then run:"
     echo "  git add <files> && git commit --no-edit && $0 check"
     return 2
