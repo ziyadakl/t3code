@@ -14,8 +14,10 @@ import {
   launchServicesApp,
   launchServicesPids,
   menuPathItem,
+  missingWindowFailure,
   nativeFailure,
   relocationMatches,
+  screenLockFailure,
   systemMenus,
   typeTookEffect,
 } from "./nativeWorker.ts";
@@ -190,6 +192,55 @@ it.each(["XA11Y_PERMISSION_DENIED", "XA11Y_ACCESSIBILITY_NOT_ENABLED"])(
     });
   },
 );
+
+it("says the screen is locked instead of returning an app with no windows", () => {
+  const response = screenLockFailure({ screenLocked: () => true });
+  expect(response).toEqual({
+    ok: false,
+    code: "unavailable",
+    detail: { stage: "app_lookup", reason: "screen_locked" },
+  });
+  if (!response || response.ok) throw new Error("Expected a locked-screen failure");
+  expect(new ComputerUseError(response).message).toContain("screen is locked");
+  expect(screenLockFailure({ screenLocked: () => false })).toBeNull();
+});
+
+// TextEdit measured on 2026-12-09: accessibility reports the full frame while Stage Manager
+// draws the background window as a side thumbnail.
+const textEditFrame = { x: 442, y: 251, width: 586, height: 488 };
+const textEditThumbnail = {
+  id: 32405,
+  pid: 1,
+  layer: 0,
+  bounds: { x: 16, y: 662, width: 78, height: 111 },
+};
+
+it("blames Stage Manager when the app's only window is a thumbnail of its frame", () => {
+  const response = missingWindowFailure(textEditFrame, [textEditThumbnail]);
+  expect(response).toEqual({
+    ok: false,
+    code: "capture_requires_foreground",
+    detail: { stage: "capture", reason: "stage_manager" },
+  });
+  if (response.ok) throw new Error("Expected a capture failure");
+  expect(new ComputerUseError(response).message).toContain("Stage Manager");
+});
+
+it.each([
+  ["no window", textEditFrame, []],
+  ["no accessibility frame", null, [textEditThumbnail]],
+  ["a thumbnail above the normal layer", textEditFrame, [{ ...textEditThumbnail, layer: 3 }]],
+  [
+    "a window that is only shifted",
+    textEditFrame,
+    [{ ...textEditThumbnail, bounds: { ...textEditFrame, x: 600 } }],
+  ],
+] as const)("keeps the plain no-window failure for %s", (_, target, windows) => {
+  const response = missingWindowFailure(target, [...windows]);
+  expect(response).toEqual({ ok: false, code: "capture_requires_foreground" });
+  if (response.ok) throw new Error("Expected a capture failure");
+  expect(new ComputerUseError(response).message).toContain("no visible window");
+});
 
 // Exercises the real CLI dispatch and worker process without importing the
 // native addon, reading applications, or requesting OS permissions.

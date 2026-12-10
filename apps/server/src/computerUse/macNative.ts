@@ -385,6 +385,21 @@ export async function loadMacNative() {
     /** Every app's normal on-screen windows, front to back. */
     stack: () => onScreenWindows().filter((window) => window.layer === 0),
     /**
+     * Whether the login session's screen is locked. macOS then hides every app window from
+     * accessibility and capture. Outside a GUI session there is no lock to report.
+     */
+    screenLocked() {
+      const session = call<bigint>("cg", "CGSessionCopyCurrentDictionary", Ref, [], []);
+      // Null outside a GUI session; CFRelease(NULL) would crash the worker.
+      if (session === 0n) return false;
+      try {
+        // The key is present only while the screen is locked.
+        return toBoolean(field(session, "CGSSessionScreenIsLocked")) === true;
+      } finally {
+        release(session);
+      }
+    },
+    /**
      * Posts one pointer transition to `pid` only, addressed to `window` so the
      * app handles it where `point` lies. The app need not be in front and the
      * user's pointer stays where it is.

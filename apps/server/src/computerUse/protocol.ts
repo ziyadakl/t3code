@@ -250,6 +250,8 @@ const FailureDetail = Schema.Struct({
     "accessibility_permission",
     "screen_recording_permission",
     "command_failed",
+    "screen_locked",
+    "stage_manager",
   ]),
   /** What a failed helper command printed, on one line without paths. */
   output: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(160))),
@@ -365,6 +367,8 @@ export class ComputerUseError extends Schema.TaggedError<ComputerUseError>()("Co
       case "unsupported_action":
         return "This element does not support that accessibility action. Use an action listed in a fresh snapshot.";
       case "capture_requires_foreground":
+        if (this.detail?.reason === "stage_manager")
+          return "macOS Stage Manager shows this app's window as a small thumbnail, so no readable image can be captured in the background. Use includeImage=false and act by ref, or ask the user to bring the app forward or turn Stage Manager off.";
         return "The app has no visible window to capture. Open or unminimize one, or use includeImage=false.";
       case "input_requires_foreground":
         return "This step needs the user's real pointer (foreground: true), and the target was not reachable: the app is not frontmost, has no window there, or another window covers the target. Prefer an accessibility step (click on an element listing press, type, press, menu, perform) or the same pointer step without foreground; those run in the background. Otherwise ask the user to bring the app forward, then take a fresh snapshot.";
@@ -379,6 +383,8 @@ export class ComputerUseError extends Schema.TaggedError<ComputerUseError>()("Co
       case "invalid_key":
         return "Unknown key. Use names like Return, Tab, Escape, Space, Delete, Up, Down, Left, Right, Home, End, PageUp, PageDown, F1-F12, or a character, optionally with cmd+, shift+, option+ or ctrl+ (for example cmd+shift+t). Use type for text.";
       case "unavailable":
+        if (this.detail?.reason === "screen_locked")
+          return "The Mac's screen is locked, so macOS hides every app window from computer use. Ask the user to unlock the Mac and keep it awake, then try again.";
         return "Native computer use is currently supported on macOS environments only.";
       default:
         return `Computer use did not complete${this.detail ? ` (${this.detail.stage}: ${this.detail.reason}${this.detail.output ? `: ${this.detail.output}` : ""})` : ""}. An action may already have happened; inspect a fresh snapshot before trying again.`;

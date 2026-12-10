@@ -613,6 +613,40 @@ async function takeSnapshot(
   };
 }
 
+/**
+ * Why no window-server window matched the accessibility frame. With Stage Manager on, a
+ * background app's window is drawn as a small side thumbnail (measured on macOS 26: a 586×488
+ * TextEdit window became 78×111) while accessibility still reports the full frame, and no
+ * capture of that thumbnail is readable.
+ */
+export function missingWindowFailure(
+  target: { width: number; height: number } | null,
+  windows: ReturnType<MacNative["windows"]>,
+): WorkerResponse {
+  const thumbnail =
+    target !== null &&
+    windows.some(
+      (item) =>
+        item.layer === 0 &&
+        item.bounds.width < target.width / 2 &&
+        item.bounds.height < target.height / 2,
+    );
+  return thumbnail
+    ? {
+        ok: false,
+        code: "capture_requires_foreground",
+        detail: { stage: "capture", reason: "stage_manager" },
+      }
+    : { ok: false, code: "capture_requires_foreground" };
+}
+
+/** A locked screen hides every app window, so a request would see an empty app, not an error. */
+export function screenLockFailure(native: Pick<MacNative, "screenLocked">): WorkerResponse | null {
+  return native.screenLocked()
+    ? { ok: false, code: "unavailable", detail: { stage: "app_lookup", reason: "screen_locked" } }
+    : null;
+}
+
 /** PNG dimensions from its IHDR chunk. */
 const pngSize = (png: Buffer) => ({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) });
 
@@ -649,7 +683,7 @@ async function captureWindow(
     (rooted || window
       ? undefined
       : windows.find((item) => item.bounds.width >= 100 && item.bounds.height >= 100));
-  if (!match) return { ok: false, code: "capture_requires_foreground" };
+  if (!match) return missingWindowFailure(target, windows);
   const file = NodePath.join(NodeOS.tmpdir(), captureFileName(process.pid, match.id));
   try {
     // Retina captures are twice the window's point size; models need far less.
@@ -1404,6 +1438,8 @@ async function execute(
         screenRecording: native.canCaptureScreen(),
       },
     };
+  const locked = screenLockFailure(native);
+  if (locked) return locked;
   const focus = focusGuard(native);
   const guarding = focusGuardFor(request);
   if (guarding === "disarm") focus.disarm();
