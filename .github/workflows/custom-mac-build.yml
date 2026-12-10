@@ -224,7 +224,7 @@ jobs:
             --output-dir release-cli
 
       - name: Smoke-test CLI archive
-        if: '!matrix.exe_target'
+        if: "!matrix.exe_target"
         shell: bash
         run: node scripts/smoke-cli-archive.ts --archive release-cli/* --expect-version "$VERSION"
 
