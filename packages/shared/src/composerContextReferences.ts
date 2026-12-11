@@ -404,6 +404,9 @@ function formatComposerContextProviderPayload(record: KnownComposerContextRecord
       for (const [index, element] of (record.elements ?? []).entries()) {
         lines.push(`element ${index + 1}:`, indent(formatElementDetails(element).join("\n")));
       }
+      lines.push(
+        `reply: when done, call t3_preview_comment_reply with commentId "${record.contextId}" saying what changed, resolve:true once fixed`,
+      );
       return lines.join("\n");
     }
     case "review-comment": {

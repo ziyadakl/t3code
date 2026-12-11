@@ -246,6 +246,7 @@ import { invalidateSettingsSecrets } from "./sourceControl/sourceControlHostSecr
 import * as DatabaseStorage from "./persistence/DatabaseStorage.ts";
 import * as StorageCleanup from "./storageCleanup.ts";
 import * as StorageOverview from "./storageOverview/StorageOverview.ts";
+import * as PreviewCommentThreads from "./previewComments/PreviewCommentThreads.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
 import { makePrepareTerminalLaunch } from "./workspace/restoreMissingWorktree.ts";
 import { terminalOutputStream, withOutputWindow } from "./terminal/OutputProtocol.ts";
@@ -2151,6 +2152,7 @@ export const layerWsRpc = (
       const lifecycleEvents = yield* ServerLifecycleEvents.ServerLifecycleEvents;
       const storageCleanup = yield* StorageCleanup.StorageCleanup;
       const storageOverview = yield* StorageOverview.StorageOverview;
+      const previewComments = yield* PreviewCommentThreads.PreviewCommentThreads;
       const databaseStorage = yield* DatabaseStorage.DatabaseStorage;
       const serverSettings = yield* ServerSettings.ServerSettingsService;
       const hostEnvironment = yield* HostProcess.Environment;
@@ -3608,6 +3610,15 @@ export const layerWsRpc = (
         [WS_METHODS.serverGetDatabaseStorage]: () => databaseStorage.status,
         [WS_METHODS.storageGetOverview]: (input) => storageOverview.get(input),
         [WS_METHODS.storageRemoveWorktree]: (input) => storageOverview.removeWorktree(input),
+        [WS_METHODS.previewCommentsSubscribe]: (input) => previewComments.subscribe(input.threadId),
+        [WS_METHODS.previewCommentsReply]: (input) =>
+          previewComments
+            .reply({ ...input, author: "user" })
+            .pipe(Effect.map((comment) => ({ comment }))),
+        [WS_METHODS.previewCommentsSetStatus]: (input) =>
+          previewComments
+            .setStatus({ ...input, by: "user" })
+            .pipe(Effect.map((comment) => ({ comment }))),
         [WS_METHODS.serverReclaimDatabaseSpace]: () => databaseStorage.requestReclaim,
         [WS_METHODS.peerLinksList]: (_input) =>
           peerLinks.list.pipe(Effect.map((links) => ({ links }))),

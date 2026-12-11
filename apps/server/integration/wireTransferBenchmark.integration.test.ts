@@ -198,6 +198,7 @@ import * as SourceControlRepositoryService from "../src/sourceControl/SourceCont
 import * as SourceControlSignIn from "../src/sourceControl/SourceControlSignIn.ts";
 import * as StorageCleanup from "../src/storageCleanup.ts";
 import * as StorageOverview from "../src/storageOverview/StorageOverview.ts";
+import * as PreviewCommentThreads from "../src/previewComments/PreviewCommentThreads.ts";
 import * as AnalyticsService from "../src/telemetry/AnalyticsService.ts";
 import * as TerminalManager from "../src/terminal/Manager.ts";
 import * as TextGenerators from "../src/textGeneration/TextGenerators.ts";
@@ -1327,6 +1328,7 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         // Fork services (session resume, storage overview, code rewind); unused by the benchmark.
         Layer.mock(AgentSessionResume.AgentSessionResume)({}),
         Layer.mock(StorageOverview.StorageOverview)({}),
+        Layer.mock(PreviewCommentThreads.PreviewCommentThreads)({}),
         Layer.mock(ThreadCodeRewindService.ThreadCodeRewindServiceV2)({}),
         Layer.mock(AnalyticsService.AnalyticsService)({
           record: () => Effect.succeed(false),

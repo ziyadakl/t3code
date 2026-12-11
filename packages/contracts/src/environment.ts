@@ -124,6 +124,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   storageCleanupRun: Schema.optionalKey(Schema.Boolean),
   /** Serves `storage.getOverview` and `storage.removeWorktree` (Settings > Storage). */
   storageOverview: Schema.optionalKey(Schema.Boolean),
+  /** Serves `previewComments.*`: replies and Resolved on preview comments. */
+  previewCommentThreads: Schema.optionalKey(Schema.Boolean),
   databaseStorage: Schema.optionalKey(Schema.Boolean),
   otlpEndpointCheck: Schema.optionalKey(Schema.Boolean),
   /** Settings patches take `{ update }` text generator entries; older servers reject them. */

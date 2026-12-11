@@ -31,6 +31,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.previewStopLocalServer]: AuthTerminalOperateScope,
   [WS_METHODS.serverRunStorageCleanup]: AuthSettingsWriteScope,
   [WS_METHODS.storageRemoveWorktree]: AuthSettingsWriteScope,
+  [WS_METHODS.previewCommentsReply]: AuthOrchestrationOperateScope,
+  [WS_METHODS.previewCommentsSetStatus]: AuthOrchestrationOperateScope,
   // Restarts the server, as an update does.
   [WS_METHODS.serverReclaimDatabaseSpace]: AuthEnvironmentMaintainScope,
   [WS_METHODS.serverCheckOtlpEndpoint]: AuthSettingsWriteScope,

@@ -120,6 +120,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("ServerEnvironmen
           settledWorktreeCleanup: true,
           storageCleanupRun: true,
           storageOverview: true,
+          previewCommentThreads: true,
           projectWorktreeCleanup: true,
           worktreesDirectory: true,
           threadAutoSettlementScope: true,

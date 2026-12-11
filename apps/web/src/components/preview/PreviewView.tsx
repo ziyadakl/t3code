@@ -104,6 +104,7 @@ import { cn } from "~/lib/utils";
 import { useBrowserSurfaceStore } from "~/browser/browserSurfaceStore";
 import { usePreviewSession } from "./usePreviewSession";
 import { useServerElementPick } from "./serverElementPick/useServerElementPick";
+import { PreviewCommentsButton } from "./commentThreads/PreviewCommentsButton";
 import { ZoomIndicator } from "./ZoomIndicator";
 import { AgentBrowserCursor } from "./AgentBrowserCursor";
 import { PreviewFindBar } from "./PreviewFindBar";
@@ -1064,6 +1065,7 @@ export function PreviewView({
             </SharedTooltipTrigger>
           ) : null
         }
+        commentsAction={<PreviewCommentsButton threadRef={threadRef} />}
         trailingActions={
           moreMenuActions ? (
             <PreviewMoreMenu

@@ -1,4 +1,82 @@
 {
+  "84b62d969ad8102a": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["已使用计算机控制 ", ["count"], " 次"]
+      }
+    ]
+  ],
+  "3367ba3a1439e17b": [
+    [
+      "count",
+      "plural",
+      {
+        "other": ["尝试使用计算机控制 ", ["count"], " 次"]
+      }
+    ]
+  ],
+  "7c15ab8d94cfc3a4": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "已检查计算机访问权限",
+        "declined": "已拒绝检查计算机访问权限",
+        "failed": "检查计算机访问权限失败",
+        "inProgress": "正在检查计算机访问权限",
+        "other": "正在检查计算机访问权限",
+        "stopped": "已停止检查计算机访问权限"
+      }
+    ]
+  ],
+  "348578075e2aa888": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "已读取 Mac 应用",
+        "declined": "已拒绝读取 Mac 应用",
+        "failed": "读取 Mac 应用失败",
+        "inProgress": "正在读取 Mac 应用",
+        "other": "正在读取 Mac 应用",
+        "stopped": "已停止读取 Mac 应用"
+      }
+    ]
+  ],
+  "cf3f7996960323b8": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "已使用 Mac 应用",
+        "declined": "已拒绝使用 Mac 应用",
+        "failed": "使用 Mac 应用失败",
+        "inProgress": "正在使用 Mac 应用",
+        "other": "正在使用 Mac 应用",
+        "stopped": "已停止使用 Mac 应用"
+      }
+    ]
+  ],
+  "47f8ef2adb6f9c6d": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "已打开 Mac 应用",
+        "declined": "已拒绝打开 Mac 应用",
+        "failed": "打开 Mac 应用失败",
+        "inProgress": "正在打开 Mac 应用",
+        "other": "正在打开 Mac 应用",
+        "stopped": "已停止打开 Mac 应用"
+      }
+    ]
+  ],
+  "9cf28c0eb4d87302": "检查计算机访问权限",
+  "bda9f19d146fc4d1": "读取 Mac 应用",
+  "e59697563e24bb0f": "使用 Mac 应用",
+  "d1f938fc0cedf9ae": "打开 Mac 应用",
   "4319a336a34392fd": "No Claude sessions to resume in this project",
   "7d17180bfd13b668": "Show archived sessions",
   "3ee9f36cc697698b": "Claude sessions",
@@ -107,6 +185,7 @@
   "7680b30c242029fc": "Rewind finished",
   "461cff7efc2c5782": "Failed to start the rewind.",
   "3ec06902a9f74a10": "Import cookies from browser",
+  "b524c56140d4871c": "请先控制页面，再进行标注",
   "08551caa6ab933b8": "Archived projects",
   "d95855c349d15cb6": [
     [
@@ -133,6 +212,20 @@
   "ac1a8beb203f86f5": "Archive threads that stay settled this long. Helper threads are archived with their parent either way.",
   "f059101f2a48b0df": "Reset auto-archive to default",
   "f07445a94d1d5e1a": "Pinned and snoozed threads are never archived automatically.",
+  "df451b1725174687": "计算机操控需要运行 macOS 的环境。",
+  "05ec48e8b1abde31": "允许智能体在后台读取和操作此机器上允许的 Mac 应用，包括远程连接时。macOS 必须向 T3 Code 授予辅助功能权限。下次启动智能体会话时生效。",
+  "c352c78ef8bd5ffd": "将智能体计算机访问重置为默认值",
+  "c2887cc619de2abe": "智能体计算机访问",
+  "f70749de3f44bf0d": "允许智能体打开、读取和控制此机器上的任何 Mac 应用，包括之后安装的应用。关闭此选项以仅允许下方列表中的应用。",
+  "0a08e35f24757f93": "将允许所有计算机应用重置为默认值",
+  "59068c3232c373b7": "允许所有计算机应用",
+  "30f075d7c6112bec": "在关闭“允许所有计算机应用”时使用。输入精确的应用名称，以逗号分隔。空列表不允许任何应用。",
+  "25dd14e155efd440": "将允许的计算机应用重置为默认值",
+  "54a5d5ecf78d4023": "允许的计算机应用",
+  "a19e687b545d168d": "计算器, 文本编辑",
+  "07775537f342c75f": "允许智能体截取允许应用的窗口，即使被其他窗口遮挡。还需要 macOS 屏幕录制权限。保持关闭以仅使用纯文本控制。",
+  "b086029a815ef028": "将允许计算机屏幕截图重置为默认值",
+  "049bfe026afee8da": "允许计算机屏幕截图",
   "594c5908a935e365": "Logs",
   "3a737984d55cea59": "Disk use by category",
   "c0bd6faf59dacda6": ["Delete worktree ", ["name"]],
@@ -169,6 +262,10 @@
   "7506c67f7a8ec716": "sidebar archive cleanup old settled helper subagent automatically",
   "a3bb6d2aff1d18ab": "thread archive timeout sidebar",
   "009d54a3c33f470b": "Storage",
+  "c030f90780059145": "原生 macOS 辅助功能 远程控制 计算机操控",
+  "b94a6a0740ec18f9": "原生 macOS 允许列表 白名单 所有 任意 应用 计算机操控 审批",
+  "cf11bc0f60185194": "原生 macOS 允许列表 计算机操控",
+  "70b3188eb73c0b6a": "截图 屏幕录制 计算机操控",
   "d848075cec832a18": ["Filter threads by machine: ", ["machine"]],
   "085fe97dcaedce43": "Filter threads by machine",
   "19f49d6dd1bd57a7": "All machines",
@@ -215,6 +312,35 @@
   "27620547a1ad0ce3": ["No threads in ", ["project"], " on ", ["machine"]],
   "61fc963ade33e92e": ["No threads on ", ["machine"]],
   "f0a6baaf59a9236d": "Show all machines",
+  "66fb68c4ac3ddcdd": "已由智能体解决",
+  "2263d9174fc07d1d": "已解决",
+  "a5be37a470510bc0": "未解决",
+  "83d0c871140cbca7": "回复此评论",
+  "182049c015041be2": "重新打开",
+  "4d25254b06677a81": "解决",
+  "115d4e8c202d01c8": "Enter 发送 · Shift+Enter 换行",
+  "a61588d81b0c61d2": "回复",
+  "9fee73fef652b246": "评论",
+  "7b97cda08d8e9275": ["评论，", ["count"], " 条未解决"],
+  "0f3cb55985277e4a": "隐藏已解决",
+  "8748058a3680a782": ["显示已解决 (", ["count"], ")"],
+  "30edac22706e129e": "没有未解决的评论。",
+  "0f72f73eba32c9b3": "评论此元素",
+  "ee5a15eb5e47bff8": ["全部发送 (", ["count"], ")"],
+  "e84754875404afba": "Enter 发送 · Shift+Enter 换行 · Esc 关闭",
+  "a497f393f80196fc": "请先在此聊天中发送一条消息，然后再评论。",
+  "123a592616feed05": "评论未发送",
+  "30e3f6da381c4dd5": [
+    [
+      "count",
+      "plural",
+      {
+        "other": [["count"], " 条评论待发送"]
+      }
+    ]
+  ],
+  "a60b600ef6284961": "全部发送",
+  "13bf9789a6242ea3": "已发送",
   "0d7568d27031d7ba": "Float Done threads to the top",
   "e43506eb6b18bd46": "Needs input",
   "857a68d66a3742ff": "Float Needs input threads to the top",
@@ -238,118 +364,5 @@
   "2b18d34e3b03e681": "输入",
   "ba2a66e7577e404d": "待响应",
   "535b5ab4b0d88f16": "fold collapse threads project headers groups sidebar flat list layout",
-  "45ca4621e25389c1": "needs you statuses done input approval failed woke limited waiting sidebar groups",
-  "84b62d969ad8102a": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["已使用计算机控制 ", ["count"], " 次"]
-      }
-    ]
-  ],
-  "3367ba3a1439e17b": [
-    [
-      "count",
-      "plural",
-      {
-        "other": ["尝试使用计算机控制 ", ["count"], " 次"]
-      }
-    ]
-  ],
-  "7c15ab8d94cfc3a4": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "已检查计算机访问权限",
-        "declined": "已拒绝检查计算机访问权限",
-        "failed": "检查计算机访问权限失败",
-        "inProgress": "正在检查计算机访问权限",
-        "other": "正在检查计算机访问权限",
-        "stopped": "已停止检查计算机访问权限"
-      }
-    ]
-  ],
-  "348578075e2aa888": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "已读取 Mac 应用",
-        "declined": "已拒绝读取 Mac 应用",
-        "failed": "读取 Mac 应用失败",
-        "inProgress": "正在读取 Mac 应用",
-        "other": "正在读取 Mac 应用",
-        "stopped": "已停止读取 Mac 应用"
-      }
-    ]
-  ],
-  "cf3f7996960323b8": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "已使用 Mac 应用",
-        "declined": "已拒绝使用 Mac 应用",
-        "failed": "使用 Mac 应用失败",
-        "inProgress": "正在使用 Mac 应用",
-        "other": "正在使用 Mac 应用",
-        "stopped": "已停止使用 Mac 应用"
-      }
-    ]
-  ],
-  "47f8ef2adb6f9c6d": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "已打开 Mac 应用",
-        "declined": "已拒绝打开 Mac 应用",
-        "failed": "打开 Mac 应用失败",
-        "inProgress": "正在打开 Mac 应用",
-        "other": "正在打开 Mac 应用",
-        "stopped": "已停止打开 Mac 应用"
-      }
-    ]
-  ],
-  "9cf28c0eb4d87302": "检查计算机访问权限",
-  "bda9f19d146fc4d1": "读取 Mac 应用",
-  "e59697563e24bb0f": "使用 Mac 应用",
-  "d1f938fc0cedf9ae": "打开 Mac 应用",
-  "df451b1725174687": "计算机操控需要运行 macOS 的环境。",
-  "05ec48e8b1abde31": "允许智能体在后台读取和操作此机器上允许的 Mac 应用，包括远程连接时。macOS 必须向 T3 Code 授予辅助功能权限。下次启动智能体会话时生效。",
-  "c352c78ef8bd5ffd": "将智能体计算机访问重置为默认值",
-  "c2887cc619de2abe": "智能体计算机访问",
-  "f70749de3f44bf0d": "允许智能体打开、读取和控制此机器上的任何 Mac 应用，包括之后安装的应用。关闭此选项以仅允许下方列表中的应用。",
-  "0a08e35f24757f93": "将允许所有计算机应用重置为默认值",
-  "59068c3232c373b7": "允许所有计算机应用",
-  "30f075d7c6112bec": "在关闭“允许所有计算机应用”时使用。输入精确的应用名称，以逗号分隔。空列表不允许任何应用。",
-  "25dd14e155efd440": "将允许的计算机应用重置为默认值",
-  "54a5d5ecf78d4023": "允许的计算机应用",
-  "a19e687b545d168d": "计算器, 文本编辑",
-  "07775537f342c75f": "允许智能体截取允许应用的窗口，即使被其他窗口遮挡。还需要 macOS 屏幕录制权限。保持关闭以仅使用纯文本控制。",
-  "b086029a815ef028": "将允许计算机屏幕截图重置为默认值",
-  "049bfe026afee8da": "允许计算机屏幕截图",
-  "c030f90780059145": "原生 macOS 辅助功能 远程控制 计算机操控",
-  "b94a6a0740ec18f9": "原生 macOS 允许列表 白名单 所有 任意 应用 计算机操控 审批",
-  "cf11bc0f60185194": "原生 macOS 允许列表 计算机操控",
-  "70b3188eb73c0b6a": "截图 屏幕录制 计算机操控",
-  "b524c56140d4871c": "请先控制页面，再进行标注",
-  "0f72f73eba32c9b3": "评论此元素",
-  "e84754875404afba": "Enter 发送 · Shift+Enter 换行 · Esc 关闭",
-  "a497f393f80196fc": "请先在此聊天中发送一条消息，然后再评论。",
-  "123a592616feed05": "评论未发送",
-  "13bf9789a6242ea3": "已发送",
-  "ee5a15eb5e47bff8": ["全部发送 (", ["count"], ")"],
-  "30e3f6da381c4dd5": [
-    [
-      "count",
-      "plural",
-      {
-        "other": [["count"], " 条评论待发送"]
-      }
-    ]
-  ],
-  "a60b600ef6284961": "全部发送"
+  "45ca4621e25389c1": "needs you statuses done input approval failed woke limited waiting sidebar groups"
 }

@@ -527,6 +527,14 @@ import {
   StorageRemoveWorktreeInput,
   StorageRemoveWorktreeResult,
 } from "./storageOverview.ts";
+import {
+  PreviewCommentError,
+  PreviewCommentMutationResult,
+  PreviewCommentReplyInput,
+  PreviewCommentSetStatusInput,
+  PreviewCommentsSnapshot,
+  PreviewCommentsSubscribeInput,
+} from "./previewCommentThreads.ts";
 import { Project, ProjectMutation, ProjectMutationError } from "./project.ts";
 
 export const WS_METHODS = {
@@ -685,6 +693,9 @@ export const WS_METHODS = {
   serverGetTraceDiagnostics: "server.getTraceDiagnostics",
   storageGetOverview: "storage.getOverview",
   storageRemoveWorktree: "storage.removeWorktree",
+  previewCommentsSubscribe: "previewComments.subscribe",
+  previewCommentsReply: "previewComments.reply",
+  previewCommentsSetStatus: "previewComments.setStatus",
   serverGetProcessDiagnostics: "server.getProcessDiagnostics",
   serverGetHostResources: "server.getHostResources",
   serverGetProcessResourceHistory: "server.getProcessResourceHistory",
@@ -1287,6 +1298,25 @@ const WsStorageRemoveWorktreeRpc = Rpc.make(WS_METHODS.storageRemoveWorktree, {
   payload: StorageRemoveWorktreeInput,
   success: StorageRemoveWorktreeResult,
   error: Schema.Union([StorageOverviewError, EnvironmentAuthorizationError]),
+});
+
+const WsPreviewCommentsSubscribeRpc = Rpc.make(WS_METHODS.previewCommentsSubscribe, {
+  payload: PreviewCommentsSubscribeInput,
+  success: PreviewCommentsSnapshot,
+  error: Schema.Union([PreviewCommentError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsPreviewCommentsReplyRpc = Rpc.make(WS_METHODS.previewCommentsReply, {
+  payload: PreviewCommentReplyInput,
+  success: PreviewCommentMutationResult,
+  error: Schema.Union([PreviewCommentError, EnvironmentAuthorizationError]),
+});
+
+const WsPreviewCommentsSetStatusRpc = Rpc.make(WS_METHODS.previewCommentsSetStatus, {
+  payload: PreviewCommentSetStatusInput,
+  success: PreviewCommentMutationResult,
+  error: Schema.Union([PreviewCommentError, EnvironmentAuthorizationError]),
 });
 
 const WsServerGetProcessDiagnosticsRpc = Rpc.make(WS_METHODS.serverGetProcessDiagnostics, {
@@ -2825,6 +2855,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetTraceDiagnosticsRpc,
   WsStorageGetOverviewRpc,
   WsStorageRemoveWorktreeRpc,
+  WsPreviewCommentsSubscribeRpc,
+  WsPreviewCommentsReplyRpc,
+  WsPreviewCommentsSetStatusRpc,
   WsServerGetProcessDiagnosticsRpc,
   WsServerGetHostResourcesRpc,
   WsServerGetProcessResourceHistoryRpc,
