@@ -29,19 +29,22 @@ export function threadPreviewComments(
   items: ReadonlyArray<ThreadStructureVisibleTurnItem>,
   serverRecords: ReadonlyArray<PreviewAnnotationContextRecord> = [],
 ): ReadonlyArray<PreviewAnnotationContextRecord> {
-  const seen = new Set<PreviewCommentId>();
-  const comments: PreviewAnnotationContextRecord[] = [];
-  const add = (record: PreviewAnnotationContextRecord) => {
-    if (seen.has(record.contextId)) return;
-    seen.add(record.contextId);
-    comments.push(record);
-  };
-  serverRecords.forEach(add);
+  // A loaded record is the full one; the server's copy is slimmed, so it fills gaps only.
+  const loaded = new Map<PreviewCommentId, PreviewAnnotationContextRecord>();
   for (const { item } of items) {
     if (item.type !== "user_message") continue;
     for (const record of item.context?.records ?? []) {
-      if (isPreviewAnnotation(record)) add(record);
+      if (isPreviewAnnotation(record) && !loaded.has(record.contextId)) {
+        loaded.set(record.contextId, record);
+      }
     }
+  }
+  const seen = new Set<PreviewCommentId>();
+  const comments: PreviewAnnotationContextRecord[] = [];
+  for (const record of [...serverRecords, ...loaded.values()]) {
+    if (seen.has(record.contextId)) continue;
+    seen.add(record.contextId);
+    comments.push(loaded.get(record.contextId) ?? record);
   }
   return comments;
 }

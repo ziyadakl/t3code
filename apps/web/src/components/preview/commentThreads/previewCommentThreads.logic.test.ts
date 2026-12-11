@@ -65,6 +65,13 @@ describe("threadPreviewComments", () => {
       threadPreviewComments([message([loaded])], [older]).map((record) => record.contextId),
     ).toEqual(["old", "new"]);
   });
+
+  it("prefers the full loaded record over the server's slimmed copy", () => {
+    const full = comment("a", "Bigger");
+    const { screenshotContextId: _crop, ...slim } = full;
+
+    expect(threadPreviewComments([message([full])], [slim])).toEqual([full]);
+  });
 });
 
 describe("groupPreviewComments", () => {
