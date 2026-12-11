@@ -342,5 +342,17 @@
   "e84754875404afba": "Entrée envoie · Maj+Entrée nouvelle ligne · Échap ferme",
   "a497f393f80196fc": "Envoyez d’abord un message dans ce chat, puis commentez à nouveau.",
   "123a592616feed05": "Commentaire non envoyé",
-  "13bf9789a6242ea3": "Envoyé"
+  "13bf9789a6242ea3": "Envoyé",
+  "ee5a15eb5e47bff8": ["Tout envoyer (", ["count"], ")"],
+  "30e3f6da381c4dd5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " commentaire prêt"],
+        "other": [["count"], " commentaires prêts"]
+      }
+    ]
+  ],
+  "a60b600ef6284961": "Tout envoyer"
 }

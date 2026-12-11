@@ -3,7 +3,7 @@ import type { CDPSession } from "playwright-core";
 import { CANCEL_ELEMENT_PICK_SCRIPT, ELEMENT_PICK_SCRIPT } from "./elementPickScript.ts";
 
 // Element picking for streamed tabs. A viewer asks for one pick at a time; the script waits
-// in the page for a click and answers with the payload, or null on Escape, cancel or navigation.
+// in the page for a click and answers with the element, or null on Escape, cancel or navigation.
 const ELEMENT_PICK_WORLD = "t3-element-pick";
 
 interface Box {
@@ -14,8 +14,15 @@ interface Box {
 }
 
 export interface ElementPick {
-  readonly payload: string;
+  readonly pageUrl: string;
+  readonly pageTitle: string | null;
+  readonly tagName: string;
   readonly label: string;
+  /** The element-selector trail, such as `main > section.pricing > div.card`. */
+  readonly location: string;
+  readonly text: string;
+  /** Trimmed and pretty-printed; deep subtrees become `<!-- N more children -->`. */
+  readonly html: string;
   /** Page CSS px, relative to the viewport the pick was made in. */
   readonly rect: Box;
   readonly viewport: { readonly width: number; readonly height: number };
@@ -40,16 +47,24 @@ const isFiniteNumber = (value: unknown): value is number =>
 
 const asElementPick = (value: unknown): ElementPick | null => {
   if (typeof value !== "object" || value === null) return null;
-  const { payload, label, rect, viewport } = value as Record<string, unknown>;
-  if (typeof payload !== "string" || typeof label !== "string") return null;
+  const { pageUrl, pageTitle, tagName, label, location, text, html, rect, viewport } =
+    value as Record<string, unknown>;
+  const strings = [pageUrl, tagName, label, location, text, html];
+  if (!strings.every((field) => typeof field === "string")) return null;
+  if (pageTitle !== null && typeof pageTitle !== "string") return null;
   if (typeof rect !== "object" || rect === null) return null;
   if (typeof viewport !== "object" || viewport === null) return null;
   const { x, y, width, height } = rect as Record<string, unknown>;
   const view = viewport as Record<string, unknown>;
   if (![x, y, width, height, view.width, view.height].every(isFiniteNumber)) return null;
   return {
-    payload,
-    label,
+    pageUrl: pageUrl as string,
+    pageTitle,
+    tagName: tagName as string,
+    label: label as string,
+    location: location as string,
+    text: text as string,
+    html: html as string,
     rect: { x, y, width, height } as Box,
     viewport: { width: view.width as number, height: view.height as number },
   };

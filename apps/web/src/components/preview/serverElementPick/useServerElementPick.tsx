@@ -3,19 +3,22 @@ import type {
   PreviewElementPickResult,
 } from "@t3tools/client-runtime/preview/server-browser-stream";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { T, useGT } from "gt-react";
+import { part, plural, T, useGT } from "gt-react";
 import { useRef, useState, type CSSProperties, type RefObject } from "react";
 
 import type { ServerBrowserHandle } from "~/browser/ServerBrowserSurface";
+import { Button } from "~/components/ui/button";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import { randomUUID } from "~/lib/utils";
 
 import { PreviewCommentBox } from "./PreviewCommentBox";
 import {
   commentBoxPlacement,
+  cropStreamScreenshot,
   pickedElementBox,
-  previewCommentMessage,
+  type PreviewCommentScreenshot,
   type Box,
+  type PreviewComment,
 } from "./serverElementPick.logic";
 import { usePreviewCommentSender } from "./usePreviewCommentSender";
 
@@ -24,6 +27,7 @@ const SENT_NOTICE_MS = 1_500;
 interface PickTarget {
   readonly id: string;
   readonly pick: PreviewElementPick;
+  readonly screenshot: PreviewCommentScreenshot | null;
   readonly box: Box;
   readonly placement: CSSProperties;
 }
@@ -38,6 +42,7 @@ interface PickSession {
 /**
  * Annotate on a streamed tab: the button arms a picker inside the page, each click there opens
  * a comment box here, and pick mode re-arms until Escape in the page or the button again.
+ * Added comments wait in a tray and go out as one message with the next send.
  */
 export function useServerElementPick(input: {
   readonly threadRef: ScopedThreadRef;
@@ -49,7 +54,10 @@ export function useServerElementPick(input: {
   const gt = useGT();
   const sendComment = usePreviewCommentSender(threadRef);
   const [session, setSession] = useState<PickSession | null>(null);
-  const [sent, setSent] = useState<{ readonly tabId: string; readonly box: Box } | null>(null);
+  const [sent, setSent] = useState<{ readonly tabId: string; readonly box: Box | null } | null>(
+    null,
+  );
+  const [waiting, setWaiting] = useState<ReadonlyArray<PreviewComment>>([]);
   const pickIdRef = useRef<string | null>(null);
   // The surface remounts per tab, and the old viewer's picker ends with it.
   const live = session !== null && session.tabId === runtimeTabId ? session : null;
@@ -96,7 +104,7 @@ export function useServerElementPick(input: {
             container: container.getBoundingClientRect(),
           })
         : null;
-    if (box && container) {
+    if (box && container && canvas) {
       const placement = commentBoxPlacement(box, {
         width: container.clientWidth,
         height: container.clientHeight,
@@ -104,7 +112,13 @@ export function useServerElementPick(input: {
       setSession({
         tabId: runtimeTabId,
         armed: true,
-        target: { id: result.id, pick, box, placement },
+        target: {
+          id: result.id,
+          pick,
+          screenshot: cropStreamScreenshot(canvas, pick),
+          box,
+          placement,
+        },
       });
     }
     arm();
@@ -115,30 +129,48 @@ export function useServerElementPick(input: {
     surfaceRef.current?.focusPage();
   };
 
-  const send = async (target: PickTarget, comment: string) => {
-    const failure = await sendComment(previewCommentMessage(comment, target.pick.payload));
+  const deliver = async (comments: ReadonlyArray<PreviewComment>, box: Box | null) => {
+    const failure = await sendComment(comments);
     if (failure !== null) {
       toastManager.add(
         stackedThreadToast({ type: "error", title: gt`Comment not sent`, description: failure }),
       );
       return false;
     }
+    setWaiting((current) => current.filter((comment) => !comments.includes(comment)));
     if (runtimeTabId) {
-      const notice = { tabId: runtimeTabId, box: target.box };
+      const notice = { tabId: runtimeTabId, box };
       setSent(notice);
       window.setTimeout(
         () => setSent((current) => (current === notice ? null : current)),
         SENT_NOTICE_MS,
       );
     }
-    closeBox();
     return true;
   };
 
+  const sendFromBox = async (target: PickTarget, comment: string) => {
+    const sentAll = await deliver(
+      [...waiting, { id: target.id, pick: target.pick, screenshot: target.screenshot, comment }],
+      target.box,
+    );
+    if (sentAll) closeBox();
+    return sentAll;
+  };
+
+  const addFromBox = (target: PickTarget, comment: string) => {
+    setWaiting((current) => [
+      ...current,
+      { id: target.id, pick: target.pick, screenshot: target.screenshot, comment },
+    ]);
+    closeBox();
+  };
+
   const target = live?.target ?? null;
-  const sentBox = sent !== null && sent.tabId === runtimeTabId && !target ? sent.box : null;
+  const sentNotice = sent !== null && sent.tabId === runtimeTabId && !target ? sent : null;
+  const tray = runtimeTabId !== null && waiting.length > 0 && !target;
   const overlay =
-    target || sentBox ? (
+    target || sentNotice || tray ? (
       <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">
         {target ? (
           <>
@@ -155,16 +187,41 @@ export function useServerElementPick(input: {
               key={target.id}
               label={target.pick.label}
               style={target.placement}
-              onSend={(comment) => send(target, comment)}
+              waiting={waiting.length}
+              onSend={(comment) => sendFromBox(target, comment)}
+              onAdd={(comment) => addFromBox(target, comment)}
               onClose={closeBox}
             />
           </>
         ) : null}
-        {sentBox ? (
+        {tray ? (
+          <div className="pointer-events-auto absolute bottom-3 left-3 flex items-center gap-2 rounded-lg border bg-popover py-1 pr-1 pl-3 text-popover-foreground text-xs shadow-lg">
+            <span>
+              {gt`${plural(
+                { count: waiting.length },
+                {
+                  one: part`${{ count: waiting.length }} comment ready`,
+                  other: part`${{ count: waiting.length }} comments ready`,
+                },
+              )}`}
+            </span>
+            <Button size="xs" variant="ghost" onClick={() => setWaiting([])}>
+              <T>Discard</T>
+            </Button>
+            <Button size="xs" onClick={() => void deliver(waiting, null)}>
+              <T>Send all</T>
+            </Button>
+          </div>
+        ) : null}
+        {sentNotice ? (
           <div
             role="status"
             className="absolute rounded-md bg-primary px-2 py-1 font-medium text-primary-foreground text-xs shadow"
-            style={{ left: Math.max(8, sentBox.left), top: Math.max(8, sentBox.top) }}
+            style={
+              sentNotice.box
+                ? { left: Math.max(8, sentNotice.box.left), top: Math.max(8, sentNotice.box.top) }
+                : { left: 12, bottom: 12 }
+            }
           >
             <T>Sent</T>
           </div>

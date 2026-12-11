@@ -342,5 +342,17 @@
   "e84754875404afba": "Enter sendet · Umschalt+Enter neue Zeile · Esc schließt",
   "a497f393f80196fc": "Sende zuerst eine Nachricht in diesem Chat und kommentiere dann erneut.",
   "123a592616feed05": "Kommentar nicht gesendet",
-  "13bf9789a6242ea3": "Gesendet"
+  "13bf9789a6242ea3": "Gesendet",
+  "ee5a15eb5e47bff8": ["Alle senden (", ["count"], ")"],
+  "30e3f6da381c4dd5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Kommentar bereit"],
+        "other": [["count"], " Kommentare bereit"]
+      }
+    ]
+  ],
+  "a60b600ef6284961": "Alle senden"
 }

@@ -342,5 +342,17 @@
   "e84754875404afba": "Enter envía · Mayús+Enter nueva línea · Esc cierra",
   "a497f393f80196fc": "Envía un primer mensaje en este chat y vuelve a comentar.",
   "123a592616feed05": "Comentario no enviado",
-  "13bf9789a6242ea3": "Enviado"
+  "13bf9789a6242ea3": "Enviado",
+  "ee5a15eb5e47bff8": ["Enviar todo (", ["count"], ")"],
+  "30e3f6da381c4dd5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " comentario listo"],
+        "other": [["count"], " comentarios listos"]
+      }
+    ]
+  ],
+  "a60b600ef6284961": "Enviar todo"
 }

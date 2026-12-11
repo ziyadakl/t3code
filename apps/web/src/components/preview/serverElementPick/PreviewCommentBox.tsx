@@ -13,20 +13,26 @@ import { COMMENT_BOX_WIDTH } from "./serverElementPick.logic";
 export function PreviewCommentBox(props: {
   readonly label: string;
   readonly style: CSSProperties;
+  /** Comments already added and waiting; Send takes them along with this one. */
+  readonly waiting: number;
   /** Resolves true once sent; false keeps the box and its text for another try. */
   readonly onSend: (comment: string) => Promise<boolean>;
+  readonly onAdd: (comment: string) => void;
   readonly onClose: () => void;
 }) {
   const gt = useGT();
   const [comment, setComment] = useState("");
   const [sending, setSending] = useState(false);
-  const canSend = comment.trim().length > 0 && !sending;
+  const ready = comment.trim().length > 0 && !sending;
 
   const submit = async () => {
-    if (!canSend) return;
+    if (!ready) return;
     setSending(true);
     const sent = await props.onSend(comment);
     if (!sent) setSending(false);
+  };
+  const add = () => {
+    if (ready) props.onAdd(comment);
   };
 
   return (
@@ -55,16 +61,22 @@ export function PreviewCommentBox(props: {
           if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
           event.preventDefault();
           event.stopPropagation();
-          void submit();
+          if (event.metaKey || event.ctrlKey) add();
+          else void submit();
         }}
       />
       <div className="flex items-center justify-between gap-2">
         <span className="min-w-0 text-xs leading-tight text-muted-foreground">
           <T>Enter sends · Shift+Enter new line · Esc closes</T>
         </span>
-        <Button size="xs" disabled={!canSend} onClick={() => void submit()}>
-          <T>Send</T>
-        </Button>
+        <div className="flex shrink-0 gap-1">
+          <Button size="xs" variant="outline" disabled={!ready} onClick={add}>
+            <T>Add</T>
+          </Button>
+          <Button size="xs" disabled={!ready} onClick={() => void submit()}>
+            {props.waiting > 0 ? gt`Send all (${{ count: props.waiting + 1 }})` : <T>Send</T>}
+          </Button>
+        </div>
       </div>
     </div>
   );

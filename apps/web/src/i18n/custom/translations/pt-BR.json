@@ -342,5 +342,17 @@
   "e84754875404afba": "Enter envia · Shift+Enter nova linha · Esc fecha",
   "a497f393f80196fc": "Envie uma primeira mensagem neste chat e comente novamente.",
   "123a592616feed05": "Comentário não enviado",
-  "13bf9789a6242ea3": "Enviado"
+  "13bf9789a6242ea3": "Enviado",
+  "ee5a15eb5e47bff8": ["Enviar todos (", ["count"], ")"],
+  "30e3f6da381c4dd5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " comentário pronto"],
+        "other": [["count"], " comentários prontos"]
+      }
+    ]
+  ],
+  "a60b600ef6284961": "Enviar todos"
 }

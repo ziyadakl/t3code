@@ -342,5 +342,17 @@
   "e84754875404afba": "Enter sends · Shift+Enter new line · Esc closes",
   "a497f393f80196fc": "Send a first message in this chat, then comment again.",
   "123a592616feed05": "Comment not sent",
-  "13bf9789a6242ea3": "Sent"
+  "13bf9789a6242ea3": "Sent",
+  "ee5a15eb5e47bff8": ["Send all (", ["count"], ")"],
+  "30e3f6da381c4dd5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " comment ready"],
+        "other": [["count"], " comments ready"]
+      }
+    ]
+  ],
+  "a60b600ef6284961": "Send all"
 }

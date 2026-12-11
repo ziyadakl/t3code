@@ -25,12 +25,8 @@ const SAMPLE_PAGE = `<!doctype html><html><head><title>Pricing</title></head><bo
 <script>window.pageClicks = 0; addEventListener("click", () => window.pageClicks++);</script>
 </body></html>`;
 
-const CARD_PAYLOAD = (url: string) => `Page: ${url}
-Location: main > section.pricing > div.card.featured
-Text: "Pro plan $29/mo Unlimited Priority Choose"
-
-\`\`\`html
-<div class="card featured" style="padding:24px">
+// The extension's trimmed HTML: grandchildren deeper than two levels collapse to a comment.
+const CARD_HTML = `<div class="card featured" style="padding:24px">
   <h3>Pro plan</h3>
   <p class="price">$29/mo</p>
   <ul class="features">
@@ -42,8 +38,7 @@ Text: "Pro plan $29/mo Unlimited Priority Choose"
     </li>
   </ul>
   <button id="choose">Choose</button>
-</div>
-\`\`\``;
+</div>`;
 
 describe("streamed tab element pick", () => {
   let server: NodeHttp.Server;
@@ -109,14 +104,19 @@ describe("streamed tab element pick", () => {
         _tag: "elementPick",
         id: "pick-1",
         pick: {
-          payload: CARD_PAYLOAD(pageUrl),
+          pageUrl,
+          pageTitle: "Pricing",
+          tagName: "div",
           label: "div.card.featured",
+          location: "main > section.pricing > div.card.featured",
+          text: "Pro plan $29/mo Unlimited Priority Choose",
+          html: CARD_HTML,
           rect: { x: card.x, y: card.y, width: card.width, height: card.height },
           viewport: { width: 1000, height: 700 },
         },
       },
     ]);
-    expect(outputs[0]!.pick!.payload.split("\n")[0]).toBe(`Page: ${page.url()}`);
+    expect(outputs[0]!.pick!.pageUrl).toBe(page.url());
     // The page never saw the click, and the highlight left with the picker.
     expect(await pageClicks()).toBe(0);
     expect(await page.locator("[data-t3-element-pick-ui]").count()).toBe(0);

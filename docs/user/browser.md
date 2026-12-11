@@ -20,7 +20,7 @@ Configure defaults in **Settings → Browser**:
 ## Pick elements, annotate, and record
 
 - **Element picker & annotations**: Pick elements or annotate regions on the page to attach them directly into the composer as inline context chips.
-- **Comment on a streamed tab**: When a tab streams from the host, as in the web app, **Annotate** picks one element at a time (Arrow Up or Down for its parent or child, Esc to stop) and opens a comment box over the page. Enter sends your comment and the element's details straight to the thread, even with the browser full screen.
+- **Comment on a streamed tab**: When a tab streams from the host, as in the web app, **Annotate** picks one element at a time (Arrow Up or Down for its parent or child, Esc to stop) and opens a comment box over the page. Enter sends your comment to the thread as an annotation chip with a crop of the element, even with the browser full screen. **Add** keeps a comment waiting so the next send takes several at once.
 - **Screen recordings**: Record browser interactions directly from the tab toolbar. Configure **Browser recording frame rate**, **Show key presses in recordings**, and **Show mouse presses in recordings** in **Settings → Browser**.
 
 ## Agent browser access

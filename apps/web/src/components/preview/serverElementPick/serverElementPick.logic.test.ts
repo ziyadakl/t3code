@@ -1,6 +1,26 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { commentBoxPlacement, pickedElementBox } from "./serverElementPick.logic";
+import type { PreviewElementPick } from "@t3tools/client-runtime/preview/server-browser-stream";
+
+import {
+  commentBoxPlacement,
+  dataUrlByteLength,
+  pickedElementBox,
+  previewCommentsMessage,
+} from "./serverElementPick.logic";
+
+const pick = (overrides: Partial<PreviewElementPick> = {}): PreviewElementPick => ({
+  pageUrl: "http://localhost:5173/pricing",
+  pageTitle: "Pricing",
+  tagName: "div",
+  label: "div.card.featured",
+  location: "main > section.pricing > div.card.featured",
+  text: "Pro plan $29/mo Choose",
+  html: '<div class="card featured">\n  <h3>Pro plan</h3>\n  <!-- 2 more children -->\n</div>',
+  rect: { x: 100, y: 50, width: 200, height: 80 },
+  viewport: { width: 800, height: 600 },
+  ...overrides,
+});
 
 const rect = (left: number, top: number, width: number, height: number) => ({
   left,
@@ -14,12 +34,7 @@ describe("pickedElementBox", () => {
     // A 4:3 frame in a wide canvas is centered with 100px bars; the canvas sits 40px down.
     expect(
       pickedElementBox({
-        pick: {
-          payload: "",
-          label: "div",
-          rect: { x: 100, y: 50, width: 200, height: 80 },
-          viewport: { width: 800, height: 600 },
-        },
+        pick: pick(),
         canvas: { rect: rect(20, 140, 1000, 600), width: 1600, height: 1200 },
         container: rect(20, 100, 1000, 640),
       }),
@@ -42,5 +57,70 @@ describe("commentBoxPlacement", () => {
       left: 8,
       bottom: 8,
     });
+  });
+});
+
+describe("previewCommentsMessage", () => {
+  it("sends each comment as a preview-annotation chip carrying the picked element", () => {
+    const { text, context, attachments } = previewCommentsMessage(
+      [
+        {
+          id: "c1",
+          pick: pick(),
+          comment: " Make this stand out ",
+          screenshot: { dataUrl: "data:image/png;base64,AAAA", sizeBytes: 3 },
+        },
+        {
+          id: "c2",
+          pick: pick({ label: "button", text: "" }),
+          comment: "Rename it",
+          screenshot: null,
+        },
+      ],
+      "2026-12-11T20:00:00.000Z",
+    );
+    expect(text.split("\n")).toEqual([
+      "[Make this stand out](t3-context://v1/preview-annotation/preview-annotation_c1)",
+      "[Rename it](t3-context://v1/preview-annotation/preview-annotation_c2)",
+    ]);
+    expect(context.records).toMatchObject([
+      {
+        kind: "preview-annotation",
+        comment: "Make this stand out",
+        pageUrl: "http://localhost:5173/pricing",
+        targetSummary: 'div.card.featured, text "Pro plan $29/mo Choose"',
+        elements: [
+          {
+            selector: "main > section.pricing > div.card.featured",
+            htmlPreview: pick().html,
+          },
+        ],
+      },
+      { kind: "preview-annotation", comment: "Rename it", targetSummary: "button" },
+      // The crop is tied to its chip by sharing the comment's id.
+      { kind: "image", attachmentId: "c1", name: "preview-annotation-c1.png" },
+    ]);
+    expect(context.records[0]).toMatchObject({
+      screenshotContextId: context.records[2]!.contextId,
+    });
+    expect(context.records[1]).not.toHaveProperty("screenshotContextId");
+    expect(attachments).toEqual([
+      {
+        id: "c1",
+        type: "image",
+        name: "preview-annotation-c1.png",
+        mimeType: "image/png",
+        sizeBytes: 3,
+        dataUrl: "data:image/png;base64,AAAA",
+      },
+    ]);
+  });
+});
+
+describe("dataUrlByteLength", () => {
+  it("counts decoded bytes, not base64 padding", () => {
+    expect(dataUrlByteLength(`data:image/png;base64,${btoa("a")}`)).toBe(1);
+    expect(dataUrlByteLength(`data:image/png;base64,${btoa("ab")}`)).toBe(2);
+    expect(dataUrlByteLength(`data:image/png;base64,${btoa("abc")}`)).toBe(3);
   });
 });

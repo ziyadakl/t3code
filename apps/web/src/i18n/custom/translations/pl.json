@@ -346,5 +346,19 @@
   "e84754875404afba": "Enter wysyła · Shift+Enter nowa linia · Esc zamyka",
   "a497f393f80196fc": "Najpierw wyślij wiadomość na tym czacie, a potem skomentuj ponownie.",
   "123a592616feed05": "Komentarz nie został wysłany",
-  "13bf9789a6242ea3": "Wysłano"
+  "13bf9789a6242ea3": "Wysłano",
+  "ee5a15eb5e47bff8": ["Wyślij wszystkie (", ["count"], ")"],
+  "30e3f6da381c4dd5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " komentarz gotowy"],
+        "few": [["count"], " komentarze gotowe"],
+        "many": [["count"], " komentarzy gotowych"],
+        "other": [["count"], " komentarza gotowego"]
+      }
+    ]
+  ],
+  "a60b600ef6284961": "Wyślij wszystkie"
 }

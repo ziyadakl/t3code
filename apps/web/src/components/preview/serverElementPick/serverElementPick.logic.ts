@@ -1,4 +1,16 @@
 import type { PreviewElementPick } from "@t3tools/client-runtime/preview/server-browser-stream";
+import type {
+  ImageContextRecord,
+  OrchestrationMessageContext,
+  PreviewAnnotationPayload,
+  UploadChatImageAttachment,
+} from "@t3tools/contracts";
+import {
+  formatComposerContextReference,
+  toKindScopedComposerContextId,
+} from "@t3tools/shared/composerContextReferences";
+
+import { previewAnnotationContextRecord } from "~/lib/composerContextRecords";
 
 export interface Box {
   readonly left: number;
@@ -7,9 +19,139 @@ export interface Box {
   readonly height: number;
 }
 
-/** The comment's text, as the owner pasted it by hand: his words, a blank line, the payload. */
-export const previewCommentMessage = (comment: string, payload: string): string =>
-  `${comment.trim()}\n\n${payload}`;
+export interface PreviewCommentScreenshot {
+  readonly dataUrl: string;
+  readonly sizeBytes: number;
+}
+
+export interface PreviewComment {
+  /** Also the screenshot's attachment id, which is how T3 ties the crop to its chip. */
+  readonly id: string;
+  readonly pick: PreviewElementPick;
+  readonly comment: string;
+  readonly screenshot: PreviewCommentScreenshot | null;
+}
+
+const previewCommentAnnotation = (
+  { id, pick, comment }: PreviewComment,
+  createdAt: string,
+): PreviewAnnotationPayload => ({
+  id,
+  pageUrl: pick.pageUrl,
+  pageTitle: pick.pageTitle,
+  comment: comment.trim(),
+  elements: [
+    {
+      id: `${id}:element`,
+      element: {
+        pageUrl: pick.pageUrl,
+        pageTitle: pick.pageTitle,
+        tagName: pick.tagName,
+        selector: pick.location,
+        htmlPreview: pick.html,
+        componentName: null,
+        source: null,
+        stack: [],
+        styles: "",
+        pickedAt: createdAt,
+      },
+      rect: pick.rect,
+    },
+  ],
+  regions: [],
+  strokes: [],
+  styleChanges: [],
+  screenshot: null,
+  createdAt,
+});
+
+/**
+ * One message whose comments ride as preview-annotation chips, the record desktop Annotate sends,
+ * so the thread shows them as comments and the agent reads each element's page, path and HTML.
+ */
+export function previewCommentsMessage(
+  comments: ReadonlyArray<PreviewComment>,
+  createdAt: string,
+): {
+  readonly text: string;
+  readonly context: OrchestrationMessageContext;
+  readonly attachments: ReadonlyArray<UploadChatImageAttachment>;
+} {
+  const attachments: UploadChatImageAttachment[] = [];
+  const imageRecords: ImageContextRecord[] = [];
+  const records = comments.map((comment) => {
+    const { label, text } = comment.pick;
+    if (comment.screenshot) {
+      const name = `preview-annotation-${comment.id}.png`;
+      const image = { name, mimeType: "image/png", sizeBytes: comment.screenshot.sizeBytes };
+      attachments.push({
+        id: comment.id,
+        type: "image",
+        dataUrl: comment.screenshot.dataUrl,
+        ...image,
+      });
+      imageRecords.push({
+        version: 1,
+        kind: "image",
+        contextId: toKindScopedComposerContextId("image", comment.id),
+        label: name,
+        attachmentId: comment.id,
+        ...image,
+      });
+    }
+    const record = previewAnnotationContextRecord(previewCommentAnnotation(comment, createdAt), {
+      screenshotContextId: comment.screenshot ? comment.id : undefined,
+    });
+    // The agent reads this line; the element's visible text survives the HTML trim here.
+    return { ...record, targetSummary: text ? `${label}, text "${text}"` : label };
+  });
+  return {
+    text: records.map((record) => formatComposerContextReference(record)).join("\n"),
+    context: { version: 1, records: [...records, ...imageRecords] },
+    attachments,
+  };
+}
+
+/** The server checks this against the decoded payload, so base64 padding must not count. */
+export function dataUrlByteLength(dataUrl: string): number {
+  const base64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+  const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
+  return (base64.length * 3) / 4 - padding;
+}
+
+const SCREENSHOT_PADDING_PX = 8;
+const SCREENSHOT_MAX_SIDE = 1200;
+
+/** Crops the picked element, with a little margin, out of the stream frame on `canvas`. */
+export function cropStreamScreenshot(
+  canvas: HTMLCanvasElement,
+  pick: PreviewElementPick,
+): PreviewCommentScreenshot | null {
+  if (canvas.width < 1 || pick.viewport.width <= 0) return null;
+  const scale = canvas.width / pick.viewport.width;
+  const left = Math.max(0, (pick.rect.x - SCREENSHOT_PADDING_PX) * scale);
+  const top = Math.max(0, (pick.rect.y - SCREENSHOT_PADDING_PX) * scale);
+  const right = Math.min(
+    canvas.width,
+    (pick.rect.x + pick.rect.width + SCREENSHOT_PADDING_PX) * scale,
+  );
+  const bottom = Math.min(
+    canvas.height,
+    (pick.rect.y + pick.rect.height + SCREENSHOT_PADDING_PX) * scale,
+  );
+  const width = right - left;
+  const height = bottom - top;
+  if (width < 1 || height < 1) return null;
+  const shrink = Math.min(1, SCREENSHOT_MAX_SIDE / Math.max(width, height));
+  const crop = document.createElement("canvas");
+  crop.width = Math.max(1, Math.round(width * shrink));
+  crop.height = Math.max(1, Math.round(height * shrink));
+  const context = crop.getContext("2d");
+  if (!context) return null;
+  context.drawImage(canvas, left, top, width, height, 0, 0, crop.width, crop.height);
+  const dataUrl = crop.toDataURL("image/png");
+  return { dataUrl, sizeBytes: dataUrlByteLength(dataUrl) };
+}
 
 /**
  * Maps the picked element from page CSS px to `container` px. The stream canvas draws the

@@ -1,4 +1,7 @@
-import type { PreviewElementPickResult } from "@t3tools/client-runtime/preview/server-browser-stream";
+import type {
+  PreviewElementPick,
+  PreviewElementPickResult,
+} from "@t3tools/client-runtime/preview/server-browser-stream";
 import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 import { useRef } from "react";
 import { expect, it, vi } from "vite-plus/test";
@@ -23,7 +26,17 @@ const threadRef: ScopedThreadRef = {
   environmentId: EnvironmentId.make("env-1"),
   threadId: ThreadId.make("thread-1"),
 };
-const PAYLOAD = 'Page: http://localhost:5173/pricing\nLocation: main > div.card\nText: "Pro"';
+const pick = (label: string, rect: PreviewElementPick["rect"]): PreviewElementPick => ({
+  pageUrl: "http://localhost:5173/pricing",
+  pageTitle: "Pricing",
+  tagName: label.split(/[.#]/)[0]!,
+  label,
+  location: `main > ${label}`,
+  text: "Pro",
+  html: `<${label.split(/[.#]/)[0]}>Pro</${label.split(/[.#]/)[0]}>`,
+  rect,
+  viewport: { width: 1600, height: 1200 },
+});
 
 function Harness(props: {
   readonly surface: ServerBrowserHandle;
@@ -54,7 +67,7 @@ function Harness(props: {
   );
 }
 
-it("arms the page, opens a comment box at the pick, sends it with mode auto, and keeps picking", async () => {
+it("arms the page, sends comments as annotation chips with mode auto, and batches added ones", async () => {
   mocks.startTurn.mockClear();
   const elementPick = vi.fn<ServerBrowserHandle["elementPick"]>();
   const surface = {
@@ -74,62 +87,62 @@ it("arms the page, opens a comment box at the pick, sends it with mode auto, and
     />,
     { router: false }, // The hook needs no route.
   );
+  const box = () => page.getByRole("textbox", { name: "Comment on this element" });
+  // Each answer re-arms the page, so the newest request is the one to answer.
+  const pickNext = (label: string, rect: PreviewElementPick["rect"]) => {
+    const request = elementPick.mock.calls.at(-1)![0];
+    expect(request).toEqual({ type: "pickElement", id: expect.any(String) });
+    return act(() => deliver({ id: (request as { id: string }).id, pick: pick(label, rect) }));
+  };
+  const sentComments = (call: number) =>
+    (
+      mocks.startTurn.mock.calls[call]![0] as {
+        input: { message: { context: { records: Array<{ kind: string }> } } };
+      }
+    ).input.message.context.records.filter((record) => record.kind === "preview-annotation");
 
   await page.getByRole("button", { name: "Annotate" }).click();
-  const firstArm = elementPick.mock.calls[0]![0];
-  expect(firstArm).toEqual({ type: "pickElement", id: expect.any(String) });
-  const pickId = (firstArm as { id: string }).id;
-
-  await act(() =>
-    deliver({
-      id: pickId,
-      pick: {
-        payload: PAYLOAD,
-        label: "div.card.featured",
-        rect: { x: 100, y: 50, width: 200, height: 80 },
-        viewport: { width: 1600, height: 1200 },
-      },
-    }),
-  );
-  // Picking stays on: a fresh request went out for the next element.
-  expect(elementPick.mock.calls[1]![0]).toEqual({ type: "pickElement", id: expect.any(String) });
+  await pickNext("div.card.featured", { x: 100, y: 50, width: 200, height: 80 });
   await expect.element(page.getByText("div.card.featured")).toBeVisible();
-
-  const box = page.getByRole("textbox", { name: "Comment on this element" });
-  await userEvent.type(box, "Make this bigger{Shift>}{Enter}{/Shift}please{Enter}");
+  await userEvent.type(box(), "Make this bigger{Shift>}{Enter}{/Shift}please{Enter}");
 
   expect(mocks.startTurn).toHaveBeenCalledTimes(1);
   expect(mocks.startTurn.mock.calls[0]![0]).toMatchObject({
     environmentId: "env-1",
     input: {
       threadId: "thread-1",
-      message: { role: "user", text: `Make this bigger\nplease\n\n${PAYLOAD}`, attachments: [] },
+      // The element crop rides along so the chip shows it.
+      message: { role: "user", attachments: [expect.objectContaining({ type: "image" })] },
       runtimeMode: "full-access",
       interactionMode: "default",
       dispatchMode: "auto",
     },
   });
+  expect(sentComments(0)).toMatchObject([
+    {
+      kind: "preview-annotation",
+      comment: "Make this bigger\nplease",
+      elements: [{ selector: "main > div.card.featured" }],
+    },
+  ]);
   await expect.element(page.getByRole("status")).toHaveTextContent("Sent");
-  expect(page.getByRole("textbox", { name: "Comment on this element" }).query()).toBeNull();
+  expect(box().query()).toBeNull();
 
-  const nextId = (elementPick.mock.calls[1]![0] as { id: string }).id;
-  await act(() =>
-    deliver({
-      id: nextId,
-      pick: {
-        payload: PAYLOAD,
-        label: "button#choose",
-        rect: { x: 10, y: 10, width: 40, height: 20 },
-        viewport: { width: 1600, height: 1200 },
-      },
-    }),
-  );
-  await userEvent.type(
-    page.getByRole("textbox", { name: "Comment on this element" }),
-    "draft{Escape}",
-  );
-  expect(page.getByRole("textbox", { name: "Comment on this element" }).query()).toBeNull();
-  expect(mocks.startTurn).toHaveBeenCalledTimes(1);
+  // Add keeps a comment waiting; the next send takes it along.
+  await pickNext("button#choose", { x: 10, y: 10, width: 40, height: 20 });
+  await userEvent.type(box(), "Rename it");
+  await page.getByRole("button", { name: "Add" }).click();
+  await expect.element(page.getByText("1 comment ready")).toBeVisible();
+  await pickNext("h3", { x: 10, y: 300, width: 40, height: 20 });
+  await userEvent.type(box(), "draft{Escape}");
+  expect(box().query()).toBeNull();
+  await pickNext("p.price", { x: 10, y: 400, width: 40, height: 20 });
+  await expect.element(page.getByRole("button", { name: "Send all (2)" })).toBeVisible();
+  await userEvent.type(box(), "Bigger price{Enter}");
+
+  expect(mocks.startTurn).toHaveBeenCalledTimes(2);
+  expect(sentComments(1)).toMatchObject([{ comment: "Rename it" }, { comment: "Bigger price" }]);
+  expect(page.getByText("1 comment ready").query()).toBeNull();
   expect(elementPick).not.toHaveBeenCalledWith({ type: "cancelPick" });
 
   // Typing in the box never reached the page's key field; sending Enter and Escape stayed in the box.

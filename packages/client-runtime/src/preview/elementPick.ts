@@ -6,9 +6,15 @@ export type PreviewElementPickInput =
   | { readonly type: "cancelPick" };
 
 export interface PreviewElementPick {
-  /** The text sent to the thread: Page, Location, Text and the trimmed HTML. */
-  readonly payload: string;
+  readonly pageUrl: string;
+  readonly pageTitle: string | null;
+  readonly tagName: string;
   readonly label: string;
+  /** The element-selector trail, such as `main > section.pricing > div.card`. */
+  readonly location: string;
+  readonly text: string;
+  /** Trimmed and pretty-printed; deep subtrees become `<!-- N more children -->`. */
+  readonly html: string;
   /** Page CSS px within `viewport`. */
   readonly rect: {
     readonly x: number;
@@ -30,8 +36,12 @@ const isFiniteNumber = (value: unknown): value is number =>
 const asPick = (value: unknown): PreviewElementPick | null | undefined => {
   if (value === null) return null;
   if (typeof value !== "object") return undefined;
-  const { payload, label, rect, viewport } = value as Record<string, unknown>;
-  if (typeof payload !== "string" || typeof label !== "string") return undefined;
+  const { pageUrl, pageTitle, tagName, label, location, text, html, rect, viewport } =
+    value as Record<string, unknown>;
+  if (typeof pageUrl !== "string" || typeof tagName !== "string") return undefined;
+  if (typeof label !== "string" || typeof location !== "string") return undefined;
+  if (typeof text !== "string" || typeof html !== "string") return undefined;
+  if (pageTitle !== null && typeof pageTitle !== "string") return undefined;
   if (typeof rect !== "object" || rect === null) return undefined;
   if (typeof viewport !== "object" || viewport === null) return undefined;
   const { x, y, width, height } = rect as Record<string, unknown>;
@@ -40,8 +50,13 @@ const asPick = (value: unknown): PreviewElementPick | null | undefined => {
   if (!isFiniteNumber(width) || !isFiniteNumber(height)) return undefined;
   if (!isFiniteNumber(viewportWidth) || !isFiniteNumber(viewportHeight)) return undefined;
   return {
-    payload,
+    pageUrl,
+    pageTitle,
+    tagName,
     label,
+    location,
+    text,
+    html,
     rect: { x, y, width, height },
     viewport: { width: viewportWidth, height: viewportHeight },
   };

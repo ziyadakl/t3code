@@ -1,9 +1,8 @@
 // Runs in an isolated world of a streamed tab's page, so page script can neither see nor break it.
-// Payload text is byte-for-byte github.com/ziyadakl/element-selector (lib/*.js), the owner's format.
+// Location, text and trimmed HTML are byte-for-byte github.com/ziyadakl/element-selector (lib/*.js).
 // A string, not Function#toString: the minified server build renames and wraps functions.
-// Resolves to one pick ({ payload, label, rect, viewport }), or null on cancel.
+// Resolves to one pick (those parts, page, label, rect, viewport), or null on cancel.
 export const ELEMENT_PICK_SCRIPT = String.raw`(() => {
-  const BACKTICK = String.fromCharCode(96);
   const UI_ATTR = "data-t3-element-pick-ui";
   const GENERATED_CLASS_RE = /^(ng-|_ng|css-[a-z0-9]{4,}$|sc-[A-Za-z0-9]+$)/;
   const GENERATED_ID_RE = /^(base-ui-|radix-|headlessui-|mui-|react-aria-|:r|_r_)|^[a-f0-9]{12,}$/i;
@@ -285,21 +284,14 @@ export const ELEMENT_PICK_SCRIPT = String.raw`(() => {
     return openTag + "\n" + lines.join("\n") + "\n" + prefix + "</" + tag + ">";
   };
 
-  const fenceHtml = (html) => {
-    const runs = html.match(new RegExp(BACKTICK + "+", "g")) || [];
-    const longestRun = Math.max(0, ...runs.map((run) => run.length));
-    const fence = BACKTICK.repeat(Math.max(3, longestRun + 1));
-    return fence + "html\n" + html + "\n" + fence;
-  };
-
-  const buildPayload = (url, element) => {
-    const trail = buildLocationTrail(element);
-    const visibleText = extractVisibleText(element);
+  // Same steps as the extension's buildPayload; T3 lays the parts out as an annotation chip.
+  const describe = (element) => {
+    const location = buildLocationTrail(element);
+    const text = extractVisibleText(element);
     const clone = element.cloneNode(true);
     stripFrameworkAttributes(clone);
     trimWalk(clone, 0, 2, 20);
-    const html = serializeNode(clone, "  ", "", 400) ?? "";
-    return "Page: " + url + "\nLocation: " + trail + '\nText: "' + visibleText + '"\n\n' + fenceHtml(html);
+    return { location, text, html: serializeNode(clone, "  ", "", 400) ?? "" };
   };
 
   const previous = globalThis.__t3ElementPick;
@@ -382,7 +374,10 @@ export const ELEMENT_PICK_SCRIPT = String.raw`(() => {
       if (!el) return;
       const rect = el.getBoundingClientRect();
       finish({
-        payload: buildPayload(location.href, el),
+        ...describe(el),
+        pageUrl: location.href,
+        pageTitle: document.title || null,
+        tagName: el.tagName.toLowerCase(),
         label: elementLabel(el, { maxClasses: 3 }),
         rect: { x: rect.left, y: rect.top, width: rect.width, height: rect.height },
         viewport: { width: innerWidth, height: innerHeight },
