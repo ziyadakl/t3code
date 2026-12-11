@@ -17,6 +17,8 @@ const items: ComposerCommandItem[] = Array.from({ length: 30 }, (_, index) => ({
 function Menu(props: { activeItemId: string | null; loading?: boolean }) {
   return (
     <div className="w-80">
+      {/* The composer editor holds focus, as in the app: a menu that mounts while focus is elsewhere keeps its tooltip closed. */}
+      <input aria-label="Composer" aria-controls="suggestions" autoFocus />
       <ComposerCommandMenu
         listId="suggestions"
         items={props.loading ? [] : items}
