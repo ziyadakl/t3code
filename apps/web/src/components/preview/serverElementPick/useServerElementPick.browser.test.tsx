@@ -40,6 +40,7 @@ const pick = (label: string, rect: PreviewElementPick["rect"]): PreviewElementPi
 
 function Harness(props: {
   readonly threadRef?: ScopedThreadRef;
+  readonly tabId?: string | undefined;
   readonly surface: ServerBrowserHandle;
   readonly onPick: (handler: (result: PreviewElementPickResult) => void) => void;
   readonly onPageKey: () => void;
@@ -49,7 +50,7 @@ function Harness(props: {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const pick = useServerElementPick({
     threadRef: props.threadRef ?? threadRef,
-    runtimeTabId: "tab-1",
+    runtimeTabId: props.tabId ?? "tab-1",
     surfaceRef,
     containerRef,
   });
@@ -169,9 +170,10 @@ it("keeps a half-written comment when another element is picked, and waiting com
     canvas: () => document.querySelector("canvas"),
   } as unknown as ServerBrowserHandle;
   let deliver: (result: PreviewElementPickResult) => void = () => {};
-  const harness = (ref: ScopedThreadRef) => (
+  const harness = (ref: ScopedThreadRef, tabId?: string) => (
     <Harness
       threadRef={ref}
+      tabId={tabId}
       surface={surface}
       onPick={(handler) => (deliver = handler)}
       onPageKey={vi.fn()}
@@ -190,6 +192,11 @@ it("keeps a half-written comment when another element is picked, and waiting com
   await page.getByRole("button", { name: "Annotate" }).click();
   await pickNext("h3");
   await userEvent.type(box(), "Half written");
+  // Another tab and back: the box shows the text it still holds.
+  await screen.rerender(harness(threadRef, "tab-2"));
+  expect(box().query()).toBeNull();
+  await screen.rerender(harness(threadRef));
+  await expect.element(box()).toHaveValue("Half written");
   await pickNext("p.price");
   await expect.element(page.getByRole("button", { name: "Send all (2)" })).toBeVisible();
   await userEvent.keyboard("{Escape}");

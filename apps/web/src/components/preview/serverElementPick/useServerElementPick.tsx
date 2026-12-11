@@ -40,6 +40,13 @@ interface PickSession {
   readonly target: PickTarget | null;
 }
 
+/** The text in the open box, kept with the element and thread it was written for. */
+interface Draft {
+  readonly targetId: string;
+  readonly threadKey: string;
+  readonly text: string;
+}
+
 interface WaitingComment {
   /** The thread it was written in; the preview outlives a thread switch. */
   readonly threadKey: string;
@@ -75,7 +82,7 @@ export function useServerElementPick(input: {
   const threadKey = scopedThreadKey(threadRef);
   const waiting = queued.filter((entry) => entry.threadKey === threadKey).map((e) => e.comment);
   const pickIdRef = useRef<string | null>(null);
-  const draftRef = useRef("");
+  const [draft, setDraft] = useState<Draft | null>(null);
   const deliveringRef = useRef(false);
   // The surface remounts per tab, and the old viewer's picker ends with it.
   const live = session !== null && session.tabId === runtimeTabId ? session : null;
@@ -107,6 +114,11 @@ export function useServerElementPick(input: {
       setSession((current) => (current?.target ? { ...current, armed: false } : null));
       return;
     }
+    // The box is mid-send; this click waits for the next pick.
+    if (deliveringRef.current) {
+      arm();
+      return;
+    }
     const pick = result.pick;
     const canvas = surfaceRef.current?.canvas();
     const container = containerRef.current;
@@ -124,9 +136,11 @@ export function useServerElementPick(input: {
         : null;
     if (box && container && canvas) {
       // A click on the next element keeps the comment being written instead of dropping it.
-      const unsent = live?.target && draftRef.current.trim() ? live.target : null;
-      if (unsent) addToWaiting(commentFrom(unsent, draftRef.current));
-      draftRef.current = "";
+      const unsent = live?.target && draft?.targetId === live.target.id ? draft : null;
+      if (live?.target && unsent?.text.trim()) {
+        addToWaiting(unsent.threadKey, commentFrom(live.target, unsent.text));
+      }
+      setDraft(null);
       const placement = commentBoxPlacement(box, {
         width: container.clientWidth,
         height: container.clientHeight,
@@ -146,11 +160,11 @@ export function useServerElementPick(input: {
     arm();
   };
 
-  const addToWaiting = (comment: PreviewComment) =>
-    setQueued((current) => [...current, { threadKey, comment }]);
+  const addToWaiting = (forThread: string, comment: PreviewComment) =>
+    setQueued((current) => [...current, { threadKey: forThread, comment }]);
 
   const closeBox = () => {
-    draftRef.current = "";
+    setDraft(null);
     setSession((current) => (current?.armed ? { ...current, target: null } : null));
     surfaceRef.current?.focusPage();
   };
@@ -186,7 +200,7 @@ export function useServerElementPick(input: {
   };
 
   const addFromBox = (target: PickTarget, comment: string) => {
-    addToWaiting(commentFrom(target, comment));
+    addToWaiting(threadKey, commentFrom(target, comment));
     closeBox();
   };
 
@@ -214,7 +228,8 @@ export function useServerElementPick(input: {
               waiting={waiting.length}
               onSend={(comment) => sendFromBox(target, comment)}
               onAdd={(comment) => addFromBox(target, comment)}
-              onDraft={(comment) => (draftRef.current = comment)}
+              comment={draft?.targetId === target.id ? draft.text : ""}
+              onCommentChange={(text) => setDraft({ targetId: target.id, threadKey, text })}
               onClose={closeBox}
             />
           </>

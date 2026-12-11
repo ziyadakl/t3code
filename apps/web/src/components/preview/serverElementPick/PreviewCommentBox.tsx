@@ -18,12 +18,13 @@ export function PreviewCommentBox(props: {
   /** Resolves true once sent; false keeps the box and its text for another try. */
   readonly onSend: (comment: string) => Promise<boolean>;
   readonly onAdd: (comment: string) => void;
-  /** Every edit, so a pick elsewhere can keep the unsent text. */
-  readonly onDraft: (comment: string) => void;
+  /** Held by the caller, so a pick elsewhere can keep the unsent text. */
+  readonly comment: string;
+  readonly onCommentChange: (comment: string) => void;
   readonly onClose: () => void;
 }) {
   const gt = useGT();
-  const [comment, setComment] = useState("");
+  const { comment } = props;
   const [sending, setSending] = useState(false);
   const ready = comment.trim().length > 0 && !sending;
 
@@ -52,10 +53,7 @@ export function PreviewCommentBox(props: {
         disabled={sending}
         aria-label={gt`Comment on this element`}
         placeholder={gt`Comment on this element`}
-        onChange={(event) => {
-          setComment(event.currentTarget.value);
-          props.onDraft(event.currentTarget.value);
-        }}
+        onChange={(event) => props.onCommentChange(event.currentTarget.value)}
         onKeyDown={(event) => {
           if (event.key === "Escape") {
             event.preventDefault();
