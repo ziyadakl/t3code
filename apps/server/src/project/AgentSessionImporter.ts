@@ -194,7 +194,8 @@ const make = Effect.gen(function* () {
   /**
    * Write one transcript as a settled thread bound to its native session. Returns "updated"
    * when an imported thread took the new messages; null when `skipIfNativeOwned` found another
-   * owner; false when the imported thread ran turns in T3 Code, leaving the transcript unrecorded.
+   * owner, or when the imported thread ran turns in T3 Code and already holds every transcript
+   * message; false when it ran turns and lacks some, leaving the transcript unrecorded.
    */
   const importThread = Effect.fn("importAgentThreadV2")(function* (input: {
     readonly projectId: ProjectId;
@@ -268,7 +269,25 @@ const make = Effect.gen(function* () {
         threadId,
         Effect.gen(function* () {
           const untouched = yield* untouchedImport(threadId);
-          if (Option.isNone(untouched)) return false;
+          if (Option.isNone(untouched)) {
+            // Turns run here shift positions against a capped transcript window, so match
+            // by content: only a transcript message the thread lacks counts as skipped.
+            const { messages: stored } = yield* orchestrator.getThreadRecords(threadId, [
+              "messages",
+            ]);
+            const unmatched = new Map<string, number>();
+            for (const { role, text } of stored) {
+              const key = `${role}:${text}`;
+              unmatched.set(key, (unmatched.get(key) ?? 0) + 1);
+            }
+            const holdsAll = thread.messages.every(({ role, text }) => {
+              const key = `${role}:${text}`;
+              const left = unmatched.get(key) ?? 0;
+              unmatched.set(key, left - 1);
+              return left > 0;
+            });
+            return holdsAll ? null : false;
+          }
           yield* threadRecords.syncImport({
             threadId,
             thread,
@@ -278,7 +297,7 @@ const make = Effect.gen(function* () {
           return true;
         }),
       );
-      if (!synced) return false;
+      if (synced !== true) return synced;
       yield* persistRuntime;
       yield* runtimes.recordImportedTranscript({ threadId, source });
       return "updated" as const;

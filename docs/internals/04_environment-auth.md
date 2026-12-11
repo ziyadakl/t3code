@@ -35,7 +35,9 @@ model.
   the method's scope. Clients hide the secret provider picker from sessions without it.
 - **Project scripts need `orchestration:operate`.** The host runs a saved project script itself,
   on worktree creation and on settle, so saving one needs `orchestration:operate` on top of
-  `settings:write`, whether it arrives in a settings patch or a project update.
+  `settings:write`, whether it arrives in a settings patch or a project update. A scheduled
+  task's gate script is the same kind of host command and rides on the task's
+  `orchestration:operate` save; agents cannot set one because MCP `schedule_task` omits it.
 - **Computer use is a thread capability checked against live settings.** A provider session gets
   the `computer` MCP capability only on a macOS host with Agent computer access on when the session
   starts; clients outside a thread never get it. Every snapshot, launch and batch step re-reads the

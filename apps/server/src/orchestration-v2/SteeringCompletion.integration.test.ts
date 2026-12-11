@@ -2830,6 +2830,88 @@ it.effect("refuses a limited caller's answer to a turn started above its limit",
   }),
 );
 
+// A manager relayed a user's answer with t3_thread_send while the worker's turn waited on
+// AskUserQuestion; the send reported steered and the worker stayed blocked.
+it.effect("refuses an agent's steer into a turn blocked on a live question", () =>
+  Effect.gen(function* () {
+    const { steered, layer, startFirstTurn } = yield* nextTurnSelectionHarness("steer-question");
+    yield* Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+      const threadId = yield* startFirstTurn;
+      const now = yield* DateTime.now;
+      const requestId = RuntimeRequestId.make("request:question");
+      const projection = yield* orchestrator.getThreadProjection(threadId);
+      const turn = projection.providerTurns[0]!;
+      yield* (yield* EventSink.EventSinkV2).write({
+        events: [
+          {
+            id: EventId.make("question"),
+            type: "runtime-request.updated",
+            threadId,
+            occurredAt: now,
+            payload: {
+              id: requestId,
+              nodeId: turn.nodeId,
+              providerTurnId: turn.id,
+              nativeRequestRef: null,
+              kind: "user_input",
+              status: "pending",
+              responseCapability: {
+                type: "live",
+                providerSessionId: projection.providerSessions[0]!.id,
+              },
+              createdAt: now,
+              resolvedAt: null,
+            },
+          },
+        ],
+      });
+      const send = (name: string, source: "mcp" | "web") =>
+        ({
+          type: "message.dispatch",
+          commandId: CommandId.make(name),
+          threadId,
+          messageId: MessageId.make(`message:${name}`),
+          text: "Use Postgres.",
+          attachments: [],
+          dispatchMode: { type: "steer_active", targetRunId: projection.runs[0]!.id },
+          deliveryIntent: "auto",
+          createdBy: source === "mcp" ? "agent" : "user",
+          creationSource: source,
+        }) as const;
+      const refused = yield* orchestrator.dispatch(send("relay", "mcp")).pipe(Effect.flip);
+      assert.ok(refused._tag === "OrchestratorSteerBlockedByQuestionError");
+      assert.deepEqual(refused.requestIds, [requestId]);
+      assert.include(refused.message, "t3_pending_request");
+      yield* worker.drain();
+      assert.deepEqual(steered, []);
+      assert.isFalse(
+        (yield* orchestrator.getThreadProjection(threadId)).messages.some(
+          (message) => message.id === MessageId.make("message:relay"),
+        ),
+      );
+
+      // The user's own steer is unchanged.
+      yield* orchestrator.dispatch(send("user", "web"));
+      yield* worker.drain();
+      assert.lengthOf(steered, 1);
+
+      // The refusal records no receipt, so the same send goes through once the question is answered.
+      yield* orchestrator.dispatch({
+        type: "runtime-request.respond",
+        commandId: CommandId.make("answer"),
+        threadId,
+        requestId,
+        answers: { database: "Postgres" },
+      });
+      yield* orchestrator.dispatch(send("relay", "mcp"));
+      yield* worker.drain();
+      assert.lengthOf(steered, 2);
+    }).pipe(Effect.provide(layer));
+  }),
+);
+
 // regression: #39404 a later agent message steers ahead of one queued behind /compact
 it.effect("delivers agent messages queued behind /compact before a later one steers", () =>
   Effect.gen(function* () {
@@ -3968,6 +4050,7 @@ it.effect.each(["steer", "queue"] as const)("follows a %s send to completion", (
       } as const;
       const accepted = yield* threadManagement.sendToThread(input);
       assert.equal(accepted.delivery, mode === "queue" ? "queued" : "steered");
+      assert.equal(accepted.read, mode === "queue" ? undefined : false);
       const active = started[0]!;
       if (mode === "queue") {
         yield* orchestrator.dispatch({
@@ -3979,6 +4062,33 @@ it.effect.each(["steer", "queue"] as const)("follows a %s send to completion", (
         });
       }
       yield* worker.drain();
+
+      if (mode === "steer") {
+        const read = yield* orchestrator.streamDomainEvents.pipe(
+          Stream.filter(
+            (event) =>
+              event.type === "turn-item.updated" &&
+              event.payload.type === "user_message" &&
+              event.payload.messageId === input.messageId &&
+              event.payload.status === "completed",
+          ),
+          Stream.take(1),
+          Stream.runDrain,
+          Effect.forkScoped({ startImmediately: true }),
+        );
+        yield* TestClock.adjust("1 second");
+        for (const status of ["pending", "completed"] as const) {
+          yield* Queue.offer(events, {
+            type: "steer.updated",
+            driver,
+            threadId,
+            runId: active.runId,
+            messageId: input.messageId,
+            status,
+          });
+        }
+        yield* Fiber.join(read);
+      }
 
       const waiting = yield* orchestrator.streamDomainEvents.pipe(
         Stream.filter(
@@ -4028,6 +4138,7 @@ it.effect.each(["steer", "queue"] as const)("follows a %s send to completion", (
       const replayed = yield* threadManagement.sendToThread(input);
       assert.equal(replayed.dispatch.replayed, true);
       assert.equal(replayed.delivery, accepted.delivery);
+      assert.equal(replayed.read, true);
       assert.equal(replayed.message.id, accepted.message.id);
       assert.equal(replayed.run.id, accepted.run.id);
       assert.equal(replayed.run.status, "completed");
