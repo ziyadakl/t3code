@@ -336,5 +336,23 @@
   "c030f90780059145": "nativo macOS acessibilidade controle remoto uso do computador",
   "b94a6a0740ec18f9": "nativo macOS lista de permissão qualquer app uso do computador aprovação",
   "cf11bc0f60185194": "nativo macOS lista de permissão uso do computador",
-  "70b3188eb73c0b6a": "capturas de tela gravação de tela uso do computador"
+  "70b3188eb73c0b6a": "capturas de tela gravação de tela uso do computador",
+  "b524c56140d4871c": "Assuma o controle da página para anotá-la",
+  "0f72f73eba32c9b3": "Comentar este elemento",
+  "e84754875404afba": "Enter envia · Shift+Enter nova linha · Esc fecha",
+  "a497f393f80196fc": "Envie uma primeira mensagem neste chat e comente novamente.",
+  "123a592616feed05": "Comentário não enviado",
+  "13bf9789a6242ea3": "Enviado",
+  "ee5a15eb5e47bff8": ["Enviar todos (", ["count"], ")"],
+  "30e3f6da381c4dd5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " comentário pronto"],
+        "other": [["count"], " comentários prontos"]
+      }
+    ]
+  ],
+  "a60b600ef6284961": "Enviar todos"
 }

@@ -336,5 +336,23 @@
   "c030f90780059145": "natif macOS accessibilité contrôle à distance contrôle de l’ordinateur",
   "b94a6a0740ec18f9": "natif macOS liste blanche toutes les apps contrôle de l’ordinateur approbation",
   "cf11bc0f60185194": "natif macOS liste autorisée contrôle de l’ordinateur",
-  "70b3188eb73c0b6a": "captures d’écran enregistrement de l’écran contrôle de l’ordinateur"
+  "70b3188eb73c0b6a": "captures d’écran enregistrement de l’écran contrôle de l’ordinateur",
+  "b524c56140d4871c": "Prenez le contrôle de la page pour l’annoter",
+  "0f72f73eba32c9b3": "Commenter cet élément",
+  "e84754875404afba": "Entrée envoie · Maj+Entrée nouvelle ligne · Échap ferme",
+  "a497f393f80196fc": "Envoyez d’abord un message dans ce chat, puis commentez à nouveau.",
+  "123a592616feed05": "Commentaire non envoyé",
+  "13bf9789a6242ea3": "Envoyé",
+  "ee5a15eb5e47bff8": ["Tout envoyer (", ["count"], ")"],
+  "30e3f6da381c4dd5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " commentaire prêt"],
+        "other": [["count"], " commentaires prêts"]
+      }
+    ]
+  ],
+  "a60b600ef6284961": "Tout envoyer"
 }

@@ -1,0 +1,223 @@
+import type {
+  PreviewElementPick,
+  PreviewElementPickResult,
+} from "@t3tools/client-runtime/preview/server-browser-stream";
+import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
+import { useRef } from "react";
+import { expect, it, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
+
+import "~/index.css";
+import type { ServerBrowserHandle } from "~/browser/ServerBrowserSurface";
+import { act, render } from "../../../../test/render";
+import { useServerElementPick } from "./useServerElementPick";
+
+const mocks = vi.hoisted(() => ({
+  startTurn: vi.fn(async (_input: unknown) => ({ _tag: "Success" as const, value: undefined })),
+}));
+vi.mock("~/state/use-orchestration-command", () => ({
+  useOrchestrationCommand: () => mocks.startTurn,
+}));
+vi.mock("~/state/entities", () => ({
+  useQuietThreadShell: () => ({ runtimeMode: "full-access", interactionMode: "default" }),
+}));
+
+const threadRef: ScopedThreadRef = {
+  environmentId: EnvironmentId.make("env-1"),
+  threadId: ThreadId.make("thread-1"),
+};
+const pick = (label: string, rect: PreviewElementPick["rect"]): PreviewElementPick => ({
+  pageUrl: "http://localhost:5173/pricing",
+  pageTitle: "Pricing",
+  tagName: label.split(/[.#]/)[0]!,
+  label,
+  location: `main > ${label}`,
+  text: "Pro",
+  html: `<${label.split(/[.#]/)[0]}>Pro</${label.split(/[.#]/)[0]}>`,
+  rect,
+  viewport: { width: 1600, height: 1200 },
+});
+
+function Harness(props: {
+  readonly threadRef?: ScopedThreadRef;
+  readonly tabId?: string | undefined;
+  readonly surface: ServerBrowserHandle;
+  readonly onPick: (handler: (result: PreviewElementPickResult) => void) => void;
+  readonly onPageKey: () => void;
+  readonly onAppKey: (key: string) => void;
+}) {
+  const surfaceRef = useRef(props.surface);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const pick = useServerElementPick({
+    threadRef: props.threadRef ?? threadRef,
+    runtimeTabId: props.tabId ?? "tab-1",
+    surfaceRef,
+    containerRef,
+  });
+  props.onPick(pick.onPick);
+  return (
+    <div onKeyDown={(event) => props.onAppKey(`${event.shiftKey ? "Shift+" : ""}${event.key}`)}>
+      <button type="button" onClick={pick.toggle}>
+        Annotate
+      </button>
+      <div ref={containerRef} style={{ position: "relative", width: 800, height: 600 }}>
+        {/* Stands in for the stream's own key field, which alone forwards keys to the page. */}
+        <textarea aria-label="Browser page" onKeyDown={props.onPageKey} />
+        <canvas
+          width={1600}
+          height={1200}
+          style={{ position: "absolute", inset: 0, width: 800, height: 600 }}
+        />
+        {pick.overlay}
+      </div>
+    </div>
+  );
+}
+
+it("arms the page, sends comments as annotation chips with mode auto, and batches added ones", async () => {
+  mocks.startTurn.mockClear();
+  const elementPick = vi.fn<ServerBrowserHandle["elementPick"]>();
+  const surface = {
+    elementPick,
+    focusPage: vi.fn(),
+    canvas: () => document.querySelector("canvas"),
+  } as unknown as ServerBrowserHandle;
+  let deliver: (result: PreviewElementPickResult) => void = () => {};
+  const onPageKey = vi.fn();
+  const appKeys: string[] = [];
+  await using _screen = await render(
+    <Harness
+      surface={surface}
+      onPick={(handler) => (deliver = handler)}
+      onPageKey={onPageKey}
+      onAppKey={(key) => appKeys.push(key)}
+    />,
+    { router: false }, // The hook needs no route.
+  );
+  const box = () => page.getByRole("textbox", { name: "Comment on this element" });
+  // Each answer re-arms the page, so the newest request is the one to answer.
+  const pickNext = (label: string, rect: PreviewElementPick["rect"]) => {
+    const request = elementPick.mock.calls.at(-1)![0];
+    expect(request).toEqual({ type: "pickElement", id: expect.any(String) });
+    return act(() => deliver({ id: (request as { id: string }).id, pick: pick(label, rect) }));
+  };
+  const sentComments = (call: number) =>
+    (
+      mocks.startTurn.mock.calls[call]![0] as {
+        input: { message: { context: { records: Array<{ kind: string }> } } };
+      }
+    ).input.message.context.records.filter((record) => record.kind === "preview-annotation");
+
+  await page.getByRole("button", { name: "Annotate" }).click();
+  await pickNext("div.card.featured", { x: 100, y: 50, width: 200, height: 80 });
+  await expect.element(page.getByText("div.card.featured")).toBeVisible();
+  await userEvent.type(box(), "Make this bigger{Shift>}{Enter}{/Shift}please{Enter}");
+
+  expect(mocks.startTurn).toHaveBeenCalledTimes(1);
+  expect(mocks.startTurn.mock.calls[0]![0]).toMatchObject({
+    environmentId: "env-1",
+    input: {
+      threadId: "thread-1",
+      // The element crop rides along so the chip shows it.
+      message: { role: "user", attachments: [expect.objectContaining({ type: "image" })] },
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      dispatchMode: "auto",
+    },
+  });
+  expect(sentComments(0)).toMatchObject([
+    {
+      kind: "preview-annotation",
+      comment: "Make this bigger\nplease",
+      elements: [{ selector: "main > div.card.featured" }],
+    },
+  ]);
+  await expect.element(page.getByRole("status")).toHaveTextContent("Sent");
+  expect(box().query()).toBeNull();
+
+  // Add keeps a comment waiting; the next send takes it along.
+  await pickNext("button#choose", { x: 10, y: 10, width: 40, height: 20 });
+  await userEvent.type(box(), "Rename it");
+  await page.getByRole("button", { name: "Add" }).click();
+  await expect.element(page.getByText("1 comment ready")).toBeVisible();
+  await pickNext("h3", { x: 10, y: 300, width: 40, height: 20 });
+  await userEvent.type(box(), "draft{Escape}");
+  expect(box().query()).toBeNull();
+  await pickNext("p.price", { x: 10, y: 400, width: 40, height: 20 });
+  await expect.element(page.getByRole("button", { name: "Send all (2)" })).toBeVisible();
+  await userEvent.type(box(), "Bigger price{Enter}");
+
+  expect(mocks.startTurn).toHaveBeenCalledTimes(2);
+  expect(sentComments(1)).toMatchObject([{ comment: "Rename it" }, { comment: "Bigger price" }]);
+  expect(page.getByText("1 comment ready").query()).toBeNull();
+  expect(elementPick).not.toHaveBeenCalledWith({ type: "cancelPick" });
+
+  // Typing in the box never reached the page's key field; sending Enter and Escape stayed in the box.
+  expect(onPageKey).not.toHaveBeenCalled();
+  expect(appKeys).not.toContain("Enter");
+  expect(appKeys).not.toContain("Escape");
+
+  await page.getByRole("button", { name: "Annotate" }).click();
+  expect(elementPick).toHaveBeenLastCalledWith({ type: "cancelPick" });
+});
+
+it("keeps a half-written comment when another element is picked, and waiting comments in their own thread", async () => {
+  mocks.startTurn.mockClear();
+  const elementPick = vi.fn<ServerBrowserHandle["elementPick"]>();
+  const surface = {
+    elementPick,
+    focusPage: vi.fn(),
+    canvas: () => document.querySelector("canvas"),
+  } as unknown as ServerBrowserHandle;
+  let deliver: (result: PreviewElementPickResult) => void = () => {};
+  const harness = (ref: ScopedThreadRef, tabId?: string) => (
+    <Harness
+      threadRef={ref}
+      tabId={tabId}
+      surface={surface}
+      onPick={(handler) => (deliver = handler)}
+      onPageKey={vi.fn()}
+      onAppKey={vi.fn()}
+    />
+  );
+  await using screen = await render(harness(threadRef), { router: false });
+  const box = () => page.getByRole("textbox", { name: "Comment on this element" });
+  const pickNext = (label: string) => {
+    const request = elementPick.mock.calls.at(-1)![0] as { id: string };
+    return act(() =>
+      deliver({ id: request.id, pick: pick(label, { x: 10, y: 10, width: 40, height: 20 }) }),
+    );
+  };
+
+  await page.getByRole("button", { name: "Annotate" }).click();
+  await pickNext("h3");
+  await userEvent.type(box(), "Half written");
+  // Another tab and back: the box shows the text it still holds.
+  await screen.rerender(harness(threadRef, "tab-2"));
+  expect(box().query()).toBeNull();
+  await screen.rerender(harness(threadRef));
+  await expect.element(box()).toHaveValue("Half written");
+  await pickNext("p.price");
+  await expect.element(page.getByRole("button", { name: "Send all (2)" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByText("1 comment ready")).toBeVisible();
+
+  await screen.rerender(
+    harness({ environmentId: EnvironmentId.make("env-1"), threadId: ThreadId.make("thread-2") }),
+  );
+  expect(page.getByText("1 comment ready").query()).toBeNull();
+  await pickNext("button#choose");
+  await userEvent.type(box(), "Other thread{Enter}");
+  expect(mocks.startTurn).toHaveBeenCalledTimes(1);
+  expect(mocks.startTurn.mock.calls[0]![0]).toMatchObject({ input: { threadId: "thread-2" } });
+  expect(
+    (
+      mocks.startTurn.mock.calls[0]![0] as {
+        input: { message: { context: { records: Array<{ kind: string }> } } };
+      }
+    ).input.message.context.records.filter((record) => record.kind === "preview-annotation"),
+  ).toMatchObject([{ comment: "Other thread" }]);
+
+  await screen.rerender(harness(threadRef));
+  await expect.element(page.getByText("1 comment ready")).toBeVisible();
+});

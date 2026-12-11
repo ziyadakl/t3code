@@ -8,6 +8,17 @@ import {
 } from "@t3tools/contracts";
 import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
+import {
+  trackPreviewElementPick,
+  type PreviewElementPickInput,
+  type PreviewElementPickResult,
+} from "./elementPick.ts";
+
+export type {
+  PreviewElementPick,
+  PreviewElementPickInput,
+  PreviewElementPickResult,
+} from "./elementPick.ts";
 
 export const PREVIEW_STREAM_BASE_PATH = "/api/preview-stream";
 
@@ -109,7 +120,8 @@ export type PreviewStreamInput =
   | { readonly type: "reload"; readonly ignoreCache?: boolean }
   | { readonly type: "stopLoading" }
   | { readonly type: "probe"; readonly x: number; readonly y: number }
-  | { readonly type: "selectMenu"; readonly id: string; readonly index: number };
+  | { readonly type: "selectMenu"; readonly id: string; readonly index: number }
+  | PreviewElementPickInput;
 
 export interface PreviewStreamDownload {
   readonly fileName: string;
@@ -236,6 +248,7 @@ export interface PreviewStreamEvents {
   readonly onFileChooser?: (chooser: PreviewStreamFileChooser | null) => void;
   /** `null` when the page withdraws the menu or the connection that offered it ends. */
   readonly onSelectMenu?: (menu: PreviewStreamSelectMenu | null) => void;
+  readonly onElementPick?: (result: PreviewElementPickResult) => void;
   readonly onConnectedChange: (connected: boolean) => void;
   /** The upgrade was refused; refresh access and start a new client. */
   readonly onUnauthorized: () => void;
@@ -285,6 +298,7 @@ export function createPreviewStreamClient(
   let control: PreviewStreamControl | null = null;
   let fileChooser: string | null = null;
   let selectMenu: string | null = null;
+  const elementPick = trackPreviewElementPick(events.onElementPick);
   // Older servers ignore pause; their latest frame paints on resume so an idle page is not stale.
   let pausedFrame: ArrayBuffer | null = null;
 
@@ -336,6 +350,7 @@ export function createPreviewStreamClient(
         return;
       }
       if (typeof message !== "object" || message === null) return;
+      if (elementPick.received(message as Record<string, unknown>)) return;
       const {
         type,
         x,
@@ -457,6 +472,7 @@ export function createPreviewStreamClient(
       pausedFrame = null;
       withdrawFileChooser();
       withdrawSelectMenu();
+      elementPick.withdraw();
       if (opened) events.onConnectedChange(false);
       if (stopped) return;
       if (event.code === 4404) {
@@ -493,6 +509,7 @@ export function createPreviewStreamClient(
       if (!control?.canOperate) return false;
       if (input.type !== "takeControl" && control.controller !== "you") return false;
       socket.send(JSON.stringify(input));
+      elementPick.sent(input);
       return true;
     },
     setPaused: (nextPaused) => {

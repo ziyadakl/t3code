@@ -340,5 +340,25 @@
   "c030f90780059145": "natywne macOS dostępność zdalne sterowanie sterowanie komputerem",
   "b94a6a0740ec18f9": "natywne macOS lista dozwolonych każda aplikacja sterowanie komputerem zatwierdzenie",
   "cf11bc0f60185194": "natywne macOS lista dozwolonych sterowanie komputerem",
-  "70b3188eb73c0b6a": "zrzuty ekranu nagrywanie ekranu sterowanie komputerem"
+  "70b3188eb73c0b6a": "zrzuty ekranu nagrywanie ekranu sterowanie komputerem",
+  "b524c56140d4871c": "Przejmij kontrolę nad stroną, aby dodać adnotację",
+  "0f72f73eba32c9b3": "Skomentuj ten element",
+  "e84754875404afba": "Enter wysyła · Shift+Enter nowa linia · Esc zamyka",
+  "a497f393f80196fc": "Najpierw wyślij wiadomość na tym czacie, a potem skomentuj ponownie.",
+  "123a592616feed05": "Komentarz nie został wysłany",
+  "13bf9789a6242ea3": "Wysłano",
+  "ee5a15eb5e47bff8": ["Wyślij wszystkie (", ["count"], ")"],
+  "30e3f6da381c4dd5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " komentarz gotowy"],
+        "few": [["count"], " komentarze gotowe"],
+        "many": [["count"], " komentarzy gotowych"],
+        "other": [["count"], " komentarza gotowego"]
+      }
+    ]
+  ],
+  "a60b600ef6284961": "Wyślij wszystkie"
 }

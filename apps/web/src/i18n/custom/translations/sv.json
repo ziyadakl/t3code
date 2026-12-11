@@ -336,5 +336,23 @@
   "c030f90780059145": "inbyggd macOS hjälpmedel fjärrstyrning datoranvändning",
   "b94a6a0740ec18f9": "inbyggd macOS tillåtna appar vitlista alla varje app datoranvändning godkännande",
   "cf11bc0f60185194": "inbyggd macOS tillåtna appar datoranvändning",
-  "70b3188eb73c0b6a": "skärmbilder skärminspelning datoranvändning"
+  "70b3188eb73c0b6a": "skärmbilder skärminspelning datoranvändning",
+  "b524c56140d4871c": "Ta kontroll över sidan för att kommentera den",
+  "0f72f73eba32c9b3": "Kommentera det här elementet",
+  "e84754875404afba": "Enter skickar · Skift+Enter ny rad · Esc stänger",
+  "a497f393f80196fc": "Skicka ett första meddelande i den här chatten och kommentera sedan igen.",
+  "123a592616feed05": "Kommentaren skickades inte",
+  "13bf9789a6242ea3": "Skickat",
+  "ee5a15eb5e47bff8": ["Skicka alla (", ["count"], ")"],
+  "30e3f6da381c4dd5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " kommentar redo"],
+        "other": [["count"], " kommentarer redo"]
+      }
+    ]
+  ],
+  "a60b600ef6284961": "Skicka alla"
 }
