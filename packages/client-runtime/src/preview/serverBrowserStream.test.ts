@@ -202,6 +202,33 @@ describe("preview stream control", () => {
     expect(client.send({ type: "dialog", accept: false })).toBe(false);
     client.stop();
   });
+
+  it("ends a waiting element pick when the connection drops, since its picker went with it", () => {
+    vi.useFakeTimers();
+    try {
+      const onElementPick = vi.fn();
+      const client = createPreviewStreamClient(target, {
+        onFrame: vi.fn(),
+        onElementPick,
+        onViewport: vi.fn(),
+        onConnectedChange: vi.fn(),
+        onUnauthorized: vi.fn(),
+      });
+      const socket = FakeSocket.current;
+      socket.control({ ...agent, controller: "you" });
+      expect(client.send({ type: "pickElement", id: "p1" })).toBe(true);
+      socket.message(JSON.stringify({ type: "elementPick", id: "p1", pick: null }));
+      expect(client.send({ type: "pickElement", id: "p2" })).toBe(true);
+      socket.dispatchEvent(Object.assign(new Event("close"), { code: 1001 }));
+      expect(onElementPick.mock.calls).toEqual([
+        [{ id: "p1", pick: null }],
+        [{ id: "p2", pick: null }],
+      ]);
+      client.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("preview stream downloads", () => {

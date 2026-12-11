@@ -9,7 +9,7 @@ import {
 import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 import {
-  decodePreviewElementPick,
+  trackPreviewElementPick,
   type PreviewElementPickInput,
   type PreviewElementPickResult,
 } from "./elementPick.ts";
@@ -298,6 +298,7 @@ export function createPreviewStreamClient(
   let control: PreviewStreamControl | null = null;
   let fileChooser: string | null = null;
   let selectMenu: string | null = null;
+  const elementPick = trackPreviewElementPick(events.onElementPick);
   // Older servers ignore pause; their latest frame paints on resume so an idle page is not stale.
   let pausedFrame: ArrayBuffer | null = null;
 
@@ -349,8 +350,7 @@ export function createPreviewStreamClient(
         return;
       }
       if (typeof message !== "object" || message === null) return;
-      const elementPick = decodePreviewElementPick(message as Record<string, unknown>);
-      if (elementPick) return events.onElementPick?.(elementPick);
+      if (elementPick.received(message as Record<string, unknown>)) return;
       const {
         type,
         x,
@@ -472,6 +472,7 @@ export function createPreviewStreamClient(
       pausedFrame = null;
       withdrawFileChooser();
       withdrawSelectMenu();
+      elementPick.withdraw();
       if (opened) events.onConnectedChange(false);
       if (stopped) return;
       if (event.code === 4404) {
@@ -508,6 +509,7 @@ export function createPreviewStreamClient(
       if (!control?.canOperate) return false;
       if (input.type !== "takeControl" && control.controller !== "you") return false;
       socket.send(JSON.stringify(input));
+      elementPick.sent(input);
       return true;
     },
     setPaused: (nextPaused) => {

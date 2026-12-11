@@ -1,3 +1,4 @@
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type {
   PreviewElementPick,
   PreviewElementPickResult,
@@ -39,6 +40,19 @@ interface PickSession {
   readonly target: PickTarget | null;
 }
 
+interface WaitingComment {
+  /** The thread it was written in; the preview outlives a thread switch. */
+  readonly threadKey: string;
+  readonly comment: PreviewComment;
+}
+
+const commentFrom = (target: PickTarget, comment: string): PreviewComment => ({
+  id: target.id,
+  pick: target.pick,
+  screenshot: target.screenshot,
+  comment,
+});
+
 /**
  * Annotate on a streamed tab: the button arms a picker inside the page, each click there opens
  * a comment box here, and pick mode re-arms until Escape in the page or the button again.
@@ -57,8 +71,12 @@ export function useServerElementPick(input: {
   const [sent, setSent] = useState<{ readonly tabId: string; readonly box: Box | null } | null>(
     null,
   );
-  const [waiting, setWaiting] = useState<ReadonlyArray<PreviewComment>>([]);
+  const [queued, setQueued] = useState<ReadonlyArray<WaitingComment>>([]);
+  const threadKey = scopedThreadKey(threadRef);
+  const waiting = queued.filter((entry) => entry.threadKey === threadKey).map((e) => e.comment);
   const pickIdRef = useRef<string | null>(null);
+  const draftRef = useRef("");
+  const deliveringRef = useRef(false);
   // The surface remounts per tab, and the old viewer's picker ends with it.
   const live = session !== null && session.tabId === runtimeTabId ? session : null;
   const active = live?.armed === true;
@@ -105,6 +123,10 @@ export function useServerElementPick(input: {
           })
         : null;
     if (box && container && canvas) {
+      // A click on the next element keeps the comment being written instead of dropping it.
+      const unsent = live?.target && draftRef.current.trim() ? live.target : null;
+      if (unsent) addToWaiting(commentFrom(unsent, draftRef.current));
+      draftRef.current = "";
       const placement = commentBoxPlacement(box, {
         width: container.clientWidth,
         height: container.clientHeight,
@@ -124,20 +146,28 @@ export function useServerElementPick(input: {
     arm();
   };
 
+  const addToWaiting = (comment: PreviewComment) =>
+    setQueued((current) => [...current, { threadKey, comment }]);
+
   const closeBox = () => {
+    draftRef.current = "";
     setSession((current) => (current?.armed ? { ...current, target: null } : null));
     surfaceRef.current?.focusPage();
   };
 
   const deliver = async (comments: ReadonlyArray<PreviewComment>, box: Box | null) => {
-    const failure = await sendComment(comments);
+    if (deliveringRef.current) return false;
+    deliveringRef.current = true;
+    const failure = await sendComment(comments).finally(() => {
+      deliveringRef.current = false;
+    });
     if (failure !== null) {
       toastManager.add(
         stackedThreadToast({ type: "error", title: gt`Comment not sent`, description: failure }),
       );
       return false;
     }
-    setWaiting((current) => current.filter((comment) => !comments.includes(comment)));
+    setQueued((current) => current.filter((entry) => !comments.includes(entry.comment)));
     if (runtimeTabId) {
       const notice = { tabId: runtimeTabId, box };
       setSent(notice);
@@ -150,19 +180,13 @@ export function useServerElementPick(input: {
   };
 
   const sendFromBox = async (target: PickTarget, comment: string) => {
-    const sentAll = await deliver(
-      [...waiting, { id: target.id, pick: target.pick, screenshot: target.screenshot, comment }],
-      target.box,
-    );
+    const sentAll = await deliver([...waiting, commentFrom(target, comment)], target.box);
     if (sentAll) closeBox();
     return sentAll;
   };
 
   const addFromBox = (target: PickTarget, comment: string) => {
-    setWaiting((current) => [
-      ...current,
-      { id: target.id, pick: target.pick, screenshot: target.screenshot, comment },
-    ]);
+    addToWaiting(commentFrom(target, comment));
     closeBox();
   };
 
@@ -190,6 +214,7 @@ export function useServerElementPick(input: {
               waiting={waiting.length}
               onSend={(comment) => sendFromBox(target, comment)}
               onAdd={(comment) => addFromBox(target, comment)}
+              onDraft={(comment) => (draftRef.current = comment)}
               onClose={closeBox}
             />
           </>
@@ -205,7 +230,13 @@ export function useServerElementPick(input: {
                 },
               )}`}
             </span>
-            <Button size="xs" variant="ghost" onClick={() => setWaiting([])}>
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() =>
+                setQueued((current) => current.filter((entry) => entry.threadKey !== threadKey))
+              }
+            >
               <T>Discard</T>
             </Button>
             <Button size="xs" onClick={() => void deliver(waiting, null)}>

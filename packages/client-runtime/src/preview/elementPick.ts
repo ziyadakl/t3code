@@ -62,11 +62,40 @@ const asPick = (value: unknown): PreviewElementPick | null | undefined => {
   };
 };
 
-/** The pick answer in a decoded stream message, or null when the message is anything else. */
-export const decodePreviewElementPick = (
+const decodePreviewElementPick = (
   message: Record<string, unknown>,
 ): PreviewElementPickResult | null => {
   if (message.type !== "elementPick" || typeof message.id !== "string") return null;
   const pick = asPick(message.pick);
   return pick === undefined ? null : { id: message.id, pick };
+};
+
+/**
+ * The pick this viewer waits on lives in the server session that armed it, so a closed socket
+ * ends it with null, the answer that session sent to the dead socket.
+ */
+export const trackPreviewElementPick = (
+  onElementPick?: (result: PreviewElementPickResult) => void,
+) => {
+  let pending: string | null = null;
+  return {
+    sent: (input: { readonly type: string; readonly id?: unknown }) => {
+      if (input.type === "pickElement" && typeof input.id === "string") pending = input.id;
+      else if (input.type === "cancelPick") pending = null;
+    },
+    /** True when the message was a pick answer. */
+    received: (message: Record<string, unknown>) => {
+      const result = decodePreviewElementPick(message);
+      if (!result) return false;
+      if (result.id === pending) pending = null;
+      onElementPick?.(result);
+      return true;
+    },
+    withdraw: () => {
+      if (pending === null) return;
+      const id = pending;
+      pending = null;
+      onElementPick?.({ id, pick: null });
+    },
+  };
 };

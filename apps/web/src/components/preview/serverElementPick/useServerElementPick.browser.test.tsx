@@ -39,6 +39,7 @@ const pick = (label: string, rect: PreviewElementPick["rect"]): PreviewElementPi
 });
 
 function Harness(props: {
+  readonly threadRef?: ScopedThreadRef;
   readonly surface: ServerBrowserHandle;
   readonly onPick: (handler: (result: PreviewElementPickResult) => void) => void;
   readonly onPageKey: () => void;
@@ -46,7 +47,12 @@ function Harness(props: {
 }) {
   const surfaceRef = useRef(props.surface);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const pick = useServerElementPick({ threadRef, runtimeTabId: "tab-1", surfaceRef, containerRef });
+  const pick = useServerElementPick({
+    threadRef: props.threadRef ?? threadRef,
+    runtimeTabId: "tab-1",
+    surfaceRef,
+    containerRef,
+  });
   props.onPick(pick.onPick);
   return (
     <div onKeyDown={(event) => props.onAppKey(`${event.shiftKey ? "Shift+" : ""}${event.key}`)}>
@@ -152,4 +158,59 @@ it("arms the page, sends comments as annotation chips with mode auto, and batche
 
   await page.getByRole("button", { name: "Annotate" }).click();
   expect(elementPick).toHaveBeenLastCalledWith({ type: "cancelPick" });
+});
+
+it("keeps a half-written comment when another element is picked, and waiting comments in their own thread", async () => {
+  mocks.startTurn.mockClear();
+  const elementPick = vi.fn<ServerBrowserHandle["elementPick"]>();
+  const surface = {
+    elementPick,
+    focusPage: vi.fn(),
+    canvas: () => document.querySelector("canvas"),
+  } as unknown as ServerBrowserHandle;
+  let deliver: (result: PreviewElementPickResult) => void = () => {};
+  const harness = (ref: ScopedThreadRef) => (
+    <Harness
+      threadRef={ref}
+      surface={surface}
+      onPick={(handler) => (deliver = handler)}
+      onPageKey={vi.fn()}
+      onAppKey={vi.fn()}
+    />
+  );
+  await using screen = await render(harness(threadRef), { router: false });
+  const box = () => page.getByRole("textbox", { name: "Comment on this element" });
+  const pickNext = (label: string) => {
+    const request = elementPick.mock.calls.at(-1)![0] as { id: string };
+    return act(() =>
+      deliver({ id: request.id, pick: pick(label, { x: 10, y: 10, width: 40, height: 20 }) }),
+    );
+  };
+
+  await page.getByRole("button", { name: "Annotate" }).click();
+  await pickNext("h3");
+  await userEvent.type(box(), "Half written");
+  await pickNext("p.price");
+  await expect.element(page.getByRole("button", { name: "Send all (2)" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByText("1 comment ready")).toBeVisible();
+
+  await screen.rerender(
+    harness({ environmentId: EnvironmentId.make("env-1"), threadId: ThreadId.make("thread-2") }),
+  );
+  expect(page.getByText("1 comment ready").query()).toBeNull();
+  await pickNext("button#choose");
+  await userEvent.type(box(), "Other thread{Enter}");
+  expect(mocks.startTurn).toHaveBeenCalledTimes(1);
+  expect(mocks.startTurn.mock.calls[0]![0]).toMatchObject({ input: { threadId: "thread-2" } });
+  expect(
+    (
+      mocks.startTurn.mock.calls[0]![0] as {
+        input: { message: { context: { records: Array<{ kind: string }> } } };
+      }
+    ).input.message.context.records.filter((record) => record.kind === "preview-annotation"),
+  ).toMatchObject([{ comment: "Other thread" }]);
+
+  await screen.rerender(harness(threadRef));
+  await expect.element(page.getByText("1 comment ready")).toBeVisible();
 });
