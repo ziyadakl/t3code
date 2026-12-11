@@ -132,6 +132,48 @@ it("keeps a mark-unread on the open thread until new activity lands", () => {
   expect(t.visits.slice(1)).toEqual([{ threadId: t.ref.threadId, visitedAt: at(30) }]);
 });
 
+// The server rewinds lastVisitedAt to 1ms before the latest completion.
+function justBefore(seconds: number) {
+  return `2026-01-01T00:00:${String(seconds - 1).padStart(2, "0")}.999Z`;
+}
+
+it("keeps a mark-unread on the open thread after activity the throttle has not sent yet", () => {
+  using t = setup("thread-unread-echo", {
+    updatedAt: at(20),
+    lastVisitedAt: at(0),
+    latestRun: { completedAt: at(20) },
+  });
+  t.mount();
+  t.update({ lastVisitedAt: at(20) });
+  expect(t.visits).toHaveLength(1);
+
+  // Activity without a new run (a subagent, a PR sync) moves updatedAt; its visit waits out the
+  // throttle. Mark unread then rewinds lastVisitedAt and leaves updatedAt alone.
+  vi.advanceTimersByTime(1_000);
+  t.update({ updatedAt: at(25) });
+  t.update({ lastVisitedAt: justBefore(20) });
+  expect(t.visits).toHaveLength(1);
+
+  vi.advanceTimersByTime(VISIT_DISPATCH_THROTTLE_MS);
+  t.update({ updatedAt: at(40) });
+  vi.advanceTimersByTime(VISIT_DISPATCH_THROTTLE_MS);
+  expect(t.visits).toHaveLength(1);
+
+  // A new run finishing while the thread is watched still clears it.
+  t.update({ updatedAt: at(50), latestRun: { completedAt: at(50) } });
+  expect(t.visits.slice(1)).toEqual([{ threadId: t.ref.threadId, visitedAt: at(50) }]);
+});
+
+it("reopening a thread marked unread clears it", () => {
+  using t = setup("thread-unread-reopen", {
+    updatedAt: at(20),
+    lastVisitedAt: justBefore(20),
+    latestRun: { completedAt: at(20) },
+  });
+  t.mount();
+  expect(t.visits).toEqual([{ threadId: t.ref.threadId, visitedAt: at(20), opened: true }]);
+});
+
 it("waits for the shell and records local visits for servers without tracking", () => {
   using t = setup("thread-local", null);
   t.mount();
