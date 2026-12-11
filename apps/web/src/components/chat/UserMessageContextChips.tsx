@@ -53,6 +53,10 @@ import { preloadChunk, trackRequiredChunkLoad } from "../../lib/chunkReloadGuard
 import { TimelineRowCtx } from "./timelineRowContext";
 import { userMessageFileLabel } from "./TimelineUserMessageRow.logic";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import {
+  PreviewCommentChipIcon,
+  PreviewCommentThreadSection,
+} from "../preview/commentThreads/PreviewCommentThreadSection";
 
 const loadUserMessageReviewCommentCard = () => import("./UserMessageReviewCommentCard");
 
@@ -230,6 +234,7 @@ function UserMessagePreviewAnnotationDetails(props: {
             })}
           </div>
         ) : null}
+        <PreviewCommentThreadSection threadRef={ctx.threadRef} record={props.record} />
       </div>
     </div>
   );
@@ -529,7 +534,7 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
             copyMarkdown={context.copyMarkdown}
             accessibleLabel={context.m(msg`Preview annotation, ${{ label: record.label }}`)}
             kind="preview-annotation"
-            icon={<MousePointerClickIcon />}
+            icon={<PreviewCommentChipIcon record={record} />}
             label={record.label}
           >
             <UserMessagePreviewAnnotationDetails record={record} image={context.annotationImage} />

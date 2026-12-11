@@ -1,4 +1,84 @@
 {
+  "84b62d969ad8102a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Commandes de l’ordinateur utilisées ", ["count"], " fois"],
+        "other": ["Commandes de l’ordinateur utilisées ", ["count"], " fois"]
+      }
+    ]
+  ],
+  "3367ba3a1439e17b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tentative d’utiliser les commandes de l’ordinateur ", ["count"], " fois"],
+        "other": ["Tentative d’utiliser les commandes de l’ordinateur ", ["count"], " fois"]
+      }
+    ]
+  ],
+  "7c15ab8d94cfc3a4": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Accès à l’ordinateur vérifié",
+        "declined": "Refus de vérifier l’accès à l’ordinateur",
+        "failed": "Impossible de vérifier l’accès à l’ordinateur",
+        "inProgress": "Vérification de l’accès à l’ordinateur",
+        "other": "Vérification de l’accès à l’ordinateur",
+        "stopped": "Arrêt de la vérification de l’accès à l’ordinateur"
+      }
+    ]
+  ],
+  "348578075e2aa888": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "App Mac lue",
+        "declined": "Refus de lire une app Mac",
+        "failed": "Impossible de lire une app Mac",
+        "inProgress": "Lecture d’une app Mac",
+        "other": "Lecture d’une app Mac",
+        "stopped": "Arrêt de la lecture d’une app Mac"
+      }
+    ]
+  ],
+  "cf3f7996960323b8": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "App Mac utilisée",
+        "declined": "Refus d’utiliser une app Mac",
+        "failed": "Impossible d’utiliser une app Mac",
+        "inProgress": "Utilisation d’une app Mac",
+        "other": "Utilisation d’une app Mac",
+        "stopped": "Arrêt de l’utilisation d’une app Mac"
+      }
+    ]
+  ],
+  "47f8ef2adb6f9c6d": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "App Mac ouverte",
+        "declined": "Refus d’ouvrir une app Mac",
+        "failed": "Impossible d’ouvrir une app Mac",
+        "inProgress": "Ouverture d’une app Mac",
+        "other": "Ouverture d’une app Mac",
+        "stopped": "Arrêt de l’ouverture d’une app Mac"
+      }
+    ]
+  ],
+  "9cf28c0eb4d87302": "Vérifier l’accès à l’ordinateur",
+  "bda9f19d146fc4d1": "Lire une app Mac",
+  "e59697563e24bb0f": "Utiliser une app Mac",
+  "d1f938fc0cedf9ae": "Ouvrir une app Mac",
   "4319a336a34392fd": "No Claude sessions to resume in this project",
   "7d17180bfd13b668": "Show archived sessions",
   "3ee9f36cc697698b": "Claude sessions",
@@ -107,6 +187,7 @@
   "7680b30c242029fc": "Rewind finished",
   "461cff7efc2c5782": "Failed to start the rewind.",
   "3ec06902a9f74a10": "Import cookies from browser",
+  "b524c56140d4871c": "Prenez le contrôle de la page pour l’annoter",
   "08551caa6ab933b8": "Archived projects",
   "d95855c349d15cb6": [
     [
@@ -133,6 +214,20 @@
   "ac1a8beb203f86f5": "Archive threads that stay settled this long. Helper threads are archived with their parent either way.",
   "f059101f2a48b0df": "Reset auto-archive to default",
   "f07445a94d1d5e1a": "Pinned and snoozed threads are never archived automatically.",
+  "df451b1725174687": "Le contrôle de l’ordinateur nécessite un environnement sous macOS.",
+  "05ec48e8b1abde31": "Autorise les agents à lire et piloter les apps Mac autorisées sur cette machine en arrière-plan, même à distance. macOS doit accorder l’autorisation Accessibilité à T3 Code. S’applique au prochain démarrage de la session de l’agent.",
+  "c352c78ef8bd5ffd": "Réinitialiser l’accès des agents à l’ordinateur à la valeur par défaut",
+  "c2887cc619de2abe": "Accès des agents à l’ordinateur",
+  "f70749de3f44bf0d": "Autorise les agents à ouvrir, lire et contrôler n’importe quelle app Mac sur cette machine, y compris celles installées par la suite. Désactivez cette option pour n’autoriser que la liste ci-dessous.",
+  "0a08e35f24757f93": "Réinitialiser l’autorisation de toutes les apps de l’ordinateur à la valeur par défaut",
+  "59068c3232c373b7": "Autoriser toutes les apps de l’ordinateur",
+  "30f075d7c6112bec": "Utilisé lorsque Autoriser toutes les apps de l’ordinateur est désactivé. Saisissez les noms exacts des apps séparés par des virgules. Une liste vide n’autorise aucune app.",
+  "25dd14e155efd440": "Réinitialiser les apps autorisées de l’ordinateur à la valeur par défaut",
+  "54a5d5ecf78d4023": "Apps autorisées de l’ordinateur",
+  "a19e687b545d168d": "Calculette, TextEdit",
+  "07775537f342c75f": "Autorise les agents à capturer la fenêtre d’une app autorisée, même derrière d’autres fenêtres. Nécessite également l’autorisation Enregistrement de l’écran de macOS. Laissez désactivé pour un contrôle textuel uniquement.",
+  "b086029a815ef028": "Réinitialiser les captures d’écran de l’ordinateur à la valeur par défaut",
+  "049bfe026afee8da": "Autoriser les captures d’écran de l’ordinateur",
   "594c5908a935e365": "Logs",
   "3a737984d55cea59": "Disk use by category",
   "c0bd6faf59dacda6": ["Delete worktree ", ["name"]],
@@ -169,6 +264,10 @@
   "7506c67f7a8ec716": "sidebar archive cleanup old settled helper subagent automatically",
   "a3bb6d2aff1d18ab": "thread archive timeout sidebar",
   "009d54a3c33f470b": "Storage",
+  "c030f90780059145": "natif macOS accessibilité contrôle à distance contrôle de l’ordinateur",
+  "b94a6a0740ec18f9": "natif macOS liste blanche toutes les apps contrôle de l’ordinateur approbation",
+  "cf11bc0f60185194": "natif macOS liste autorisée contrôle de l’ordinateur",
+  "70b3188eb73c0b6a": "captures d’écran enregistrement de l’écran contrôle de l’ordinateur",
   "d848075cec832a18": ["Filter threads by machine: ", ["machine"]],
   "085fe97dcaedce43": "Filter threads by machine",
   "19f49d6dd1bd57a7": "All machines",
@@ -215,6 +314,36 @@
   "27620547a1ad0ce3": ["No threads in ", ["project"], " on ", ["machine"]],
   "61fc963ade33e92e": ["No threads on ", ["machine"]],
   "f0a6baaf59a9236d": "Show all machines",
+  "66fb68c4ac3ddcdd": "Résolu par l'agent",
+  "2263d9174fc07d1d": "Résolu",
+  "a5be37a470510bc0": "Ouvert",
+  "83d0c871140cbca7": "Répondre à ce commentaire",
+  "182049c015041be2": "Rouvrir",
+  "4d25254b06677a81": "Résoudre",
+  "115d4e8c202d01c8": "Entrée envoie · Maj+Entrée nouvelle ligne",
+  "a61588d81b0c61d2": "Répondre",
+  "9fee73fef652b246": "Commentaires",
+  "7b97cda08d8e9275": ["Commentaires, ", ["count"], " ouverts"],
+  "0f3cb55985277e4a": "Masquer les résolus",
+  "8748058a3680a782": ["Afficher les résolus (", ["count"], ")"],
+  "30edac22706e129e": "Aucun commentaire ouvert.",
+  "0f72f73eba32c9b3": "Commenter cet élément",
+  "ee5a15eb5e47bff8": ["Tout envoyer (", ["count"], ")"],
+  "e84754875404afba": "Entrée envoie · Maj+Entrée nouvelle ligne · Échap ferme",
+  "a497f393f80196fc": "Envoyez d’abord un message dans ce chat, puis commentez à nouveau.",
+  "123a592616feed05": "Commentaire non envoyé",
+  "30e3f6da381c4dd5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " commentaire prêt"],
+        "other": [["count"], " commentaires prêts"]
+      }
+    ]
+  ],
+  "a60b600ef6284961": "Tout envoyer",
+  "13bf9789a6242ea3": "Envoyé",
   "0d7568d27031d7ba": "Float Done threads to the top",
   "e43506eb6b18bd46": "Needs input",
   "857a68d66a3742ff": "Float Needs input threads to the top",
@@ -238,121 +367,5 @@
   "2b18d34e3b03e681": "Entrée",
   "ba2a66e7577e404d": "Demande",
   "535b5ab4b0d88f16": "fold collapse threads project headers groups sidebar flat list layout",
-  "45ca4621e25389c1": "needs you statuses done input approval failed woke limited waiting sidebar groups",
-  "84b62d969ad8102a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Commandes de l’ordinateur utilisées ", ["count"], " fois"],
-        "other": ["Commandes de l’ordinateur utilisées ", ["count"], " fois"]
-      }
-    ]
-  ],
-  "3367ba3a1439e17b": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tentative d’utiliser les commandes de l’ordinateur ", ["count"], " fois"],
-        "other": ["Tentative d’utiliser les commandes de l’ordinateur ", ["count"], " fois"]
-      }
-    ]
-  ],
-  "7c15ab8d94cfc3a4": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Accès à l’ordinateur vérifié",
-        "declined": "Refus de vérifier l’accès à l’ordinateur",
-        "failed": "Impossible de vérifier l’accès à l’ordinateur",
-        "inProgress": "Vérification de l’accès à l’ordinateur",
-        "other": "Vérification de l’accès à l’ordinateur",
-        "stopped": "Arrêt de la vérification de l’accès à l’ordinateur"
-      }
-    ]
-  ],
-  "348578075e2aa888": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "App Mac lue",
-        "declined": "Refus de lire une app Mac",
-        "failed": "Impossible de lire une app Mac",
-        "inProgress": "Lecture d’une app Mac",
-        "other": "Lecture d’une app Mac",
-        "stopped": "Arrêt de la lecture d’une app Mac"
-      }
-    ]
-  ],
-  "cf3f7996960323b8": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "App Mac utilisée",
-        "declined": "Refus d’utiliser une app Mac",
-        "failed": "Impossible d’utiliser une app Mac",
-        "inProgress": "Utilisation d’une app Mac",
-        "other": "Utilisation d’une app Mac",
-        "stopped": "Arrêt de l’utilisation d’une app Mac"
-      }
-    ]
-  ],
-  "47f8ef2adb6f9c6d": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "App Mac ouverte",
-        "declined": "Refus d’ouvrir une app Mac",
-        "failed": "Impossible d’ouvrir une app Mac",
-        "inProgress": "Ouverture d’une app Mac",
-        "other": "Ouverture d’une app Mac",
-        "stopped": "Arrêt de l’ouverture d’une app Mac"
-      }
-    ]
-  ],
-  "9cf28c0eb4d87302": "Vérifier l’accès à l’ordinateur",
-  "bda9f19d146fc4d1": "Lire une app Mac",
-  "e59697563e24bb0f": "Utiliser une app Mac",
-  "d1f938fc0cedf9ae": "Ouvrir une app Mac",
-  "df451b1725174687": "Le contrôle de l’ordinateur nécessite un environnement sous macOS.",
-  "05ec48e8b1abde31": "Autorise les agents à lire et piloter les apps Mac autorisées sur cette machine en arrière-plan, même à distance. macOS doit accorder l’autorisation Accessibilité à T3 Code. S’applique au prochain démarrage de la session de l’agent.",
-  "c352c78ef8bd5ffd": "Réinitialiser l’accès des agents à l’ordinateur à la valeur par défaut",
-  "c2887cc619de2abe": "Accès des agents à l’ordinateur",
-  "f70749de3f44bf0d": "Autorise les agents à ouvrir, lire et contrôler n’importe quelle app Mac sur cette machine, y compris celles installées par la suite. Désactivez cette option pour n’autoriser que la liste ci-dessous.",
-  "0a08e35f24757f93": "Réinitialiser l’autorisation de toutes les apps de l’ordinateur à la valeur par défaut",
-  "59068c3232c373b7": "Autoriser toutes les apps de l’ordinateur",
-  "30f075d7c6112bec": "Utilisé lorsque Autoriser toutes les apps de l’ordinateur est désactivé. Saisissez les noms exacts des apps séparés par des virgules. Une liste vide n’autorise aucune app.",
-  "25dd14e155efd440": "Réinitialiser les apps autorisées de l’ordinateur à la valeur par défaut",
-  "54a5d5ecf78d4023": "Apps autorisées de l’ordinateur",
-  "a19e687b545d168d": "Calculette, TextEdit",
-  "07775537f342c75f": "Autorise les agents à capturer la fenêtre d’une app autorisée, même derrière d’autres fenêtres. Nécessite également l’autorisation Enregistrement de l’écran de macOS. Laissez désactivé pour un contrôle textuel uniquement.",
-  "b086029a815ef028": "Réinitialiser les captures d’écran de l’ordinateur à la valeur par défaut",
-  "049bfe026afee8da": "Autoriser les captures d’écran de l’ordinateur",
-  "c030f90780059145": "natif macOS accessibilité contrôle à distance contrôle de l’ordinateur",
-  "b94a6a0740ec18f9": "natif macOS liste blanche toutes les apps contrôle de l’ordinateur approbation",
-  "cf11bc0f60185194": "natif macOS liste autorisée contrôle de l’ordinateur",
-  "70b3188eb73c0b6a": "captures d’écran enregistrement de l’écran contrôle de l’ordinateur",
-  "b524c56140d4871c": "Prenez le contrôle de la page pour l’annoter",
-  "0f72f73eba32c9b3": "Commenter cet élément",
-  "e84754875404afba": "Entrée envoie · Maj+Entrée nouvelle ligne · Échap ferme",
-  "a497f393f80196fc": "Envoyez d’abord un message dans ce chat, puis commentez à nouveau.",
-  "123a592616feed05": "Commentaire non envoyé",
-  "13bf9789a6242ea3": "Envoyé",
-  "ee5a15eb5e47bff8": ["Tout envoyer (", ["count"], ")"],
-  "30e3f6da381c4dd5": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " commentaire prêt"],
-        "other": [["count"], " commentaires prêts"]
-      }
-    ]
-  ],
-  "a60b600ef6284961": "Tout envoyer"
+  "45ca4621e25389c1": "needs you statuses done input approval failed woke limited waiting sidebar groups"
 }

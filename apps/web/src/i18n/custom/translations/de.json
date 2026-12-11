@@ -1,4 +1,84 @@
 {
+  "84b62d969ad8102a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Computersteuerung ", ["count"], "-mal verwendet"],
+        "other": ["Computersteuerung ", ["count"], "-mal verwendet"]
+      }
+    ]
+  ],
+  "3367ba3a1439e17b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Versucht, die Computersteuerung ", ["count"], "-mal zu verwenden"],
+        "other": ["Versucht, die Computersteuerung ", ["count"], "-mal zu verwenden"]
+      }
+    ]
+  ],
+  "7c15ab8d94cfc3a4": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Computerzugriff geprüft",
+        "declined": "Prüfen des Computerzugriffs abgelehnt",
+        "failed": "Computerzugriff konnte nicht geprüft werden",
+        "inProgress": "Computerzugriff wird geprüft",
+        "other": "Computerzugriff wird geprüft",
+        "stopped": "Prüfen des Computerzugriffs abgebrochen"
+      }
+    ]
+  ],
+  "348578075e2aa888": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Eine Mac-App gelesen",
+        "declined": "Lesen einer Mac-App abgelehnt",
+        "failed": "Mac-App konnte nicht gelesen werden",
+        "inProgress": "Mac-App wird gelesen",
+        "other": "Mac-App wird gelesen",
+        "stopped": "Lesen einer Mac-App abgebrochen"
+      }
+    ]
+  ],
+  "cf3f7996960323b8": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Eine Mac-App verwendet",
+        "declined": "Verwenden einer Mac-App abgelehnt",
+        "failed": "Mac-App konnte nicht verwendet werden",
+        "inProgress": "Mac-App wird verwendet",
+        "other": "Mac-App wird verwendet",
+        "stopped": "Verwenden einer Mac-App abgebrochen"
+      }
+    ]
+  ],
+  "47f8ef2adb6f9c6d": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Eine Mac-App geöffnet",
+        "declined": "Öffnen einer Mac-App abgelehnt",
+        "failed": "Mac-App konnte nicht geöffnet werden",
+        "inProgress": "Mac-App wird geöffnet",
+        "other": "Mac-App wird geöffnet",
+        "stopped": "Öffnen einer Mac-App abgebrochen"
+      }
+    ]
+  ],
+  "9cf28c0eb4d87302": "Computerzugriff prüfen",
+  "bda9f19d146fc4d1": "Mac-App lesen",
+  "e59697563e24bb0f": "Mac-App verwenden",
+  "d1f938fc0cedf9ae": "Mac-App öffnen",
   "4319a336a34392fd": "No Claude sessions to resume in this project",
   "7d17180bfd13b668": "Show archived sessions",
   "3ee9f36cc697698b": "Claude sessions",
@@ -107,6 +187,7 @@
   "7680b30c242029fc": "Rewind finished",
   "461cff7efc2c5782": "Failed to start the rewind.",
   "3ec06902a9f74a10": "Import cookies from browser",
+  "b524c56140d4871c": "Übernimm die Steuerung der Seite, um sie zu kommentieren",
   "08551caa6ab933b8": "Archived projects",
   "d95855c349d15cb6": [
     [
@@ -133,6 +214,20 @@
   "ac1a8beb203f86f5": "Archive threads that stay settled this long. Helper threads are archived with their parent either way.",
   "f059101f2a48b0df": "Reset auto-archive to default",
   "f07445a94d1d5e1a": "Pinned and snoozed threads are never archived automatically.",
+  "df451b1725174687": "Die Computersteuerung erfordert eine Umgebung mit macOS.",
+  "05ec48e8b1abde31": "Ermöglicht Agenten, erlaubte Mac-Apps auf diesem Gerät im Hintergrund zu lesen und zu bedienen, auch bei Fernverbindung. macOS muss T3 Code die Berechtigung „Bedienungshilfen“ erteilen. Gilt ab dem nächsten Start der Agentensitzung.",
+  "c352c78ef8bd5ffd": "Computerzugriff für Agenten auf Standard zurücksetzen",
+  "c2887cc619de2abe": "Computerzugriff für Agenten",
+  "f70749de3f44bf0d": "Ermöglicht Agenten, jede Mac-App auf diesem Gerät zu öffnen, zu lesen und zu steuern, einschließlich später installierter Apps. Deaktiviere diese Option, um nur die Liste unten zuzulassen.",
+  "0a08e35f24757f93": "Alle Computer-Apps zulassen auf Standard zurücksetzen",
+  "59068c3232c373b7": "Alle Computer-Apps zulassen",
+  "30f075d7c6112bec": "Wird verwendet, wenn „Alle Computer-Apps zulassen“ deaktiviert ist. Gib exakte App-Namen durch Kommas getrennt ein. Eine leere Liste erlaubt keine Apps.",
+  "25dd14e155efd440": "Erlaubte Computer-Apps auf Standard zurücksetzen",
+  "54a5d5ecf78d4023": "Erlaubte Computer-Apps",
+  "a19e687b545d168d": "Rechner, TextEdit",
+  "07775537f342c75f": "Ermöglicht Agenten, das Fenster einer erlaubten App aufzunehmen, auch hinter anderen Fenstern. Erfordert zusätzlich die macOS-Berechtigung „Bildschirmaufnahme“. Für reine Textsteuerung deaktiviert lassen.",
+  "b086029a815ef028": "Bildschirmaufnahmen für Computersteuerung auf Standard zurücksetzen",
+  "049bfe026afee8da": "Bildschirmaufnahmen für Computersteuerung zulassen",
   "594c5908a935e365": "Logs",
   "3a737984d55cea59": "Disk use by category",
   "c0bd6faf59dacda6": ["Delete worktree ", ["name"]],
@@ -169,6 +264,10 @@
   "7506c67f7a8ec716": "sidebar archive cleanup old settled helper subagent automatically",
   "a3bb6d2aff1d18ab": "thread archive timeout sidebar",
   "009d54a3c33f470b": "Storage",
+  "c030f90780059145": "nativ macOS Bedienungshilfen Fernsteuerung Computersteuerung",
+  "b94a6a0740ec18f9": "nativ macOS Zulassungsliste Whitelist alle jede App Computersteuerung Genehmigung",
+  "cf11bc0f60185194": "nativ macOS Zulassungsliste Computersteuerung",
+  "70b3188eb73c0b6a": "Screenshots Bildschirmaufnahme Computersteuerung",
   "d848075cec832a18": ["Filter threads by machine: ", ["machine"]],
   "085fe97dcaedce43": "Filter threads by machine",
   "19f49d6dd1bd57a7": "All machines",
@@ -215,6 +314,36 @@
   "27620547a1ad0ce3": ["No threads in ", ["project"], " on ", ["machine"]],
   "61fc963ade33e92e": ["No threads on ", ["machine"]],
   "f0a6baaf59a9236d": "Show all machines",
+  "66fb68c4ac3ddcdd": "Vom Agenten erledigt",
+  "2263d9174fc07d1d": "Erledigt",
+  "a5be37a470510bc0": "Offen",
+  "83d0c871140cbca7": "Auf diesen Kommentar antworten",
+  "182049c015041be2": "Wieder öffnen",
+  "4d25254b06677a81": "Erledigen",
+  "115d4e8c202d01c8": "Enter sendet · Umschalt+Enter neue Zeile",
+  "a61588d81b0c61d2": "Antworten",
+  "9fee73fef652b246": "Kommentare",
+  "7b97cda08d8e9275": ["Kommentare, ", ["count"], " offen"],
+  "0f3cb55985277e4a": "Erledigte ausblenden",
+  "8748058a3680a782": ["Erledigte anzeigen (", ["count"], ")"],
+  "30edac22706e129e": "Keine offenen Kommentare.",
+  "0f72f73eba32c9b3": "Dieses Element kommentieren",
+  "ee5a15eb5e47bff8": ["Alle senden (", ["count"], ")"],
+  "e84754875404afba": "Enter sendet · Umschalt+Enter neue Zeile · Esc schließt",
+  "a497f393f80196fc": "Sende zuerst eine Nachricht in diesem Chat und kommentiere dann erneut.",
+  "123a592616feed05": "Kommentar nicht gesendet",
+  "30e3f6da381c4dd5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Kommentar bereit"],
+        "other": [["count"], " Kommentare bereit"]
+      }
+    ]
+  ],
+  "a60b600ef6284961": "Alle senden",
+  "13bf9789a6242ea3": "Gesendet",
   "0d7568d27031d7ba": "Float Done threads to the top",
   "e43506eb6b18bd46": "Needs input",
   "857a68d66a3742ff": "Float Needs input threads to the top",
@@ -238,121 +367,5 @@
   "2b18d34e3b03e681": "Eingabe",
   "ba2a66e7577e404d": "Anfrage",
   "535b5ab4b0d88f16": "fold collapse threads project headers groups sidebar flat list layout",
-  "45ca4621e25389c1": "needs you statuses done input approval failed woke limited waiting sidebar groups",
-  "84b62d969ad8102a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Computersteuerung ", ["count"], "-mal verwendet"],
-        "other": ["Computersteuerung ", ["count"], "-mal verwendet"]
-      }
-    ]
-  ],
-  "3367ba3a1439e17b": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Versucht, die Computersteuerung ", ["count"], "-mal zu verwenden"],
-        "other": ["Versucht, die Computersteuerung ", ["count"], "-mal zu verwenden"]
-      }
-    ]
-  ],
-  "7c15ab8d94cfc3a4": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Computerzugriff geprüft",
-        "declined": "Prüfen des Computerzugriffs abgelehnt",
-        "failed": "Computerzugriff konnte nicht geprüft werden",
-        "inProgress": "Computerzugriff wird geprüft",
-        "other": "Computerzugriff wird geprüft",
-        "stopped": "Prüfen des Computerzugriffs abgebrochen"
-      }
-    ]
-  ],
-  "348578075e2aa888": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Eine Mac-App gelesen",
-        "declined": "Lesen einer Mac-App abgelehnt",
-        "failed": "Mac-App konnte nicht gelesen werden",
-        "inProgress": "Mac-App wird gelesen",
-        "other": "Mac-App wird gelesen",
-        "stopped": "Lesen einer Mac-App abgebrochen"
-      }
-    ]
-  ],
-  "cf3f7996960323b8": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Eine Mac-App verwendet",
-        "declined": "Verwenden einer Mac-App abgelehnt",
-        "failed": "Mac-App konnte nicht verwendet werden",
-        "inProgress": "Mac-App wird verwendet",
-        "other": "Mac-App wird verwendet",
-        "stopped": "Verwenden einer Mac-App abgebrochen"
-      }
-    ]
-  ],
-  "47f8ef2adb6f9c6d": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Eine Mac-App geöffnet",
-        "declined": "Öffnen einer Mac-App abgelehnt",
-        "failed": "Mac-App konnte nicht geöffnet werden",
-        "inProgress": "Mac-App wird geöffnet",
-        "other": "Mac-App wird geöffnet",
-        "stopped": "Öffnen einer Mac-App abgebrochen"
-      }
-    ]
-  ],
-  "9cf28c0eb4d87302": "Computerzugriff prüfen",
-  "bda9f19d146fc4d1": "Mac-App lesen",
-  "e59697563e24bb0f": "Mac-App verwenden",
-  "d1f938fc0cedf9ae": "Mac-App öffnen",
-  "df451b1725174687": "Die Computersteuerung erfordert eine Umgebung mit macOS.",
-  "05ec48e8b1abde31": "Ermöglicht Agenten, erlaubte Mac-Apps auf diesem Gerät im Hintergrund zu lesen und zu bedienen, auch bei Fernverbindung. macOS muss T3 Code die Berechtigung „Bedienungshilfen“ erteilen. Gilt ab dem nächsten Start der Agentensitzung.",
-  "c352c78ef8bd5ffd": "Computerzugriff für Agenten auf Standard zurücksetzen",
-  "c2887cc619de2abe": "Computerzugriff für Agenten",
-  "f70749de3f44bf0d": "Ermöglicht Agenten, jede Mac-App auf diesem Gerät zu öffnen, zu lesen und zu steuern, einschließlich später installierter Apps. Deaktiviere diese Option, um nur die Liste unten zuzulassen.",
-  "0a08e35f24757f93": "Alle Computer-Apps zulassen auf Standard zurücksetzen",
-  "59068c3232c373b7": "Alle Computer-Apps zulassen",
-  "30f075d7c6112bec": "Wird verwendet, wenn „Alle Computer-Apps zulassen“ deaktiviert ist. Gib exakte App-Namen durch Kommas getrennt ein. Eine leere Liste erlaubt keine Apps.",
-  "25dd14e155efd440": "Erlaubte Computer-Apps auf Standard zurücksetzen",
-  "54a5d5ecf78d4023": "Erlaubte Computer-Apps",
-  "a19e687b545d168d": "Rechner, TextEdit",
-  "07775537f342c75f": "Ermöglicht Agenten, das Fenster einer erlaubten App aufzunehmen, auch hinter anderen Fenstern. Erfordert zusätzlich die macOS-Berechtigung „Bildschirmaufnahme“. Für reine Textsteuerung deaktiviert lassen.",
-  "b086029a815ef028": "Bildschirmaufnahmen für Computersteuerung auf Standard zurücksetzen",
-  "049bfe026afee8da": "Bildschirmaufnahmen für Computersteuerung zulassen",
-  "c030f90780059145": "nativ macOS Bedienungshilfen Fernsteuerung Computersteuerung",
-  "b94a6a0740ec18f9": "nativ macOS Zulassungsliste Whitelist alle jede App Computersteuerung Genehmigung",
-  "cf11bc0f60185194": "nativ macOS Zulassungsliste Computersteuerung",
-  "70b3188eb73c0b6a": "Screenshots Bildschirmaufnahme Computersteuerung",
-  "b524c56140d4871c": "Übernimm die Steuerung der Seite, um sie zu kommentieren",
-  "0f72f73eba32c9b3": "Dieses Element kommentieren",
-  "e84754875404afba": "Enter sendet · Umschalt+Enter neue Zeile · Esc schließt",
-  "a497f393f80196fc": "Sende zuerst eine Nachricht in diesem Chat und kommentiere dann erneut.",
-  "123a592616feed05": "Kommentar nicht gesendet",
-  "13bf9789a6242ea3": "Gesendet",
-  "ee5a15eb5e47bff8": ["Alle senden (", ["count"], ")"],
-  "30e3f6da381c4dd5": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Kommentar bereit"],
-        "other": [["count"], " Kommentare bereit"]
-      }
-    ]
-  ],
-  "a60b600ef6284961": "Alle senden"
+  "45ca4621e25389c1": "needs you statuses done input approval failed woke limited waiting sidebar groups"
 }

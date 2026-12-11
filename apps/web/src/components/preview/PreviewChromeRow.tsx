@@ -48,6 +48,7 @@ interface Props {
   pickActive?: boolean | undefined;
   pickDisabled?: boolean | undefined;
   pickDisabledReason?: string | undefined;
+  commentsAction?: ReactNode;
   trailingActions?: ReactNode;
   leadingActions?: ReactNode;
 }
@@ -78,6 +79,7 @@ export function PreviewChromeRow({
   pickActive,
   pickDisabled,
   pickDisabledReason,
+  commentsAction,
   trailingActions,
   leadingActions,
 }: Props) {
@@ -294,6 +296,7 @@ export function PreviewChromeRow({
             <PictureInPicture2 className={cn(pictureInPicture && "text-primary")} />
           </SharedTooltipTrigger>
         ) : null}
+        {commentsAction}
         {trailingActions}
       </form>
       <div

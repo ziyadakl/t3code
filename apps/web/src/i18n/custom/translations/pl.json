@@ -1,4 +1,88 @@
 {
+  "84b62d969ad8102a": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Użyto sterowania komputerem ", ["count"], " razy"],
+        "many": ["Użyto sterowania komputerem ", ["count"], " razy"],
+        "one": ["Użyto sterowania komputerem ", ["count"], " raz"],
+        "other": ["Użyto sterowania komputerem ", ["count"], " razy"]
+      }
+    ]
+  ],
+  "3367ba3a1439e17b": [
+    [
+      "count",
+      "plural",
+      {
+        "few": ["Próbowano użyć sterowania komputerem ", ["count"], " razy"],
+        "many": ["Próbowano użyć sterowania komputerem ", ["count"], " razy"],
+        "one": ["Próbowano użyć sterowania komputerem ", ["count"], " raz"],
+        "other": ["Próbowano użyć sterowania komputerem ", ["count"], " razy"]
+      }
+    ]
+  ],
+  "7c15ab8d94cfc3a4": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Sprawdzono dostęp do komputera",
+        "declined": "Odrzucono sprawdzanie dostępu do komputera",
+        "failed": "Nie udało się sprawdzić dostępu do komputera",
+        "inProgress": "Sprawdzanie dostępu do komputera",
+        "other": "Sprawdzanie dostępu do komputera",
+        "stopped": "Zatrzymano sprawdzanie dostępu do komputera"
+      }
+    ]
+  ],
+  "348578075e2aa888": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Odczytano aplikację Mac",
+        "declined": "Odrzucono odczyt aplikacji Mac",
+        "failed": "Nie udało się odczytać aplikacji Mac",
+        "inProgress": "Odczytywanie aplikacji Mac",
+        "other": "Odczytywanie aplikacji Mac",
+        "stopped": "Zatrzymano odczytywanie aplikacji Mac"
+      }
+    ]
+  ],
+  "cf3f7996960323b8": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Użyto aplikacji Mac",
+        "declined": "Odrzucono użycie aplikacji Mac",
+        "failed": "Nie udało się użyć aplikacji Mac",
+        "inProgress": "Używanie aplikacji Mac",
+        "other": "Używanie aplikacji Mac",
+        "stopped": "Zatrzymano używanie aplikacji Mac"
+      }
+    ]
+  ],
+  "47f8ef2adb6f9c6d": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Otwarto aplikację Mac",
+        "declined": "Odrzucono otwarcie aplikacji Mac",
+        "failed": "Nie udało się otworzyć aplikacji Mac",
+        "inProgress": "Otwieranie aplikacji Mac",
+        "other": "Otwieranie aplikacji Mac",
+        "stopped": "Zatrzymano otwieranie aplikacji Mac"
+      }
+    ]
+  ],
+  "9cf28c0eb4d87302": "Sprawdź dostęp do komputera",
+  "bda9f19d146fc4d1": "Odczytaj aplikację Mac",
+  "e59697563e24bb0f": "Użyj aplikacji Mac",
+  "d1f938fc0cedf9ae": "Otwórz aplikację Mac",
   "4319a336a34392fd": "No Claude sessions to resume in this project",
   "7d17180bfd13b668": "Show archived sessions",
   "3ee9f36cc697698b": "Claude sessions",
@@ -107,6 +191,7 @@
   "7680b30c242029fc": "Rewind finished",
   "461cff7efc2c5782": "Failed to start the rewind.",
   "3ec06902a9f74a10": "Import cookies from browser",
+  "b524c56140d4871c": "Przejmij kontrolę nad stroną, aby dodać adnotację",
   "08551caa6ab933b8": "Archived projects",
   "d95855c349d15cb6": [
     [
@@ -133,6 +218,20 @@
   "ac1a8beb203f86f5": "Archive threads that stay settled this long. Helper threads are archived with their parent either way.",
   "f059101f2a48b0df": "Reset auto-archive to default",
   "f07445a94d1d5e1a": "Pinned and snoozed threads are never archived automatically.",
+  "df451b1725174687": "Sterowanie komputerem wymaga środowiska z systemem macOS.",
+  "05ec48e8b1abde31": "Pozwól agentom odczytywać i obsługiwać dozwolone aplikacje Mac na tym komputerze w tle, także przy połączeniu zdalnym. System macOS musi przyznać T3 Code uprawnienie Dostępność. Stosowane od następnego startu sesji agenta.",
+  "c352c78ef8bd5ffd": "Resetuj dostęp agentów do komputera do wartości domyślnej",
+  "c2887cc619de2abe": "Dostęp agentów do komputera",
+  "f70749de3f44bf0d": "Pozwól agentom otwierać, odczytywać i kontrolować dowolną aplikację Mac na tym komputerze, w tym aplikacje zainstalowane później. Wyłącz tę opcję, aby zezwolić wyłącznie na listę poniżej.",
+  "0a08e35f24757f93": "Resetuj zezwalanie na wszystkie aplikacje komputera do wartości domyślnej",
+  "59068c3232c373b7": "Zezwalaj na wszystkie aplikacje komputera",
+  "30f075d7c6112bec": "Używane, gdy opcja Zezwalaj na wszystkie aplikacje komputera jest wyłączona. Wpisz dokładne nazwy aplikacji oddzielone przecinkami. Pusta lista nie zezwala na żadną aplikację.",
+  "25dd14e155efd440": "Resetuj dozwolone aplikacje komputera do wartości domyślnej",
+  "54a5d5ecf78d4023": "Dozwolone aplikacje komputera",
+  "a19e687b545d168d": "Kalkulator, TextEdit",
+  "07775537f342c75f": "Pozwól agentom przechwytywać okno dozwolonej aplikacji, nawet za innymi oknami. Wymaga również uprawnienia Nagrywanie ekranu w macOS. Pozostaw wyłączone dla sterowania wyłącznie tekstowego.",
+  "b086029a815ef028": "Resetuj zezwalanie na przechwytywanie ekranu komputera do wartości domyślnej",
+  "049bfe026afee8da": "Zezwalaj na przechwytywanie ekranu komputera",
   "594c5908a935e365": "Logs",
   "3a737984d55cea59": "Disk use by category",
   "c0bd6faf59dacda6": ["Delete worktree ", ["name"]],
@@ -169,6 +268,10 @@
   "7506c67f7a8ec716": "sidebar archive cleanup old settled helper subagent automatically",
   "a3bb6d2aff1d18ab": "thread archive timeout sidebar",
   "009d54a3c33f470b": "Storage",
+  "c030f90780059145": "natywne macOS dostępność zdalne sterowanie sterowanie komputerem",
+  "b94a6a0740ec18f9": "natywne macOS lista dozwolonych każda aplikacja sterowanie komputerem zatwierdzenie",
+  "cf11bc0f60185194": "natywne macOS lista dozwolonych sterowanie komputerem",
+  "70b3188eb73c0b6a": "zrzuty ekranu nagrywanie ekranu sterowanie komputerem",
   "d848075cec832a18": ["Filter threads by machine: ", ["machine"]],
   "085fe97dcaedce43": "Filter threads by machine",
   "19f49d6dd1bd57a7": "All machines",
@@ -215,6 +318,38 @@
   "27620547a1ad0ce3": ["No threads in ", ["project"], " on ", ["machine"]],
   "61fc963ade33e92e": ["No threads on ", ["machine"]],
   "f0a6baaf59a9236d": "Show all machines",
+  "66fb68c4ac3ddcdd": "Rozwiązane przez agenta",
+  "2263d9174fc07d1d": "Rozwiązane",
+  "a5be37a470510bc0": "Otwarte",
+  "83d0c871140cbca7": "Odpowiedz na ten komentarz",
+  "182049c015041be2": "Otwórz ponownie",
+  "4d25254b06677a81": "Rozwiąż",
+  "115d4e8c202d01c8": "Enter wysyła · Shift+Enter nowa linia",
+  "a61588d81b0c61d2": "Odpowiedz",
+  "9fee73fef652b246": "Komentarze",
+  "7b97cda08d8e9275": ["Komentarze, otwarte: ", ["count"]],
+  "0f3cb55985277e4a": "Ukryj rozwiązane",
+  "8748058a3680a782": ["Pokaż rozwiązane (", ["count"], ")"],
+  "30edac22706e129e": "Brak otwartych komentarzy.",
+  "0f72f73eba32c9b3": "Skomentuj ten element",
+  "ee5a15eb5e47bff8": ["Wyślij wszystkie (", ["count"], ")"],
+  "e84754875404afba": "Enter wysyła · Shift+Enter nowa linia · Esc zamyka",
+  "a497f393f80196fc": "Najpierw wyślij wiadomość na tym czacie, a potem skomentuj ponownie.",
+  "123a592616feed05": "Komentarz nie został wysłany",
+  "30e3f6da381c4dd5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " komentarz gotowy"],
+        "few": [["count"], " komentarze gotowe"],
+        "many": [["count"], " komentarzy gotowych"],
+        "other": [["count"], " komentarza gotowego"]
+      }
+    ]
+  ],
+  "a60b600ef6284961": "Wyślij wszystkie",
+  "13bf9789a6242ea3": "Wysłano",
   "0d7568d27031d7ba": "Float Done threads to the top",
   "e43506eb6b18bd46": "Needs input",
   "857a68d66a3742ff": "Float Needs input threads to the top",
@@ -238,127 +373,5 @@
   "2b18d34e3b03e681": "Wejście",
   "ba2a66e7577e404d": "Żądanie",
   "535b5ab4b0d88f16": "fold collapse threads project headers groups sidebar flat list layout",
-  "45ca4621e25389c1": "needs you statuses done input approval failed woke limited waiting sidebar groups",
-  "84b62d969ad8102a": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Użyto sterowania komputerem ", ["count"], " razy"],
-        "many": ["Użyto sterowania komputerem ", ["count"], " razy"],
-        "one": ["Użyto sterowania komputerem ", ["count"], " raz"],
-        "other": ["Użyto sterowania komputerem ", ["count"], " razy"]
-      }
-    ]
-  ],
-  "3367ba3a1439e17b": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Próbowano użyć sterowania komputerem ", ["count"], " razy"],
-        "many": ["Próbowano użyć sterowania komputerem ", ["count"], " razy"],
-        "one": ["Próbowano użyć sterowania komputerem ", ["count"], " raz"],
-        "other": ["Próbowano użyć sterowania komputerem ", ["count"], " razy"]
-      }
-    ]
-  ],
-  "7c15ab8d94cfc3a4": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Sprawdzono dostęp do komputera",
-        "declined": "Odrzucono sprawdzanie dostępu do komputera",
-        "failed": "Nie udało się sprawdzić dostępu do komputera",
-        "inProgress": "Sprawdzanie dostępu do komputera",
-        "other": "Sprawdzanie dostępu do komputera",
-        "stopped": "Zatrzymano sprawdzanie dostępu do komputera"
-      }
-    ]
-  ],
-  "348578075e2aa888": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Odczytano aplikację Mac",
-        "declined": "Odrzucono odczyt aplikacji Mac",
-        "failed": "Nie udało się odczytać aplikacji Mac",
-        "inProgress": "Odczytywanie aplikacji Mac",
-        "other": "Odczytywanie aplikacji Mac",
-        "stopped": "Zatrzymano odczytywanie aplikacji Mac"
-      }
-    ]
-  ],
-  "cf3f7996960323b8": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Użyto aplikacji Mac",
-        "declined": "Odrzucono użycie aplikacji Mac",
-        "failed": "Nie udało się użyć aplikacji Mac",
-        "inProgress": "Używanie aplikacji Mac",
-        "other": "Używanie aplikacji Mac",
-        "stopped": "Zatrzymano używanie aplikacji Mac"
-      }
-    ]
-  ],
-  "47f8ef2adb6f9c6d": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Otwarto aplikację Mac",
-        "declined": "Odrzucono otwarcie aplikacji Mac",
-        "failed": "Nie udało się otworzyć aplikacji Mac",
-        "inProgress": "Otwieranie aplikacji Mac",
-        "other": "Otwieranie aplikacji Mac",
-        "stopped": "Zatrzymano otwieranie aplikacji Mac"
-      }
-    ]
-  ],
-  "9cf28c0eb4d87302": "Sprawdź dostęp do komputera",
-  "bda9f19d146fc4d1": "Odczytaj aplikację Mac",
-  "e59697563e24bb0f": "Użyj aplikacji Mac",
-  "d1f938fc0cedf9ae": "Otwórz aplikację Mac",
-  "df451b1725174687": "Sterowanie komputerem wymaga środowiska z systemem macOS.",
-  "05ec48e8b1abde31": "Pozwól agentom odczytywać i obsługiwać dozwolone aplikacje Mac na tym komputerze w tle, także przy połączeniu zdalnym. System macOS musi przyznać T3 Code uprawnienie Dostępność. Stosowane od następnego startu sesji agenta.",
-  "c352c78ef8bd5ffd": "Resetuj dostęp agentów do komputera do wartości domyślnej",
-  "c2887cc619de2abe": "Dostęp agentów do komputera",
-  "f70749de3f44bf0d": "Pozwól agentom otwierać, odczytywać i kontrolować dowolną aplikację Mac na tym komputerze, w tym aplikacje zainstalowane później. Wyłącz tę opcję, aby zezwolić wyłącznie na listę poniżej.",
-  "0a08e35f24757f93": "Resetuj zezwalanie na wszystkie aplikacje komputera do wartości domyślnej",
-  "59068c3232c373b7": "Zezwalaj na wszystkie aplikacje komputera",
-  "30f075d7c6112bec": "Używane, gdy opcja Zezwalaj na wszystkie aplikacje komputera jest wyłączona. Wpisz dokładne nazwy aplikacji oddzielone przecinkami. Pusta lista nie zezwala na żadną aplikację.",
-  "25dd14e155efd440": "Resetuj dozwolone aplikacje komputera do wartości domyślnej",
-  "54a5d5ecf78d4023": "Dozwolone aplikacje komputera",
-  "a19e687b545d168d": "Kalkulator, TextEdit",
-  "07775537f342c75f": "Pozwól agentom przechwytywać okno dozwolonej aplikacji, nawet za innymi oknami. Wymaga również uprawnienia Nagrywanie ekranu w macOS. Pozostaw wyłączone dla sterowania wyłącznie tekstowego.",
-  "b086029a815ef028": "Resetuj zezwalanie na przechwytywanie ekranu komputera do wartości domyślnej",
-  "049bfe026afee8da": "Zezwalaj na przechwytywanie ekranu komputera",
-  "c030f90780059145": "natywne macOS dostępność zdalne sterowanie sterowanie komputerem",
-  "b94a6a0740ec18f9": "natywne macOS lista dozwolonych każda aplikacja sterowanie komputerem zatwierdzenie",
-  "cf11bc0f60185194": "natywne macOS lista dozwolonych sterowanie komputerem",
-  "70b3188eb73c0b6a": "zrzuty ekranu nagrywanie ekranu sterowanie komputerem",
-  "b524c56140d4871c": "Przejmij kontrolę nad stroną, aby dodać adnotację",
-  "0f72f73eba32c9b3": "Skomentuj ten element",
-  "e84754875404afba": "Enter wysyła · Shift+Enter nowa linia · Esc zamyka",
-  "a497f393f80196fc": "Najpierw wyślij wiadomość na tym czacie, a potem skomentuj ponownie.",
-  "123a592616feed05": "Komentarz nie został wysłany",
-  "13bf9789a6242ea3": "Wysłano",
-  "ee5a15eb5e47bff8": ["Wyślij wszystkie (", ["count"], ")"],
-  "30e3f6da381c4dd5": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " komentarz gotowy"],
-        "few": [["count"], " komentarze gotowe"],
-        "many": [["count"], " komentarzy gotowych"],
-        "other": [["count"], " komentarza gotowego"]
-      }
-    ]
-  ],
-  "a60b600ef6284961": "Wyślij wszystkie"
+  "45ca4621e25389c1": "needs you statuses done input approval failed woke limited waiting sidebar groups"
 }

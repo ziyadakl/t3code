@@ -1,4 +1,84 @@
 {
+  "84b62d969ad8102a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Usou os controles do computador ", ["count"], " vez"],
+        "other": ["Usou os controles do computador ", ["count"], " vezes"]
+      }
+    ]
+  ],
+  "3367ba3a1439e17b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tentou usar os controles do computador ", ["count"], " vez"],
+        "other": ["Tentou usar os controles do computador ", ["count"], " vezes"]
+      }
+    ]
+  ],
+  "7c15ab8d94cfc3a4": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Verificou o acesso ao computador",
+        "declined": "Recusou-se a verificar o acesso ao computador",
+        "failed": "Falha ao verificar o acesso ao computador",
+        "inProgress": "Verificando o acesso ao computador",
+        "other": "Verificando o acesso ao computador",
+        "stopped": "Parou de verificar o acesso ao computador"
+      }
+    ]
+  ],
+  "348578075e2aa888": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Leu um app do Mac",
+        "declined": "Recusou-se a ler um app do Mac",
+        "failed": "Falha ao ler um app do Mac",
+        "inProgress": "Lendo um app do Mac",
+        "other": "Lendo um app do Mac",
+        "stopped": "Parou de ler um app do Mac"
+      }
+    ]
+  ],
+  "cf3f7996960323b8": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Usou um app do Mac",
+        "declined": "Recusou-se a usar um app do Mac",
+        "failed": "Falha ao usar um app do Mac",
+        "inProgress": "Usando um app do Mac",
+        "other": "Usando um app do Mac",
+        "stopped": "Parou de usar um app do Mac"
+      }
+    ]
+  ],
+  "47f8ef2adb6f9c6d": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Abriu um app do Mac",
+        "declined": "Recusou-se a abrir um app do Mac",
+        "failed": "Falha ao abrir um app do Mac",
+        "inProgress": "Abrindo um app do Mac",
+        "other": "Abrindo um app do Mac",
+        "stopped": "Parou de abrir um app do Mac"
+      }
+    ]
+  ],
+  "9cf28c0eb4d87302": "Verificar acesso ao computador",
+  "bda9f19d146fc4d1": "Ler um app do Mac",
+  "e59697563e24bb0f": "Usar um app do Mac",
+  "d1f938fc0cedf9ae": "Abrir um app do Mac",
   "4319a336a34392fd": "No Claude sessions to resume in this project",
   "7d17180bfd13b668": "Show archived sessions",
   "3ee9f36cc697698b": "Claude sessions",
@@ -107,6 +187,7 @@
   "7680b30c242029fc": "Rewind finished",
   "461cff7efc2c5782": "Failed to start the rewind.",
   "3ec06902a9f74a10": "Import cookies from browser",
+  "b524c56140d4871c": "Assuma o controle da página para anotá-la",
   "08551caa6ab933b8": "Archived projects",
   "d95855c349d15cb6": [
     [
@@ -133,6 +214,20 @@
   "ac1a8beb203f86f5": "Archive threads that stay settled this long. Helper threads are archived with their parent either way.",
   "f059101f2a48b0df": "Reset auto-archive to default",
   "f07445a94d1d5e1a": "Pinned and snoozed threads are never archived automatically.",
+  "df451b1725174687": "O uso do computador precisa de um ambiente executando macOS.",
+  "05ec48e8b1abde31": "Permite que os agentes leiam e operem apps do Mac permitidos nesta máquina em segundo plano, também quando você se conecta remotamente. O macOS precisa conceder permissão de Acessibilidade ao T3 Code. Vale a partir do próximo início da sessão do agente.",
+  "c352c78ef8bd5ffd": "Redefinir o acesso dos agentes ao computador para o padrão",
+  "c2887cc619de2abe": "Acesso dos agentes ao computador",
+  "f70749de3f44bf0d": "Permite que os agentes abram, leiam e controlem qualquer app do Mac nesta máquina, incluindo apps instalados depois. Desative para permitir apenas a lista abaixo.",
+  "0a08e35f24757f93": "Redefinir permitir todos os apps do computador para o padrão",
+  "59068c3232c373b7": "Permitir todos os apps do computador",
+  "30f075d7c6112bec": "Usado quando Permitir todos os apps do computador está desativado. Informe nomes exatos de apps separados por vírgulas. Uma lista vazia não permite nenhum app.",
+  "25dd14e155efd440": "Redefinir os apps permitidos do computador para o padrão",
+  "54a5d5ecf78d4023": "Apps permitidos do computador",
+  "a19e687b545d168d": "Calculadora, Editor de Texto",
+  "07775537f342c75f": "Permite que os agentes capturem a janela de um app permitido, mesmo atrás de outras janelas. Também precisa da permissão Gravação de Tela do macOS. Mantenha desativado para controle somente por texto.",
+  "b086029a815ef028": "Redefinir permitir capturas de tela do computador para o padrão",
+  "049bfe026afee8da": "Permitir capturas de tela do computador",
   "594c5908a935e365": "Logs",
   "3a737984d55cea59": "Disk use by category",
   "c0bd6faf59dacda6": ["Delete worktree ", ["name"]],
@@ -169,6 +264,10 @@
   "7506c67f7a8ec716": "sidebar archive cleanup old settled helper subagent automatically",
   "a3bb6d2aff1d18ab": "thread archive timeout sidebar",
   "009d54a3c33f470b": "Storage",
+  "c030f90780059145": "nativo macOS acessibilidade controle remoto uso do computador",
+  "b94a6a0740ec18f9": "nativo macOS lista de permissão qualquer app uso do computador aprovação",
+  "cf11bc0f60185194": "nativo macOS lista de permissão uso do computador",
+  "70b3188eb73c0b6a": "capturas de tela gravação de tela uso do computador",
   "d848075cec832a18": ["Filter threads by machine: ", ["machine"]],
   "085fe97dcaedce43": "Filter threads by machine",
   "19f49d6dd1bd57a7": "All machines",
@@ -215,6 +314,36 @@
   "27620547a1ad0ce3": ["No threads in ", ["project"], " on ", ["machine"]],
   "61fc963ade33e92e": ["No threads on ", ["machine"]],
   "f0a6baaf59a9236d": "Show all machines",
+  "66fb68c4ac3ddcdd": "Resolvido pelo agente",
+  "2263d9174fc07d1d": "Resolvido",
+  "a5be37a470510bc0": "Aberto",
+  "83d0c871140cbca7": "Responder a este comentário",
+  "182049c015041be2": "Reabrir",
+  "4d25254b06677a81": "Resolver",
+  "115d4e8c202d01c8": "Enter envia · Shift+Enter nova linha",
+  "a61588d81b0c61d2": "Responder",
+  "9fee73fef652b246": "Comentários",
+  "7b97cda08d8e9275": ["Comentários, ", ["count"], " abertos"],
+  "0f3cb55985277e4a": "Ocultar resolvidos",
+  "8748058a3680a782": ["Mostrar resolvidos (", ["count"], ")"],
+  "30edac22706e129e": "Nenhum comentário aberto.",
+  "0f72f73eba32c9b3": "Comentar este elemento",
+  "ee5a15eb5e47bff8": ["Enviar todos (", ["count"], ")"],
+  "e84754875404afba": "Enter envia · Shift+Enter nova linha · Esc fecha",
+  "a497f393f80196fc": "Envie uma primeira mensagem neste chat e comente novamente.",
+  "123a592616feed05": "Comentário não enviado",
+  "30e3f6da381c4dd5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " comentário pronto"],
+        "other": [["count"], " comentários prontos"]
+      }
+    ]
+  ],
+  "a60b600ef6284961": "Enviar todos",
+  "13bf9789a6242ea3": "Enviado",
   "0d7568d27031d7ba": "Float Done threads to the top",
   "e43506eb6b18bd46": "Needs input",
   "857a68d66a3742ff": "Float Needs input threads to the top",
@@ -238,121 +367,5 @@
   "2b18d34e3b03e681": "Entrada",
   "ba2a66e7577e404d": "Pedido",
   "535b5ab4b0d88f16": "fold collapse threads project headers groups sidebar flat list layout",
-  "45ca4621e25389c1": "needs you statuses done input approval failed woke limited waiting sidebar groups",
-  "84b62d969ad8102a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Usou os controles do computador ", ["count"], " vez"],
-        "other": ["Usou os controles do computador ", ["count"], " vezes"]
-      }
-    ]
-  ],
-  "3367ba3a1439e17b": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tentou usar os controles do computador ", ["count"], " vez"],
-        "other": ["Tentou usar os controles do computador ", ["count"], " vezes"]
-      }
-    ]
-  ],
-  "7c15ab8d94cfc3a4": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Verificou o acesso ao computador",
-        "declined": "Recusou-se a verificar o acesso ao computador",
-        "failed": "Falha ao verificar o acesso ao computador",
-        "inProgress": "Verificando o acesso ao computador",
-        "other": "Verificando o acesso ao computador",
-        "stopped": "Parou de verificar o acesso ao computador"
-      }
-    ]
-  ],
-  "348578075e2aa888": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Leu um app do Mac",
-        "declined": "Recusou-se a ler um app do Mac",
-        "failed": "Falha ao ler um app do Mac",
-        "inProgress": "Lendo um app do Mac",
-        "other": "Lendo um app do Mac",
-        "stopped": "Parou de ler um app do Mac"
-      }
-    ]
-  ],
-  "cf3f7996960323b8": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Usou um app do Mac",
-        "declined": "Recusou-se a usar um app do Mac",
-        "failed": "Falha ao usar um app do Mac",
-        "inProgress": "Usando um app do Mac",
-        "other": "Usando um app do Mac",
-        "stopped": "Parou de usar um app do Mac"
-      }
-    ]
-  ],
-  "47f8ef2adb6f9c6d": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Abriu um app do Mac",
-        "declined": "Recusou-se a abrir um app do Mac",
-        "failed": "Falha ao abrir um app do Mac",
-        "inProgress": "Abrindo um app do Mac",
-        "other": "Abrindo um app do Mac",
-        "stopped": "Parou de abrir um app do Mac"
-      }
-    ]
-  ],
-  "9cf28c0eb4d87302": "Verificar acesso ao computador",
-  "bda9f19d146fc4d1": "Ler um app do Mac",
-  "e59697563e24bb0f": "Usar um app do Mac",
-  "d1f938fc0cedf9ae": "Abrir um app do Mac",
-  "df451b1725174687": "O uso do computador precisa de um ambiente executando macOS.",
-  "05ec48e8b1abde31": "Permite que os agentes leiam e operem apps do Mac permitidos nesta máquina em segundo plano, também quando você se conecta remotamente. O macOS precisa conceder permissão de Acessibilidade ao T3 Code. Vale a partir do próximo início da sessão do agente.",
-  "c352c78ef8bd5ffd": "Redefinir o acesso dos agentes ao computador para o padrão",
-  "c2887cc619de2abe": "Acesso dos agentes ao computador",
-  "f70749de3f44bf0d": "Permite que os agentes abram, leiam e controlem qualquer app do Mac nesta máquina, incluindo apps instalados depois. Desative para permitir apenas a lista abaixo.",
-  "0a08e35f24757f93": "Redefinir permitir todos os apps do computador para o padrão",
-  "59068c3232c373b7": "Permitir todos os apps do computador",
-  "30f075d7c6112bec": "Usado quando Permitir todos os apps do computador está desativado. Informe nomes exatos de apps separados por vírgulas. Uma lista vazia não permite nenhum app.",
-  "25dd14e155efd440": "Redefinir os apps permitidos do computador para o padrão",
-  "54a5d5ecf78d4023": "Apps permitidos do computador",
-  "a19e687b545d168d": "Calculadora, Editor de Texto",
-  "07775537f342c75f": "Permite que os agentes capturem a janela de um app permitido, mesmo atrás de outras janelas. Também precisa da permissão Gravação de Tela do macOS. Mantenha desativado para controle somente por texto.",
-  "b086029a815ef028": "Redefinir permitir capturas de tela do computador para o padrão",
-  "049bfe026afee8da": "Permitir capturas de tela do computador",
-  "c030f90780059145": "nativo macOS acessibilidade controle remoto uso do computador",
-  "b94a6a0740ec18f9": "nativo macOS lista de permissão qualquer app uso do computador aprovação",
-  "cf11bc0f60185194": "nativo macOS lista de permissão uso do computador",
-  "70b3188eb73c0b6a": "capturas de tela gravação de tela uso do computador",
-  "b524c56140d4871c": "Assuma o controle da página para anotá-la",
-  "0f72f73eba32c9b3": "Comentar este elemento",
-  "e84754875404afba": "Enter envia · Shift+Enter nova linha · Esc fecha",
-  "a497f393f80196fc": "Envie uma primeira mensagem neste chat e comente novamente.",
-  "123a592616feed05": "Comentário não enviado",
-  "13bf9789a6242ea3": "Enviado",
-  "ee5a15eb5e47bff8": ["Enviar todos (", ["count"], ")"],
-  "30e3f6da381c4dd5": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " comentário pronto"],
-        "other": [["count"], " comentários prontos"]
-      }
-    ]
-  ],
-  "a60b600ef6284961": "Enviar todos"
+  "45ca4621e25389c1": "needs you statuses done input approval failed woke limited waiting sidebar groups"
 }

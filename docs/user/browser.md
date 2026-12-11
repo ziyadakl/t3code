@@ -21,6 +21,7 @@ Configure defaults in **Settings → Browser**:
 
 - **Element picker & annotations**: Pick elements or annotate regions on the page to attach them directly into the composer as inline context chips.
 - **Comment on a streamed tab**: When a tab streams from the host, as in the web app, **Annotate** picks one element at a time (Arrow Up or Down for its parent or child, Esc to stop) and opens a comment box over the page. Enter sends your comment to the thread as an annotation chip with a crop of the element, even with the browser full screen. **Add** keeps a comment waiting so the next send takes several at once.
+- **Reply to and resolve comments**: Click a sent comment chip to see its replies. Your reply goes to the agent at once, and the agent replies there and marks the comment **Resolved** when it has done what you asked. **Reopen** or a new reply brings it back. The comments button in the preview bar lists the thread's open comments.
 - **Screen recordings**: Record browser interactions directly from the tab toolbar. Configure **Browser recording frame rate**, **Show key presses in recordings**, and **Show mouse presses in recordings** in **Settings → Browser**.
 
 ## Agent browser access
