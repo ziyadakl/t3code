@@ -6,6 +6,8 @@ import {
   type PreviewStreamClient,
   type PreviewStreamControl,
   type PreviewStreamDownload,
+  type PreviewElementPickInput,
+  type PreviewElementPickResult,
   type PreviewStreamFileChooser,
   uploadPreviewStreamFiles,
   type PreviewStreamInput,
@@ -57,6 +59,8 @@ export interface ServerBrowserHandle {
   readonly stopLoading: () => void;
   readonly viewport: (setting: PreviewViewportSetting) => void;
   readonly canvas: () => HTMLCanvasElement | null;
+  readonly elementPick: (input: PreviewElementPickInput) => void;
+  readonly focusPage: () => void;
 }
 
 const RESIZE_THROTTLE_MS = 150;
@@ -205,6 +209,7 @@ export function ServerBrowserSurface(props: {
   readonly onViewport?: (viewport: PreviewStreamViewport) => void;
   readonly onControl?: (control: PreviewStreamControl | null) => void;
   readonly onPopup?: (tabId: string) => void;
+  readonly onElementPick?: (result: PreviewElementPickResult) => void;
   readonly className?: string;
   readonly pdfUrl?: string | null;
   readonly ref?: Ref<ServerBrowserHandle>;
@@ -221,6 +226,7 @@ export function ServerBrowserSurface(props: {
     onViewport,
     onControl,
     onPopup,
+    onElementPick,
     className,
     pdfUrl = null,
     ref,
@@ -309,6 +315,9 @@ export function ServerBrowserSurface(props: {
   );
   const controlChanged = useEffectEvent((next: PreviewStreamControl | null) => onControl?.(next));
   const popupOpened = useEffectEvent((popupTabId: string) => onPopup?.(popupTabId));
+  const elementPicked = useEffectEvent((result: PreviewElementPickResult) =>
+    onElementPick?.(result),
+  );
   // A ref, not state: a new cap goes to the open stream, since reconnecting drops control.
   // Bumping the generation reconnects with it when the stream cannot take it in place.
   const capRef = useRef<{ width: number; height: number } | null>(null);
@@ -451,6 +460,8 @@ export function ServerBrowserSurface(props: {
       stopLoading: () => send({ type: "stopLoading" }),
       viewport: (setting) => send({ type: "viewport", setting }),
       canvas: () => (!pdfUrl && hasFrameRef.current ? canvasRef.current : null),
+      elementPick: send,
+      focusPage: focusInput,
     }),
     [pdfUrl, send],
   );
@@ -567,6 +578,7 @@ export function ServerBrowserSurface(props: {
         onPopup: popupOpened,
         onFileChooser: setFileChooser,
         onSelectMenu: setSelectMenu,
+        onElementPick: elementPicked,
         onViewport: (viewport) => {
           viewportRef.current = viewport;
           viewportChanged(viewport);

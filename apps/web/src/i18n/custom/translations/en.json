@@ -336,5 +336,11 @@
   "c030f90780059145": "native macOS accessibility remote control computer use",
   "b94a6a0740ec18f9": "native macOS allowlist whitelist any every app computer use approval",
   "cf11bc0f60185194": "native macOS allowlist computer use",
-  "70b3188eb73c0b6a": "screenshots screen recording computer use"
+  "70b3188eb73c0b6a": "screenshots screen recording computer use",
+  "b524c56140d4871c": "Take control of the page to annotate it",
+  "0f72f73eba32c9b3": "Comment on this element",
+  "e84754875404afba": "Enter sends · Shift+Enter new line · Esc closes",
+  "a497f393f80196fc": "Send a first message in this chat, then comment again.",
+  "123a592616feed05": "Comment not sent",
+  "13bf9789a6242ea3": "Sent"
 }

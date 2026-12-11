@@ -98,6 +98,11 @@ import * as PreviewBrowserHost from "./PreviewBrowserHost.ts";
 import { presentAsChrome, ServerBrowserContexts } from "./ServerBrowserContexts.ts";
 import { BrowserControlInterrupted, SessionControl } from "./SessionControl.ts";
 import { installPdfDocumentNavigation, isPdfAssetUrl } from "./PdfDocumentNavigation.ts";
+import {
+  cancelElementPick,
+  startElementPick,
+  type ElementPickOutput,
+} from "./ServerElementPick.ts";
 
 const SERVER_HOST_CLIENT_ID = SERVER_BROWSER_AUTOMATION_CLIENT_ID;
 // Each client's report is capped, but the saved catalog is their union, so it has no cap.
@@ -374,6 +379,7 @@ export type ServerBrowserViewerOutput =
       readonly fileName: string;
       readonly sizeBytes: number;
     }
+  | ElementPickOutput
   | { readonly _tag: "gone" }
   | { readonly _tag: "reconnect" };
 
@@ -892,7 +898,8 @@ const make = Effect.gen(function* () {
 
   const broadcastControl = (tab: ServerTab) => {
     updateFileChooserInterception(tab);
-    for (const viewer of tab.viewers)
+    for (const viewer of tab.viewers) {
+      if (tab.control.controller !== viewer.id) void cancelElementPick(viewer);
       viewer.push({
         _tag: "control",
         canOperate: viewer.canOperate,
@@ -907,6 +914,7 @@ const make = Effect.gen(function* () {
         generation: tab.control.generation,
         dialog: viewerDialogStatus(tab),
       });
+    }
   };
 
   const resolveDialog = async (tab: ServerTab, input: DialogResponse) => {
@@ -3718,6 +3726,13 @@ const make = Effect.gen(function* () {
         releaseSelectHandle(viewer, session, offer.objectId);
         return;
       }
+      case "pickElement":
+        if (typeof message.id === "string")
+          void startElementPick(viewer, session, message.id, viewer.push);
+        return;
+      case "cancelPick":
+        await cancelElementPick(viewer);
+        return;
       case "probe": {
         const x = num(message.x);
         const y = num(message.y);
@@ -3888,6 +3903,7 @@ const make = Effect.gen(function* () {
             "fileChooser",
             "selectMenu",
             "selectMenuClosed",
+            "elementPick",
           ].includes(next._tag)
         ) {
           const dropped = runSyncExit(Queue.clear(output));
@@ -3937,6 +3953,7 @@ const make = Effect.gen(function* () {
       }),
       () =>
         Effect.promise(async () => {
+          await cancelElementPick(viewer);
           await tab.control.disconnect(viewer.id, async () => {
             await releaseViewerInput(viewer, session);
             viewer.requestedSize = null;

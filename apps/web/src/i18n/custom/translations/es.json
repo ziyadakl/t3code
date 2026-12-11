@@ -336,5 +336,11 @@
   "c030f90780059145": "nativo macOS accesibilidad control remoto uso del ordenador",
   "b94a6a0740ec18f9": "nativo macOS lista permitida cualquier app uso del ordenador aprobación",
   "cf11bc0f60185194": "nativo macOS lista permitida uso del ordenador",
-  "70b3188eb73c0b6a": "capturas de pantalla grabación de pantalla uso del ordenador"
+  "70b3188eb73c0b6a": "capturas de pantalla grabación de pantalla uso del ordenador",
+  "b524c56140d4871c": "Toma el control de la página para anotarla",
+  "0f72f73eba32c9b3": "Comentar este elemento",
+  "e84754875404afba": "Enter envía · Mayús+Enter nueva línea · Esc cierra",
+  "a497f393f80196fc": "Envía un primer mensaje en este chat y vuelve a comentar.",
+  "123a592616feed05": "Comentario no enviado",
+  "13bf9789a6242ea3": "Enviado"
 }

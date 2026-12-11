@@ -103,6 +103,7 @@ import { ServerBrowserSurface, type ServerBrowserHandle } from "~/browser/Server
 import { cn } from "~/lib/utils";
 import { useBrowserSurfaceStore } from "~/browser/browserSurfaceStore";
 import { usePreviewSession } from "./usePreviewSession";
+import { useServerElementPick } from "./serverElementPick/useServerElementPick";
 import { ZoomIndicator } from "./ZoomIndicator";
 import { AgentBrowserCursor } from "./AgentBrowserCursor";
 import { PreviewFindBar } from "./PreviewFindBar";
@@ -237,6 +238,12 @@ export function PreviewView({
   const serverOwnsRendering = snapshot?.runtime === "server";
   const serverSurfaceRef = useRef<ServerBrowserHandle | null>(null);
   const serverSurfaceBoxRef = useRef<HTMLDivElement | null>(null);
+  const serverPick = useServerElementPick({
+    threadRef,
+    runtimeTabId: isServerTab && canSendAnnotation ? runtimeTabId : null,
+    surfaceRef: serverSurfaceRef,
+    containerRef: serverSurfaceBoxRef,
+  });
   const [serverAspectRatio, setServerAspectRatio] = useState<number | null>(null);
   const [serverToolbarWidth, setServerToolbarWidth] = useState(0);
   const serverToolbarShown =
@@ -1031,13 +1038,21 @@ export function PreviewView({
         pictureInPictureDisabled={
           isUnreachable || (!isServerTab && !desktopOverlay?.hasWebContents)
         }
-        onPickElement={previewBridge && tabId && !isServerTab ? handlePickElement : undefined}
-        pickActive={pickActive}
-        pickDisabled={!tabId || isUnreachable}
+        onPickElement={
+          previewBridge && tabId && !isServerTab
+            ? handlePickElement
+            : isServerTab && canSendAnnotation
+              ? serverPick.toggle
+              : undefined
+        }
+        pickActive={pickActive || serverPick.active}
+        pickDisabled={!tabId || isUnreachable || (serverInputDisabled && !serverPick.active)}
         pickDisabledReason={
           isUnreachable
             ? gt`Page didn't load. Pick is unavailable until the page renders`
-            : undefined
+            : serverInputDisabled
+              ? gt`Take control of the page to annotate it`
+              : undefined
         }
         leadingActions={
           activeProfileId !== browserDefaults.profileId ? (
@@ -1107,6 +1122,7 @@ export function PreviewView({
               className={cn(
                 "absolute inset-x-0 bottom-0",
                 (showEmptyState || isUnreachable) && "invisible",
+                serverPick.canvasClassName,
               )}
               style={{ top: viewport._tag !== "fill" ? BROWSER_DEVICE_TOOLBAR_HEIGHT : 0 }}
             >
@@ -1128,9 +1144,11 @@ export function PreviewView({
                   setServerControlledTabId(control?.controller === "you" ? runtimeTabId : null)
                 }
                 onPopup={(popupTabId) => showPreviewPopup(threadRef, popupTabId, "panel")}
+                onElementPick={serverPick.onPick}
                 // Stays connected under the empty state so a URL picked there reaches the page.
                 className="absolute inset-0 h-full w-full"
               />
+              {serverPick.overlay}
             </div>
           </>
         ) : runtimeTabId && snapshot && !showEmptyState ? (
