@@ -321,7 +321,12 @@ describe("sidebar render isolation", () => {
 
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarProjectSortOrder: "manual" });
+    // Fork: folded project groups hide every thread but the open one; use the flat list.
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      sidebarProjectSortOrder: "manual",
+      sidebarProjectGroupsEnabled: false,
+    });
 
     const previousScopeKeys = useUiStateStore.getState().sidebarProjectScopeKeys;
     useUiStateStore.getState().setSidebarProjectScopeKeys([]);
@@ -1266,6 +1271,8 @@ describe("sidebar thread card layout", () => {
 describe("sidebar thread group collapse", () => {
   // regression: #51884 toggling a group in Snoozed collapsed the same group in Active above it
   it("collapses a group in Snoozed without collapsing it in Active", async () => {
+    // Fork: project groups render Active without thread-group headings (ecbf3f4ddd); use the flat list.
+    using _flat = flatInbox();
     using stack = new DisposableStack();
     for (const key of ["t3code:sidebar:collapsed-groups", "t3code:sidebar:snoozed-expanded"]) {
       const previous = window.localStorage.getItem(key);
