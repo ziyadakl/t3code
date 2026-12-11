@@ -21,20 +21,26 @@ function isPreviewAnnotation(
 }
 
 /**
- * The thread's preview comments in the order they were sent. A reply message carries a copy
- * of its comment's record, so the first occurrence of a contextId is the comment itself.
+ * The thread's preview comments in the order they were sent: the server's full list first,
+ * then any loaded comment it has not caught up with. A reply message carries a copy of its
+ * comment's record, so the first occurrence of a contextId is the comment itself.
  */
 export function threadPreviewComments(
   items: ReadonlyArray<ThreadStructureVisibleTurnItem>,
+  serverRecords: ReadonlyArray<PreviewAnnotationContextRecord> = [],
 ): ReadonlyArray<PreviewAnnotationContextRecord> {
   const seen = new Set<PreviewCommentId>();
   const comments: PreviewAnnotationContextRecord[] = [];
+  const add = (record: PreviewAnnotationContextRecord) => {
+    if (seen.has(record.contextId)) return;
+    seen.add(record.contextId);
+    comments.push(record);
+  };
+  serverRecords.forEach(add);
   for (const { item } of items) {
     if (item.type !== "user_message") continue;
     for (const record of item.context?.records ?? []) {
-      if (!isPreviewAnnotation(record) || seen.has(record.contextId)) continue;
-      seen.add(record.contextId);
-      comments.push(record);
+      if (isPreviewAnnotation(record)) add(record);
     }
   }
   return comments;

@@ -33,6 +33,8 @@ export function usePreviewCommentThreadsSupported(threadRef: ScopedThreadRef | n
 /** The thread's comment replies and statuses, live. */
 export function usePreviewCommentThreads(threadRef: ScopedThreadRef | null): {
   readonly supported: boolean;
+  /** Every comment the server holds for the thread, including ones this client never loaded. */
+  readonly records: ReadonlyArray<PreviewAnnotationContextRecord>;
   readonly threads: ReadonlyMap<PreviewCommentId, PreviewCommentThread>;
 } {
   const supported = usePreviewCommentThreadsSupported(threadRef);
@@ -47,7 +49,7 @@ export function usePreviewCommentThreads(threadRef: ScopedThreadRef | null): {
   const threads = new Map(
     (query.data?.comments ?? []).map((thread) => [thread.commentId, thread] as const),
   );
-  return { supported, threads };
+  return { supported, records: query.data?.records ?? [], threads };
 }
 
 export function usePreviewCommentActions(threadRef: ScopedThreadRef) {

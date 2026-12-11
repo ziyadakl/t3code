@@ -15,7 +15,7 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
 const PreviewCommentReplyTool = Tool.make("t3_preview_comment_reply", {
   description:
-    'Reply to a comment the user left on the preview. commentId is the id in the comment\'s <context kind="preview-annotation" id="...">. After doing what it asks, reply with what changed and set resolve:true. The reply reaches the user; no chat message needed. Pass text, resolve:true, or both.',
+    'Reply to a comment the user left on the preview. commentId is the id in the comment\'s <context kind="preview-annotation" id="...">. After doing what it asks, reply with what changed and set resolve:true. Pass text, resolve:true, or both.',
   parameters: Schema.Struct({
     commentId: PreviewCommentId,
     text: Schema.optional(PreviewCommentReplyInput.fields.text),

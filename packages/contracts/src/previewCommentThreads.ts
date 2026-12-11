@@ -6,7 +6,7 @@ import {
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
-import { ComposerContextId } from "./composerContext.ts";
+import { ComposerContextId, PreviewAnnotationContextRecord } from "./composerContext.ts";
 
 export const PREVIEW_COMMENT_REPLY_MAX_CHARS = 4_000;
 export const PREVIEW_COMMENT_REPLIES_MAX = 200;
@@ -47,6 +47,11 @@ export type PreviewCommentsSubscribeInput = typeof PreviewCommentsSubscribeInput
 
 export const PreviewCommentsSnapshot = Schema.Struct({
   threadId: ThreadId,
+  /**
+   * Every preview comment sent in the thread, oldest first, so a client lists comments it has
+   * not loaded. Slimmed to the record's required fields.
+   */
+  records: ForwardCompatibleArray(PreviewAnnotationContextRecord),
   comments: ForwardCompatibleArray(PreviewCommentThread),
 });
 export type PreviewCommentsSnapshot = typeof PreviewCommentsSnapshot.Type;

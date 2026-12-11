@@ -21,17 +21,23 @@ export const layer = McpToolAccess.toLayer(PreviewCommentsToolkit, {
       );
       const comments = yield* PreviewCommentThreads.PreviewCommentThreads;
       const target = { threadId: thread.threadId, commentId: input.commentId };
-      const reply = (text: string) => comments.reply({ ...target, author: "agent", text });
-      if (input.resolve !== true) {
-        if (input.text === undefined) {
-          return yield* new OrchestratorMcpFailure({
-            code: "invalid_request",
-            message: "Pass text to reply, resolve:true to resolve, or both.",
-          });
-        }
-        return summary(yield* reply(input.text));
+      const resolve = input.resolve === true;
+      if (input.text !== undefined) {
+        return summary(
+          yield* comments.reply({
+            ...target,
+            author: "agent",
+            text: input.text,
+            ...(resolve ? { status: "resolved" as const } : {}),
+          }),
+        );
       }
-      if (input.text !== undefined) yield* reply(input.text);
+      if (!resolve) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: "Pass text to reply, resolve:true to resolve, or both.",
+        });
+      }
       return summary(yield* comments.setStatus({ ...target, status: "resolved", by: "agent" }));
     }),
   ),

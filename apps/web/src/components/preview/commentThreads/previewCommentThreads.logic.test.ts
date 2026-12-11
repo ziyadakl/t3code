@@ -56,6 +56,15 @@ describe("threadPreviewComments", () => {
       ["b", "Rename"],
     ]);
   });
+
+  it("keeps comments older than the loaded history, from the server's list", () => {
+    const older = comment("old", "Older than the loaded turns");
+    const loaded = comment("new", "Just sent");
+
+    expect(
+      threadPreviewComments([message([loaded])], [older]).map((record) => record.contextId),
+    ).toEqual(["old", "new"]);
+  });
 });
 
 describe("groupPreviewComments", () => {

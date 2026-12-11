@@ -31,9 +31,9 @@ export function PreviewCommentsButton(props: { readonly threadRef: ScopedThreadR
   const [expanded, setExpanded] = useState<PreviewCommentId | null>(null);
   const supported = usePreviewCommentThreadsSupported(props.threadRef);
   const items = useQuietThreadVisibleTurnItems(supported ? props.threadRef : null);
-  const comments = threadPreviewComments(items);
-  // A thread without comments opens no subscription.
-  const { threads } = usePreviewCommentThreads(comments.length > 0 ? props.threadRef : null);
+  const { records, threads } = usePreviewCommentThreads(props.threadRef);
+  // The server lists comments older than the loaded history; loaded ones show before it catches up.
+  const comments = threadPreviewComments(items, records);
   if (comments.length === 0) return null;
   const { open, resolved } = groupPreviewComments(comments, threads);
   const label = gt`Comments`;

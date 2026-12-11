@@ -5,6 +5,7 @@
  */
 import {
   PREVIEW_COMMENT_REPLIES_MAX,
+  PreviewAnnotationContextRecord,
   type PreviewCommentAuthor,
   PreviewCommentError,
   type PreviewCommentId,
@@ -19,10 +20,12 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
+import * as Struct from "effect/Struct";
 
 interface ThreadRow {
   readonly commentId: string;
@@ -40,6 +43,26 @@ const decodeReplies = Schema.decodeUnknownEffect(
 const encodeReply = Schema.encodeEffect(Schema.fromJsonString(PreviewCommentReply));
 
 const isPreviewCommentError = Schema.is(PreviewCommentError);
+
+// Only the fields a list row and a reply need; elements and style details can be large.
+const decodeSlimRecord = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    PreviewAnnotationContextRecord.mapFields(
+      Struct.pick([
+        "version",
+        "contextId",
+        "label",
+        "kind",
+        "annotationId",
+        "pageUrl",
+        "pageTitle",
+        "comment",
+        "targetSummary",
+        "styleChanges",
+      ]),
+    ),
+  ),
+);
 
 /** Storage and decoding failures keep their cause; the message says which step failed. */
 const storageFailure = (message: string) =>
@@ -62,6 +85,8 @@ export class PreviewCommentThreads extends Context.Service<
       readonly commentId: PreviewCommentId;
       readonly author: PreviewCommentAuthor;
       readonly text: string;
+      /** Set with the reply in one write. A user's reply without it reopens the comment. */
+      readonly status?: PreviewCommentStatus;
     }) => Effect.Effect<PreviewCommentThread, PreviewCommentError>;
     readonly setStatus: (input: {
       readonly threadId: ThreadId;
@@ -108,6 +133,34 @@ const make = Effect.gen(function* () {
     });
   });
 
+  // Reads upstream's message projection (a seam named in CUSTOM.md): a client has loaded only
+  // the newest turns, so the thread's older comments come from here.
+  const sentRecords = Effect.fnUntraced(function* (threadId: ThreadId) {
+    const rows = yield* sql<{ readonly recordJson: string }>`
+        SELECT record.value AS "recordJson"
+        FROM orchestration_v2_projection_messages AS message,
+          json_each(
+            CASE WHEN json_valid(message.payload_json) THEN message.payload_json ELSE '{}' END,
+            '$.context.records'
+          ) AS record
+        WHERE message.thread_id = ${threadId}
+          AND message.role = 'user'
+          AND instr(message.payload_json, 'preview-annotation') > 0
+          AND json_extract(record.value, '$.kind') = 'preview-annotation'
+        ORDER BY message.created_at, message.message_id, record.key
+      `;
+    const seen = new Set<string>();
+    const records: PreviewAnnotationContextRecord[] = [];
+    for (const { recordJson } of rows) {
+      const record = Option.getOrUndefined(decodeSlimRecord(recordJson));
+      // A reply message repeats its comment's record, so the first copy is the comment.
+      if (record === undefined || seen.has(record.contextId)) continue;
+      seen.add(record.contextId);
+      records.push(record);
+    }
+    return records;
+  });
+
   const list = Effect.fn("PreviewCommentThreads.list")(function* (threadId: ThreadId) {
     const rows = yield* sql<ThreadRow>`
         SELECT ${columns}
@@ -115,7 +168,11 @@ const make = Effect.gen(function* () {
         WHERE thread_id = ${threadId}
         ORDER BY updated_at, comment_id
       `;
-    return { threadId, comments: yield* Effect.forEach(rows, toThread) };
+    return {
+      threadId,
+      records: yield* sentRecords(threadId),
+      comments: yield* Effect.forEach(rows, toThread),
+    };
   }, storageFailure("Could not read this thread's preview comments."));
 
   const subscribe: PreviewCommentThreads["Service"]["subscribe"] = (threadId) =>
@@ -183,17 +240,26 @@ const make = Effect.gen(function* () {
       text: input.text,
       createdAt: now,
     });
-    // One statement appends, so concurrent replies never drop each other. At the cap the
-    // update is skipped and returns no row.
+    // The user's reply asks for more work, so it reopens a resolved comment.
+    const next = input.status ?? (input.author === "user" ? "open" : null);
+    // One statement appends and sets the status, so concurrent replies never drop each other
+    // and a reply that resolves never half-lands. At the cap it is skipped and returns no row.
     const rows = yield* sql<ThreadRow>`
         INSERT INTO custom_preview_comment_threads (
           thread_id, comment_id, status, status_by, replies_json, updated_at
         )
         VALUES (
-          ${input.threadId}, ${input.commentId}, 'open', NULL, json_array(json(${entry})), ${now}
+          ${input.threadId}, ${input.commentId}, COALESCE(${next}, 'open'),
+          CASE WHEN ${next} IS NULL THEN NULL ELSE ${input.author} END,
+          json_array(json(${entry})), ${now}
         )
         ON CONFLICT (thread_id, comment_id) DO UPDATE SET
           replies_json = json_insert(replies_json, '$[#]', json(${entry})),
+          status = COALESCE(${next}, status),
+          status_by = CASE
+            WHEN ${next} IS NULL OR ${next} = status THEN status_by
+            ELSE ${input.author}
+          END,
           updated_at = excluded.updated_at
         WHERE json_array_length(replies_json) < ${PREVIEW_COMMENT_REPLIES_MAX}
         RETURNING ${columns}
