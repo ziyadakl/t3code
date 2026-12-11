@@ -213,6 +213,16 @@ export function createThreadVisitTracker(options: ThreadVisitTrackerOptions) {
           pendingOpenConfirmation = null;
           if (markedUnread(shell)) retryPending = false;
         }
+        // Mark unread on the thread being viewed holds until a newer run completes (which moves
+        // completedAt and ends the match) or the thread is opened again. Without this, activity
+        // the throttle had not sent yet clears it at once: the rewound watermark reads as an
+        // unseen completion, so that pending visit skips the throttle.
+        if (!openPending && markedUnread(shell)) {
+          retryPending = false;
+          if (lastDispatchedUpdatedAt === null || Date.parse(lastDispatchedUpdatedAt) < updatedAtMs)
+            lastDispatchedUpdatedAt = visitedAt;
+          return;
+        }
         if (
           retryPending &&
           lastAcceptedUpdatedAt !== null &&
