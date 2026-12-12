@@ -1,5 +1,8 @@
 import { ELEMENT_PICKER_SOURCE } from "./elementPickScript.ts";
 
+/** The URL hostnames that name the previewed app's own loopback port. */
+export const APP_LOOPBACK_HOSTNAMES: ReadonlyArray<string> = ["localhost", "127.0.0.1", "[::1]"];
+
 // Served at /__t3/bootstrap.js by a direct preview listener and loaded first in every framed page.
 // It talks only to the framing T3 page; URLs it reports are http://localhost:<port>/…, never the listener's.
 // The picker runs in the page's own world; its answer is untrusted comment text the T3 page validates.
@@ -68,7 +71,7 @@ ${ELEMENT_PICKER_SOURCE}
         const app = new URL(APP_ORIGIN);
         const sameApp =
           target.origin === location.origin ||
-          (target.port === app.port && ["localhost", "127.0.0.1", "[::1]"].includes(target.hostname));
+          (target.port === app.port && ${JSON.stringify(APP_LOOPBACK_HOSTNAMES)}.includes(target.hostname));
         if (!sameApp || !["http:", "https:"].includes(target.protocol)) return;
         location.assign(target.pathname + target.search + target.hash);
         return;

@@ -1952,13 +1952,16 @@ const make = Effect.gen(function* () {
         : Option.some({ path: download.path, fileName: download.fileName });
     });
 
-  const elementScreenshot: ServerBrowser["Service"]["elementScreenshot"] = (input) =>
-    Effect.promise(async () => {
-      const tab = tabs.get(tabKey(input.threadId, input.tabId));
-      if (!tab || tab.closing || !showsPage(tab.page.url(), input.pageUrl)) return null;
-      const png = await ServerBrowserPage.captureElement(tab.cdp, input.selector).catch(() => null);
-      return png === null ? null : { dataUrl: `data:image/png;base64,${png}` };
-    });
+  const elementScreenshot: ServerBrowser["Service"]["elementScreenshot"] = Effect.fn(
+    "ServerBrowser.elementScreenshot",
+  )(function* (input) {
+    const tab = tabs.get(tabKey(input.threadId, input.tabId));
+    if (!tab || tab.closing || !showsPage(tab.page.url(), input.pageUrl)) return null;
+    const png = yield* Effect.promise(() =>
+      ServerBrowserPage.captureElement(tab.cdp, input.selector).catch(() => null),
+    );
+    return png === null ? null : { dataUrl: `data:image/png;base64,${png}` };
+  });
 
   const preparedContexts = new WeakSet<BrowserContext>();
   const prepareContext = async (context: BrowserContext) => {

@@ -1,5 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off globalFetchInEffect:off - A plain HTTP server stands in for the dev server, and fetch for the browser.
 import * as NodeHttp from "node:http";
+import * as NodeOS from "node:os";
 import type * as NodeNet from "node:net";
 import type * as NodeStream from "node:stream";
 import * as NodeZlib from "node:zlib";
@@ -134,14 +135,16 @@ const enter = Effect.fn(function* (
   service: PreviewDirect.PreviewDirect["Service"],
   port: number,
   to = "/",
+  baseUrl = PAGE_ORIGIN,
+  headers: Record<string, string> = {},
 ) {
-  const opened = yield* service.open({ port, baseUrl: PAGE_ORIGIN, session: operator });
+  const opened = yield* service.open({ port, baseUrl, session: operator });
   if (opened._tag !== "available") return yield* Effect.die(`unavailable: ${opened.reason}`);
   const url = new URL(PREVIEW_DIRECT_ENTER_PATH, opened.origin);
   url.searchParams.set("ticket", Redacted.value(opened.ticket));
   url.searchParams.set("to", to);
   url.searchParams.set("parent", PAGE_ORIGIN);
-  const response = yield* Effect.promise(() => fetch(url, { redirect: "manual" }));
+  const response = yield* Effect.promise(() => fetch(url, { redirect: "manual", headers }));
   const cookie = response.headers
     .getSetCookie()
     .map((header) => header.split(";")[0])
@@ -450,6 +453,28 @@ it.effect("serves the same host over plain http, as for localhost and LAN addres
     if (opened._tag === "available") {
       expect(opened.origin).toBe(`http://127.0.0.1:${opened.listenerPort}`);
     }
+  }),
+);
+
+it.effect("believes X-Forwarded-Proto only from loopback, where Tailscale Serve proxies from", () =>
+  Effect.gen(function* () {
+    const addresses = Object.values(NodeOS.networkInterfaces())
+      .flat()
+      .filter((address) => address !== undefined && address.family === "IPv4" && !address.internal)
+      .map((address) => address!.address);
+    const lanAddress =
+      addresses.find((address) => /^(10|172|192\.168|100)\./u.test(address)) ?? addresses[0];
+    if (lanAddress === undefined) return yield* Effect.die("this machine has no LAN address");
+    const app = yield* upstream((_request, response) => response.end());
+    const cookieFrom = Effect.fn(function* (host: string) {
+      const { service } = yield* startService({ bindHost: host });
+      const entered = yield* enter(service, app.port, "/", `http://${host}:3773`, {
+        "x-forwarded-proto": "https",
+      });
+      return entered.response.headers.getSetCookie()[0] ?? "";
+    });
+    expect(yield* cookieFrom("127.0.0.1")).toContain("; Secure;");
+    expect(yield* cookieFrom(lanAddress)).not.toContain("Secure");
   }),
 );
 

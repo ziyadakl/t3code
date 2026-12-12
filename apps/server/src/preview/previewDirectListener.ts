@@ -9,8 +9,12 @@ import * as NodeStream from "node:stream";
 import * as NodeZlib from "node:zlib";
 
 import { PREVIEW_DIRECT_ENTER_PATH, PREVIEW_DIRECT_PING_PATH } from "@t3tools/contracts";
+import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
 
-import { previewDirectBootstrapScript } from "./previewDirectBootstrapScript.ts";
+import {
+  APP_LOOPBACK_HOSTNAMES,
+  previewDirectBootstrapScript,
+} from "./previewDirectBootstrapScript.ts";
 
 const RESERVED_PREFIX = "/__t3/";
 const BOOTSTRAP_PATH = "/__t3/bootstrap.js";
@@ -283,11 +287,13 @@ export const startPreviewListener = (options: PreviewListenerOptions): Promise<P
     };
   };
 
+  // Tailscale Serve dials from loopback; anyone else could claim https in the header.
   const isSecure = (request: NodeHttp.IncomingMessage) =>
     options.secure() ||
-    String(request.headers["x-forwarded-proto"] ?? "")
-      .split(",")[0]
-      ?.trim() === "https";
+    (isLocalLoopbackHost((request.socket.remoteAddress ?? "").replace(/^::ffff:/u, "")) &&
+      String(request.headers["x-forwarded-proto"] ?? "")
+        .split(",")[0]
+        ?.trim() === "https");
 
   const cookieAttributes = (request: NodeHttp.IncomingMessage, maxAgeSeconds: number) =>
     isSecure(request)
@@ -442,7 +448,7 @@ export const startPreviewListener = (options: PreviewListenerOptions): Promise<P
           const location = Array.isArray(value) ? value[0]! : value;
           try {
             const url = new URL(location);
-            const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+            const loopback = APP_LOOPBACK_HOSTNAMES.includes(url.hostname);
             headers[name] =
               loopback && url.port === String(options.targetPort) && url.protocol === "http:"
                 ? url.pathname + url.search + url.hash
@@ -577,27 +583,27 @@ export const startPreviewListener = (options: PreviewListenerOptions): Promise<P
       client.destroy();
       upstream.destroy();
     });
-    let connected = false;
+    // Until the app answers the handshake (or the client leaves), a failed dial still owes a reply.
+    let owesRefusal = true;
     let ended = false;
     const end = () => {
       if (ended) return;
       ended = true;
       untrack();
       upgraded.delete(client);
-      // A refused dial answers the handshake; destroying now would drop that answer.
-      if (connected) client.destroy();
-      else refuseUpgrade(client, "404 Not Found");
+      if (owesRefusal) refuseUpgrade(client, "404 Not Found");
+      else client.destroy();
       upstream.destroy();
       armIdle();
     };
     client.once("close", () => {
-      connected = true;
+      owesRefusal = false;
       end();
     });
     upstream.once("close", end);
     upstream.once("error", () => undefined);
     upstream.once("connect", () => {
-      connected = true;
+      owesRefusal = false;
       const lines = upstreamHeaders(request).map(([name, value]) => `${name}: ${value}`);
       upstream.write(
         `${request.method} ${request.url} HTTP/${request.httpVersion}\r\n${lines.join("\r\n")}\r\n\r\n`,
