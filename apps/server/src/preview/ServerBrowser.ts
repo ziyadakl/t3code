@@ -116,9 +116,6 @@ const RENDER_SCALE = 2;
 // 30 fps however many unacked frames the host allows (headless Chromium three, desktop one).
 const SCREENCAST_ACK_INTERVAL_MS = 33;
 const SCREENCAST_SETTLE_MS = 200;
-const SCREENCAST_MOTION_FRAMES = 4;
-const SCREENCAST_MOTION_WINDOW_MS = 300;
-const SCREENCAST_MOTION_QUALITY = 50;
 const HOST_RECONNECT_DELAY = "1 second";
 const DESKTOP_ATTACH_TIMEOUT = "10 seconds";
 // A viewer still is best-effort; a capture Chromium never answers must not hold the capture lock.
@@ -449,8 +446,6 @@ interface ViewerState {
   readonly pause: () => Promise<void>;
   readonly resume: () => Promise<void>;
   paused: boolean;
-  scrolledAt: number;
-
   requestedSize: { width: number; height: number; order: number } | null;
 }
 
@@ -3580,7 +3575,6 @@ const make = Effect.gen(function* () {
         return;
       }
       case "wheel":
-        viewer.scrolledAt = Date.now();
         // The offered options sit where the select was; a scroll moves it away from them.
         withdrawSelectMenu(viewer);
         await session.send("Input.dispatchMouseEvent", {
@@ -3778,13 +3772,10 @@ const make = Effect.gen(function* () {
       return sleepUntil(ackAt);
     };
     let mayHaveDropped = false;
-    let motion = false;
-    const recentFrames: Array<number> = [];
     let lastFrameData: Buffer | null = null;
     const isDuplicateFrame = (data: Buffer) =>
       data.byteLength > 0 && lastFrameData !== null && data.equals(lastFrameData);
     let screencastParams = Promise.resolve();
-    let screencastScale = 1;
     let streamPaused = input.paused === true;
     let streamGeneration = 0;
     let settleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -3792,8 +3783,7 @@ const make = Effect.gen(function* () {
     let liveFrameGeneration = 0;
     let maxWidth = Math.max(1, Math.round(input.maxWidth));
     let maxHeight = Math.max(1, Math.round(input.maxHeight));
-    const startScreencast = (scale: number) => {
-      screencastScale = scale;
+    const startScreencast = () => {
       screencastParams = screencastParams.then(async () => {
         if (tab.capturing > 0 || streamPaused || viewerClosed) return;
         await session.send("Page.stopScreencast").catch(constVoid);
@@ -3801,9 +3791,9 @@ const make = Effect.gen(function* () {
         await session
           .send("Page.startScreencast", {
             format: "jpeg",
-            quality: screencastScale < 1 ? Math.min(quality, SCREENCAST_MOTION_QUALITY) : quality,
-            maxWidth: Math.max(1, Math.round(maxWidth * screencastScale)),
-            maxHeight: Math.max(1, Math.round(maxHeight * screencastScale)),
+            quality,
+            maxWidth,
+            maxHeight,
           })
           .catch(constVoid);
       });
@@ -3826,13 +3816,8 @@ const make = Effect.gen(function* () {
       if (settleTimer !== null) clearTimeout(settleTimer);
       settleTimer = setTimeout(() => {
         settleTimer = null;
-        if (viewerClosed || streamPaused || (!motion && !mayHaveDropped)) return;
+        if (viewerClosed || streamPaused || !mayHaveDropped) return;
         mayHaveDropped = false;
-        if (motion) {
-          motion = false;
-          recentFrames.length = 0;
-          void startScreencast(1);
-        }
         void pushStill(true);
       }, SCREENCAST_SETTLE_MS);
     };
@@ -3939,9 +3924,8 @@ const make = Effect.gen(function* () {
         );
         return screencastParams;
       },
-      resume: () => startScreencast(screencastScale),
+      resume: startScreencast,
       paused: streamPaused,
-      scrolledAt: 0,
       requestedSize: null,
     };
     yield* Effect.acquireRelease(
@@ -3999,25 +3983,8 @@ const make = Effect.gen(function* () {
       if (hadInFlight) mayHaveDropped = true;
       if (isDuplicateFrame(data)) {
         runFork(ack);
-        if (!motion || settleTimer === null) scheduleSettle();
+        scheduleSettle();
         return;
-      }
-      const arrivedAt = Date.now();
-      recentFrames.push(arrivedAt);
-      while (recentFrames[0]! < arrivedAt - SCREENCAST_MOTION_WINDOW_MS) recentFrames.shift();
-      if (!motion && recentFrames.length >= SCREENCAST_MOTION_FRAMES) {
-        motion = true;
-        void startScreencast(0.5);
-      } else if (
-        motion &&
-        recentFrames.length <= 2 &&
-        arrivedAt - viewer.scrolledAt > SCREENCAST_SETTLE_MS
-      ) {
-        motion = false;
-        // The arriving frame is still downscaled; ensure settle sends a crisp still if idle.
-        mayHaveDropped = true;
-        recentFrames.length = 0;
-        void startScreencast(1);
       }
       if (pushFrame(data, ack) === "dropped") mayHaveDropped = true;
       scheduleSettle();
@@ -4025,7 +3992,7 @@ const make = Effect.gen(function* () {
     void broadcastViewport(tab).catch(constVoid);
     if (!streamPaused) {
       const generationBeforeStart = liveFrameGeneration;
-      yield* Effect.promise(() => startScreencast(1));
+      yield* Effect.promise(() => startScreencast());
       // An idle page does not repaint for a new screencast, so the viewer
       // starts from a still unless a live frame beat it.
       if (!viewerClosed && !streamPaused && liveFrameGeneration === generationBeforeStart) {
@@ -4045,10 +4012,7 @@ const make = Effect.gen(function* () {
               clearTimeout(settleTimer);
               settleTimer = null;
             }
-            motion = false;
             mayHaveDropped = false;
-            recentFrames.length = 0;
-            screencastScale = 1;
             lastFrameData = null;
             const stopping = viewer.pause();
             const releasing =
@@ -4062,7 +4026,7 @@ const make = Effect.gen(function* () {
           }
           lastFrameData = null;
           const generationBeforeStart = liveFrameGeneration;
-          await startScreencast(1);
+          await startScreencast();
           if (
             !viewerClosed &&
             !streamPaused &&
@@ -4084,7 +4048,7 @@ const make = Effect.gen(function* () {
           if (streamPaused) return;
           const currentStreamGeneration = streamGeneration;
           const generationBeforeStart = liveFrameGeneration;
-          await startScreencast(screencastScale);
+          await startScreencast();
           if (
             !viewerClosed &&
             !streamPaused &&

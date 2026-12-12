@@ -1333,58 +1333,7 @@ it.effect("caps oversized viewer stills to the viewer's negotiated bounds withou
   ).pipe(Effect.provide(layer)),
 );
 
-it.effect(
-  "downscales sustained non-scroll high-FPS motion and restores crisp quality on settle",
-  () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const { browser, tabId } = yield* ready;
-        const viewer = yield* browser.attachViewer(viewerInput(tabId, false));
-        const session = contexts[0]!.sessions.at(-1)!;
-        yield* Stream.fromQueue(viewer.output).pipe(
-          Stream.filter((item) => item._tag === "frame"),
-          Stream.runHead,
-        );
-        session.send.mockClear();
-        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-        yield* Effect.addFinalizer(() => Effect.sync(() => vi.useRealTimers()));
-
-        for (const sessionId of [1, 2, 3, 4]) {
-          session.emit("Page.screencastFrame", {
-            data: Buffer.from(`anim-${sessionId}`).toString("base64"),
-            sessionId,
-            metadata: {},
-          });
-          yield* Effect.promise(() => vi.advanceTimersByTimeAsync(33));
-        }
-
-        const screencastCalls = () =>
-          session.send.mock.calls
-            .filter(([method]) => method === "Page.startScreencast")
-            .map(([, params]) => params);
-        expect(screencastCalls()).toContainEqual({
-          format: "jpeg",
-          quality: 50,
-          maxWidth: 640,
-          maxHeight: 400,
-        });
-
-        yield* Effect.promise(() => vi.advanceTimersByTimeAsync(205));
-        yield* Effect.promise(() => vi.advanceTimersByTimeAsync(1));
-        expect(screencastCalls().at(-1)).toEqual({
-          format: "jpeg",
-          quality: 70,
-          maxWidth: 1280,
-          maxHeight: 800,
-        });
-        expect(
-          session.send.mock.calls.some(([method]) => method === "Page.captureScreenshot"),
-        ).toBe(true);
-      }),
-    ).pipe(Effect.provide(layer)),
-);
-
-it.effect("pushes a crisp still when motion exits on slowdown and the page goes idle", () =>
+it.effect("keeps one screencast running through sustained motion", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const { browser, tabId } = yield* ready;
@@ -1394,58 +1343,24 @@ it.effect("pushes a crisp still when motion exits on slowdown and the page goes 
         Stream.filter((item) => item._tag === "frame"),
         Stream.runHead,
       );
-      yield* Queue.clear(viewer.output);
       session.send.mockClear();
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
       yield* Effect.addFinalizer(() => Effect.sync(() => vi.useRealTimers()));
 
-      const emitAndAck = Effect.fnUntraced(function* (sessionId: number, advanceMs: number) {
+      for (const sessionId of [1, 2, 3, 4, 5, 6, 7, 8]) {
         session.emit("Page.screencastFrame", {
-          data: Buffer.from(`slowdown-${sessionId}`).toString("base64"),
+          data: Buffer.from(`anim-${sessionId}`).toString("base64"),
           sessionId,
           metadata: {},
         });
-        const item = yield* Stream.fromQueue(viewer.output).pipe(
-          Stream.filter((entry) => entry._tag === "frame"),
-          Stream.runHead,
-        );
-        if (Option.isSome(item)) yield* Effect.forkScoped(item.value.ack);
-        yield* Effect.promise(() => vi.advanceTimersByTimeAsync(advanceMs));
-      });
+        yield* Effect.promise(() => vi.advanceTimersByTimeAsync(33));
+      }
+      yield* Effect.promise(() => vi.advanceTimersByTimeAsync(400));
 
-      // Enter downscaled motion with zero frames in flight so mayHaveDropped stays false.
-      yield* emitAndAck(1, 35);
-      yield* emitAndAck(2, 35);
-      yield* emitAndAck(3, 190);
-      yield* emitAndAck(4, 190);
-      const screencastCalls = () =>
-        session.send.mock.calls
-          .filter(([method]) => method === "Page.startScreencast")
-          .map(([, params]) => params);
-      expect(screencastCalls()).toContainEqual({
-        format: "jpeg",
-        quality: 50,
-        maxWidth: 640,
-        maxHeight: 400,
-      });
-
-      // Frame 5 arrives as motion slows (<= 2 frames in window), restoring scale=1 while still delivering a 0.5x frame.
-      yield* emitAndAck(5, 1);
-      expect(screencastCalls().at(-1)).toEqual({
-        format: "jpeg",
-        quality: 70,
-        maxWidth: 1280,
-        maxHeight: 800,
-      });
-      expect(session.send.mock.calls.some(([method]) => method === "Page.captureScreenshot")).toBe(
-        false,
+      const restarts = session.send.mock.calls.filter(
+        ([method]) => method === "Page.startScreencast" || method === "Page.stopScreencast",
       );
-
-      // Page goes idle after frame 5: settle must still capture a crisp still.
-      yield* Effect.promise(() => vi.advanceTimersByTimeAsync(205));
-      expect(session.send.mock.calls.some(([method]) => method === "Page.captureScreenshot")).toBe(
-        true,
-      );
+      expect(restarts).toEqual([]);
     }),
   ).pipe(Effect.provide(layer)),
 );
@@ -2098,12 +2013,14 @@ it.effect.each(["before-settle", "after-settle"] as const)(
         vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date", "performance"] });
         yield* Effect.addFinalizer(() => Effect.sync(() => vi.useRealTimers()));
 
-        const emitAndAck = Effect.fnUntraced(function* (id: number, label: string) {
+        const emit = (id: number, label: string) =>
           viewerCdp!.emit("Page.screencastFrame", {
             data: Buffer.from(label).toString("base64"),
             sessionId: id,
             metadata: {},
           });
+        const emitAndAck = Effect.fnUntraced(function* (id: number, label: string) {
+          emit(id, label);
           const item = yield* Stream.fromQueue(viewer.output).pipe(
             Stream.filter((entry) => entry._tag === "frame"),
             Stream.runHead,
@@ -2113,9 +2030,11 @@ it.effect.each(["before-settle", "after-settle"] as const)(
           return item;
         });
 
-        // 4 rapid frames enter motion mode so settle will capture a crisp still.
-        for (let id = 1; id <= 4; id += 1) {
-          yield* emitAndAck(id, `motion-${id}`);
+        // A frame that arrives while another is unacked may hide a dropped one, so settle recaptures.
+        emit(1, "overlap-1");
+        emit(2, "overlap-2");
+        for (const item of yield* Queue.takeAll(viewer.output)) {
+          if (item._tag === "frame") yield* Effect.forkScoped(item.ack);
         }
         // Settle timer fires and begins the first crisp-recovery capture (blocked in shrink).
         yield* Effect.promise(() => vi.advanceTimersByTimeAsync(205));
