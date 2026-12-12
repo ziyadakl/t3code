@@ -316,6 +316,11 @@ it.effect("never forwards its own /__t3/ paths and redirects only within the lis
       response.end();
     });
     const { service } = yield* startService();
+    // Each of these becomes `//evil.example` once URL parsing normalises the path.
+    for (const to of ["/.//evil.example", "/a/..//evil.example", "/%2e//evil.example"]) {
+      const escaped = yield* enter(service, app.port, to);
+      expect(escaped.response.headers.get("location")).toBe("/");
+    }
     const entered = yield* enter(service, app.port, "//evil.example/x");
     expect(entered.response.headers.get("location")).toBe("/");
     expect((yield* entered.get("/__t3/anything")).status).toBe(404);

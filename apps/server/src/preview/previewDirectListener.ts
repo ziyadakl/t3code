@@ -102,13 +102,19 @@ const isOriginString = (value: string) => {
   }
 };
 
+const isPathOnly = (path: string) =>
+  path.startsWith("/") && !path.startsWith("//") && !path.startsWith("/\\");
+
 /** A same-origin path to redirect to after entering; anything else falls back to `/`. */
 const safeReturnPath = (value: string | null) => {
-  if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) {
-    return "/";
-  }
+  if (!value || !isPathOnly(value)) return "/";
   const url = new URL(value, "http://preview.invalid");
-  if (url.origin !== "http://preview.invalid" || url.pathname.startsWith(RESERVED_PREFIX)) {
+  // Parsing resolves dot segments, so `/.//host` only becomes the protocol-relative `//host` here.
+  if (
+    url.origin !== "http://preview.invalid" ||
+    !isPathOnly(url.pathname) ||
+    url.pathname.startsWith(RESERVED_PREFIX)
+  ) {
     return "/";
   }
   return url.pathname + url.search + url.hash;
