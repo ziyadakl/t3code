@@ -1115,7 +1115,7 @@ export function PreviewView({
                 fast={fastView.fast}
                 onToggle={() => {
                   // A pick armed in one view cannot finish in the other.
-                  if (serverPick.active) serverPick.toggle();
+                  serverPick.stop();
                   fastView.toggle();
                 }}
               />

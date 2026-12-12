@@ -158,6 +158,20 @@ export function useServerElementPick(input: {
     surface()?.focusPage();
   };
 
+  /** Ends Annotate on this view, which is going away; a comment being written waits in the tray. */
+  const stop = () => {
+    const target = live?.target;
+    if (target && draft?.targetId === target.id && draft.text.trim()) {
+      addToWaiting(draft.threadKey, commentFrom(target, draft.text));
+    }
+    setDraft(null);
+    setSession(null);
+    if (active) {
+      pickIdRef.current = null;
+      surface()?.elementPick({ type: "cancelPick" }, onPick);
+    }
+  };
+
   function answerPick(result: PreviewElementPickResult) {
     if (result.id !== pickIdRef.current || !surfaceKey) return;
     if (!result.pick) {
@@ -323,6 +337,7 @@ export function useServerElementPick(input: {
   return {
     active,
     toggle,
+    stop,
     onPick,
     overlay,
     canvasClassName: active ? "[&_canvas]:cursor-crosshair" : undefined,
