@@ -422,7 +422,7 @@ describe("server browser snapshot screenshot", () => {
     // ServerBrowserContexts launches with these, and the capture scale depends on them.
     browser = await chromium.launch({
       headless: true,
-      args: ["--disable-gpu", "--force-device-scale-factor=2"],
+      args: ["--disable-gpu", "--force-device-scale-factor=1"],
     });
   });
   afterAll(async () => {
@@ -431,7 +431,7 @@ describe("server browser snapshot screenshot", () => {
   beforeEach(async () => {
     context = await browser.newContext({
       viewport: { width: 1280, height: 800 },
-      deviceScaleFactor: 2,
+      deviceScaleFactor: 1,
     });
   });
   afterEach(async () => {
@@ -455,7 +455,7 @@ describe("server browser snapshot screenshot", () => {
     const input = {
       page,
       cdp: await context.newCDPSession(page),
-      renderScale: 2,
+      renderScale: 1,
       fullScreenshot: true,
       consoleEntries: [],
       networkEntries: [],
@@ -494,7 +494,7 @@ describe("server browser snapshot screenshot", () => {
     }).toEqual({ size: [1280, 800], colors: ["blue", "red", "red"] });
   });
 
-  it("captures a plain page at the shrunk size with its content in place", async () => {
+  it("captures a plain page at its viewport size with its content in place", async () => {
     const { screenshot, fullScreenshot, pixels, input } = await screenshotOf(halves(""));
     const metadata = await ServerBrowserPage.snapshotMetadata(input);
 
@@ -505,7 +505,7 @@ describe("server browser snapshot screenshot", () => {
       colors: pixels.map(colorOf),
     }).toEqual({
       size: [1280, 800],
-      fullSize: [2560, 1600],
+      fullSize: [undefined, undefined],
       metadataSize: { width: 1280, height: 800 },
       colors: ["blue", "red", "red"],
     });
