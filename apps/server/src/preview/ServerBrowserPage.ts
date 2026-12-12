@@ -614,6 +614,8 @@ export const captureViewport = async (
       readonly width: number;
       readonly height: number;
     };
+    /** Paints a clip outside the viewport without scrolling the page. */
+    readonly beyondViewport?: boolean;
   },
 ) => {
   const timeoutMs = options.timeoutMs ?? SCREENSHOT_TIMEOUT_MS;
@@ -622,6 +624,7 @@ export const captureViewport = async (
     format: options.format,
     ...(options.quality === undefined ? {} : { quality: options.quality }),
     ...(options.clip === undefined ? {} : { clip: { ...options.clip, scale: 1 } }),
+    ...(options.beyondViewport ? { captureBeyondViewport: true } : {}),
   });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const expired = new Promise<never>((_, reject) => {
@@ -722,8 +725,9 @@ const shrinkPng = (cdp: CDPSession, png: string, scale: number) => {
 const ELEMENT_SCREENSHOT_PADDING_PX = 8;
 const ELEMENT_SCREENSHOT_MAX_SIDE = 1200;
 
-/** The one element `selector` matches, with a margin, within the viewport, in document px. */
+/** The one element `selector` matches, with a margin, within the document, in document px. */
 // Text compares without whitespace or case: layout and text-transform change innerText.
+// The server tab follows the fast view's URL, not its scroll, so the pick may sit off its screen.
 const ELEMENT_CLIP = `function (selector, padding, tagName, text) {
   let matches;
   try {
@@ -739,12 +743,13 @@ const ELEMENT_CLIP = `function (selector, padding, tagName, text) {
   const shown = [element.innerText ?? "", element.textContent ?? ""].map(squash);
   if (!shown.some((value) => value.startsWith(wanted))) return null;
   const rect = element.getBoundingClientRect();
-  const left = Math.max(0, rect.left - padding);
-  const top = Math.max(0, rect.top - padding);
-  const right = Math.min(innerWidth, rect.right + padding);
-  const bottom = Math.min(innerHeight, rect.bottom + padding);
+  const root = document.documentElement;
+  const left = Math.max(0, rect.left + scrollX - padding);
+  const top = Math.max(0, rect.top + scrollY - padding);
+  const right = Math.min(root.scrollWidth, rect.right + scrollX + padding);
+  const bottom = Math.min(root.scrollHeight, rect.bottom + scrollY + padding);
   if (right - left < 1 || bottom - top < 1) return null;
-  return { x: left + visualViewport.pageLeft, y: top + visualViewport.pageTop, width: right - left, height: bottom - top };
+  return { x: left, y: top, width: right - left, height: bottom - top };
 }`;
 
 /**
@@ -772,7 +777,11 @@ export const captureElement = async (
     returnByValue: true,
   });
   if (exceptionDetails || !result.value) return null;
-  const png = await captureViewport(cdp, { format: "png", clip: result.value });
+  const png = await captureViewport(cdp, {
+    format: "png",
+    clip: result.value,
+    beyondViewport: true,
+  });
   const size = pngSize(png);
   const scale = ELEMENT_SCREENSHOT_MAX_SIDE / Math.max(size.width, size.height);
   return scale < 1 ? shrinkPng(cdp, png, scale) : png;
