@@ -6,11 +6,10 @@ import type {
 } from "@t3tools/client-runtime/preview/server-browser-stream";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { part, plural, T, useGT } from "gt-react";
-import { useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useInsertionEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 
 import type { ServerBrowserHandle } from "~/browser/ServerBrowserSurface";
 import { Button } from "~/components/ui/button";
-import { useStableCallback } from "~/hooks/useStableCallback";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import { randomUUID } from "~/lib/utils";
 
@@ -136,8 +135,10 @@ export function useServerElementPick(input: {
   const addToWaiting = (forThread: string, comment: PendingComment) =>
     setQueued((current) => [...current, { threadKey: forThread, comment }]);
 
-  // Stable: the fast view keeps the handler it was armed with for every later pick.
-  const onPick = useStableCallback((result: PreviewElementPickResult) => answerPick(result));
+  // The fast view keeps the handler it was armed with for every later pick, so that handler
+  // forwards to the latest render's state.
+  const answerRef = useRef<(result: PreviewElementPickResult) => void>(() => {});
+  const [onPick] = useState(() => (result: PreviewElementPickResult) => answerRef.current(result));
 
   const arm = () => {
     const id = randomUUID();
@@ -172,7 +173,7 @@ export function useServerElementPick(input: {
     }
   };
 
-  function answerPick(result: PreviewElementPickResult) {
+  const answerPick = (result: PreviewElementPickResult) => {
     if (result.id !== pickIdRef.current || !surfaceKey) return;
     if (!result.pick) {
       pickIdRef.current = null;
@@ -216,7 +217,11 @@ export function useServerElementPick(input: {
       });
     }
     arm();
-  }
+  };
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- points the stable pick handler at this render's state before any answer can arrive
+  useInsertionEffect(() => {
+    answerRef.current = answerPick;
+  });
 
   const closeBox = () => {
     setDraft(null);
