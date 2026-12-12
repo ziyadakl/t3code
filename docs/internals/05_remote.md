@@ -68,6 +68,23 @@ through `/api/preview/tunnel` on the environment's own origin:
   on Linux, `lsof` on macOS), and a connection whose owner cannot be read is refused. On Windows
   the listeners do not check the owner.
 
+## Web previews frame a per-port listener
+
+Web clients frame a previewed loopback port through a
+[direct preview listener](../../apps/server/src/preview/previewDirectListener.ts): one origin per
+previewed port, the page at its own root.
+
+- **Never a path prefix on the environment origin.** It breaks absolute paths, client routers, and
+  HMR sockets, and it would run the dev page's script beside the environment's session (SECURITY.md
+  class 8).
+- **Cookies span ports.** The listener strips T3's cookies before forwarding and drops app cookies
+  that reuse their names; the cross-origin cookie guard in `EnvironmentAuth` must stay. A one-use
+  enter ticket buys a cookie token of its own audience, and neither works as the other.
+- **Tailscale routes it did not create are never touched.** It publishes only on a free HTTPS port of
+  this machine's own MagicDNS name, records what it published in the state directory, and removes
+  a route only while it still proxies to that listener (on close, or on the next start after a
+  crash).
+
 ## Access and process ownership are separate
 
 - Tailscale supplies an endpoint for normal pairing; auth remains the environment's responsibility.

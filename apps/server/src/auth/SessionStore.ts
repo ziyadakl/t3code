@@ -67,8 +67,15 @@ export interface VerifiedSession {
   readonly peerLink?: true;
 }
 
+/** A ticket use a client can mint, or the direct preview listener's cookie, which only it issues. */
+export const WebSocketTokenAudience = Schema.Union([
+  AuthWebSocketTicketUse,
+  Schema.Literal("preview-cookie"),
+]);
+export type WebSocketTokenAudience = typeof WebSocketTokenAudience.Type;
+
 export interface VerifiedWebSocketTicket extends VerifiedSession {
-  readonly audience?: AuthWebSocketTicketUse;
+  readonly audience?: WebSocketTokenAudience;
 }
 
 export type SessionCredentialChange =
@@ -447,7 +454,7 @@ export class SessionStore extends Context.Service<
       sessionId: AuthSessionId,
       input?: {
         readonly ttl?: Duration.Duration;
-        readonly audience?: AuthWebSocketTicketUse;
+        readonly audience?: WebSocketTokenAudience;
         readonly proofKeyThumbprint?: string;
       },
     ) => Effect.Effect<
@@ -514,7 +521,7 @@ const WebSocketClaims = Schema.Struct({
   v: Schema.Literal(1),
   kind: Schema.Literal("websocket"),
   sid: AuthSessionId,
-  aud: Schema.optionalKey(AuthWebSocketTicketUse),
+  aud: Schema.optionalKey(WebSocketTokenAudience),
   jkt: Schema.optionalKey(Schema.String),
   iat: Schema.Number,
   exp: Schema.Number,

@@ -773,7 +773,8 @@ export const parseTailscaleServeRootHolders = (
   return [...tcp, ...web];
 };
 
-const readTailscaleServeRootHolders = (
+/** What answers at the root of `servePort` on this machine; see `parseTailscaleServeRootHolders`. */
+export const readTailscaleServeRootHolders = (
   servePort: number,
   target: { readonly host: string; readonly port: number },
 ) =>
