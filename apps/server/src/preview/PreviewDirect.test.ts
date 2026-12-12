@@ -713,6 +713,67 @@ it.live(
     }),
 );
 
+it.live("keeps the app's absolute URLs to its own origin inside the listener", () =>
+  Effect.gen(function* () {
+    let appUrl = "";
+    // Like NextAuth: ask the API at the app's absolute URL, then send the page there.
+    const app = yield* upstream((request, response) => {
+      if (request.url === "/api/me") return void response.end("signed-in");
+      response.setHeader("content-type", "text/html");
+      response.setHeader("x-frame-options", "DENY");
+      response.end(
+        `<!doctype html><html><head><title>Page ${request.url}</title></head><body><h1>Rendered ${request.url}</h1>${
+          request.url === "/login"
+            ? `<script>
+              fetch(${JSON.stringify(`${appUrl}/api/me`)})
+                .then((response) => response.text(), () => "fetch-failed")
+                .then((me) => { location.href = ${JSON.stringify(`${appUrl}/after-login?me=`)} + me; });
+            </script>`
+            : ""
+        }</body></html>`,
+      );
+    });
+    appUrl = `http://localhost:${app.port}`;
+    const { service } = yield* startService();
+    let frameSrc = "";
+    const t3Page = yield* upstream((_request, response) => {
+      response.setHeader("content-type", "text/html");
+      response.end(`<!doctype html><iframe src="${frameSrc}"></iframe><script>
+          window.received = [];
+          addEventListener("message", (event) => window.received.push(event.data));
+        </script>`);
+    });
+    const pageOrigin = `http://localhost:${t3Page.port}`;
+    const opened = yield* service.open({ port: app.port, baseUrl: pageOrigin, session: operator });
+    if (opened._tag !== "available") return yield* Effect.die("unavailable");
+    const enterUrl = new URL(PREVIEW_DIRECT_ENTER_PATH, opened.origin);
+    enterUrl.searchParams.set("ticket", Redacted.value(opened.ticket));
+    enterUrl.searchParams.set("to", "/login");
+    enterUrl.searchParams.set("parent", pageOrigin);
+    frameSrc = enterUrl.href;
+
+    const browser = yield* Effect.acquireRelease(
+      Effect.promise(() => chromium.launch({ headless: true })),
+      (browser) => Effect.promise(() => browser.close()),
+    );
+    const page = yield* Effect.promise(() => browser.newPage());
+    yield* Effect.promise(() => page.goto(`${pageOrigin}/`));
+    const report = yield* Effect.promise(() =>
+      page.waitForFunction(
+        `window.received.find((message) => message.url.includes("/after-login"))`,
+        undefined,
+        { timeout: 10_000 },
+      ),
+    ).pipe(Effect.flatMap((handle) => Effect.promise(() => handle.jsonValue())));
+    expect(report).toMatchObject({ url: `${appUrl}/after-login?me=signed-in` });
+    const frame = page.frames().find((candidate) => candidate !== page.mainFrame())!;
+    expect(new URL(frame.url()).origin).toBe(opened.origin);
+    expect(yield* Effect.promise(() => frame.locator("h1").textContent())).toBe(
+      "Rendered /after-login?me=signed-in",
+    );
+  }),
+);
+
 it.live("picks an element in the framed page for the T3 page only, with the app's own URL", () =>
   Effect.gen(function* () {
     const app = yield* upstream((_request, response) => {
