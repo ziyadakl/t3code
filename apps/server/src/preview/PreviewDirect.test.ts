@@ -840,6 +840,14 @@ it.live("picks an element in the framed page for the T3 page only, with the app'
     yield* Effect.promise(() => pickUi.first().waitFor({ state: "attached" }));
     yield* send({ type: "t3-preview:pick-cancel" });
     yield* Effect.promise(() => pickUi.first().waitFor({ state: "detached" }));
+
+    // A page load in the frame takes the picker with it, and the T3 page hears that pick mode ended.
+    const cancelled = `window.received.filter((message) => message.type === "t3-preview:pick-cancelled").length`;
+    const before = (yield* Effect.promise(() => page.evaluate(cancelled))) as number;
+    yield* send({ type: "t3-preview:pick-start" });
+    yield* Effect.promise(() => pickUi.first().waitFor({ state: "attached" }));
+    yield* send({ type: "t3-preview:navigate", url: "/pricing?plan=basic" });
+    yield* Effect.promise(() => page.waitForFunction(`${cancelled} === ${before + 1}`));
   }),
 );
 
