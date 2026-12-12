@@ -395,6 +395,10 @@ export function useEnvironmentSupportsServerBrowser(environmentId: EnvironmentId
   );
 }
 
+export function useEnvironmentSupportsPreviewDirect(environmentId: EnvironmentId): boolean {
+  return useServerConfigs().get(environmentId)?.environment.capabilities.previewDirect === true;
+}
+
 export function readEnvironmentSupportsServerBrowser(environmentId: EnvironmentId): boolean {
   return (
     appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId)?.environment.capabilities

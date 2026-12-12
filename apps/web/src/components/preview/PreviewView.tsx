@@ -55,7 +55,10 @@ import {
   resolveDiscoveredServerUrl,
   resolveExternalServerUrl,
 } from "~/browser/browserTargetResolver";
-import { useEnvironmentSupportsServerBrowser } from "~/state/entities";
+import {
+  useEnvironmentSupportsPreviewDirect,
+  useEnvironmentSupportsServerBrowser,
+} from "~/state/entities";
 import {
   useEnvironment,
   useEnvironmentHttpBaseUrl,
@@ -103,6 +106,7 @@ import {
   useRendersServerTabNatively,
 } from "~/browser/previewRuntime";
 import { ServerBrowserSurface, type ServerBrowserHandle } from "~/browser/ServerBrowserSurface";
+import { isElectron } from "~/env";
 import { cn } from "~/lib/utils";
 import { useBrowserSurfaceStore } from "~/browser/browserSurfaceStore";
 import { usePreviewSession } from "./usePreviewSession";
@@ -266,9 +270,12 @@ export function PreviewView({
   const layoutZoomFactor = useBrowserLayoutZoomFactor(desktopOverlay?.zoomFactor ?? 1);
   const navStatus = previewNavStatus(snapshot, desktopOverlay);
   const tabUrl = navStatus._tag === "Idle" ? "" : navStatus.url;
-  const canOpenFastView = useAtomValue(
+  const mayOpenFastView = useAtomValue(
     previewEnvironment.directOpen.permissionAtom(threadRef.environmentId),
   );
+  const serverHasFastView = useEnvironmentSupportsPreviewDirect(threadRef.environmentId);
+  // The desktop draws loopback pages itself, and its custom-scheme origin cannot enter the listener.
+  const canOpenFastView = mayOpenFastView && serverHasFastView && !isElectron;
   // The server tab follows the fast view only while this viewer controls it; agents keep theirs.
   const followFastView = useStableCallback((next: string) => {
     if (!serverInputDisabled) serverSurfaceRef.current?.navigate(next);
