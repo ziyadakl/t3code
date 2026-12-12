@@ -50,12 +50,6 @@ ${ELEMENT_PICKER_SOURCE}
       return result;
     };
   }
-  // A page load (link, form, reload) takes the picker with it; the T3 page must stop waiting.
-  addEventListener("pagehide", () => {
-    if (!picking) return;
-    picking = null;
-    post({ type: "t3-preview:pick-cancelled" });
-  });
   addEventListener("popstate", report);
   addEventListener("hashchange", report);
   addEventListener("load", report);
