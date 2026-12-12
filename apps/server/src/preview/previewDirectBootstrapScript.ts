@@ -13,13 +13,13 @@ export const previewDirectBootstrapScript = (input: {
   const PARENT_ORIGIN = ${JSON.stringify(input.parentOrigin)};
   const APP_ORIGIN = ${JSON.stringify(input.appOrigin)};
   const appUrl = () => APP_ORIGIN + location.pathname + location.search + location.hash;
-  const canGoBack = () =>
+  const historyState = () =>
     typeof navigation === "object" && navigation && "canGoBack" in navigation
-      ? { canGoBack: navigation.canGoBack }
+      ? { canGoBack: navigation.canGoBack, canGoForward: navigation.canGoForward }
       : {};
   const report = () =>
     window.parent.postMessage(
-      { type: "t3-preview:location", url: appUrl(), title: document.title, ...canGoBack() },
+      { type: "t3-preview:location", url: appUrl(), title: document.title, ...historyState() },
       PARENT_ORIGIN,
     );
   for (const method of ["pushState", "replaceState"]) {

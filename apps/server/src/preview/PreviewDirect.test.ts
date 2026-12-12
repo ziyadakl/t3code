@@ -503,6 +503,7 @@ it.live(
         url: `${appUrl}/dashboard?tab=1`,
         title: "Page /dashboard?tab=1",
         canGoBack: expect.any(Boolean),
+        canGoForward: expect.any(Boolean),
       });
       yield* Effect.promise(() =>
         page.evaluate(
