@@ -360,6 +360,24 @@ it("keeps a typed fast-view comment waiting when the next element is picked", as
   expect(records.map((record) => record.comment)).toEqual(["First card", "Second card"]);
 });
 
+it("a page load in the frame ends Annotate, since it takes the picker with it", async () => {
+  using _fetch = setup(available(window.location.origin));
+  await using _screen = await render(<AnnotateHarness />, { router: false });
+  const element = await loadedFrame();
+  const annotate = page.getByRole("button", { name: "Annotate" });
+  // A frame that reported stays up; one that never reports falls back to video after a while.
+  await post(
+    { type: "t3-preview:location", url: "http://localhost:5173/list", title: "List" },
+    window.location.origin,
+    element.contentWindow,
+  );
+
+  await annotate.click();
+  await expect.element(annotate).toHaveAttribute("aria-pressed", "true");
+  element.contentWindow!.location.reload();
+  await expect.element(annotate).toHaveAttribute("aria-pressed", "false");
+});
+
 it("sends a fast-view comment without an image when the server tab cannot crop it", async () => {
   using _fetch = setup(available(window.location.origin));
   mocks.startTurn.mockClear();

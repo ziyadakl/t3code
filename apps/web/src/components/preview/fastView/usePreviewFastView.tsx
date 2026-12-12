@@ -313,7 +313,12 @@ export function usePreviewFastView(input: {
         // The frame is another origin, so it cannot lift the sandbox; the sandbox stops it navigating the T3 tab.
         // oxlint-disable-next-line react/iframe-missing-sandbox -- the app needs its own origin for cookies and storage
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads"
-        onLoad={() => setLoadedKey(key)}
+        onLoad={() => {
+          setLoadedKey(key);
+          // A full page load (link, form, reload) took the armed picker with it. The page can't
+          // say so itself: a message posted while it unloads arrives with no source.
+          withdrawPick();
+        }}
         className="absolute inset-0 h-full w-full border-0 bg-white"
       />
     ) : null,
