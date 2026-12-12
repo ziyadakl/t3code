@@ -454,37 +454,38 @@ const runTailscaleCommand = Effect.fn("tailscale.runTailscaleCommand")(function*
     argumentCount: args.length,
   };
   const timeout = Duration.fromInputUnsafe(timeoutInput);
-  return yield* Effect.gen(function* () {
-    const child = yield* spawner
-      .spawn(ChildProcess.make(executable, args, { forceKillAfter: TAILSCALE_KILL_GRACE }))
-      .pipe(
-        Effect.mapError((cause) => new TailscaleCommandSpawnError({ ...commandContext, cause })),
-        Effect.catchDefect((cause) =>
-          Effect.fail(new TailscaleCommandSpawnError({ ...commandContext, cause })),
-        ),
+  const attempt = Effect.fn("tailscale.runTailscaleCommand.attempt")(
+    function* (command: string, commandArgs: readonly string[]) {
+      const child = yield* spawner
+        .spawn(ChildProcess.make(command, commandArgs, { forceKillAfter: TAILSCALE_KILL_GRACE }))
+        .pipe(
+          Effect.mapError((cause) => new TailscaleCommandSpawnError({ ...commandContext, cause })),
+          Effect.catchDefect((cause) =>
+            Effect.fail(new TailscaleCommandSpawnError({ ...commandContext, cause })),
+          ),
+        );
+      // An unread stdout pipe fills on a long success summary and blocks the child before it exits.
+      const [, stderr, exitCode] = yield* Effect.all(
+        [
+          Stream.runDrain(child.stdout),
+          collectStderr(child.stderr),
+          child.exitCode.pipe(Effect.map(Number)),
+        ],
+        { concurrency: "unbounded" },
+      ).pipe(
+        Effect.mapError((cause) => new TailscaleCommandOutputError({ ...commandContext, cause })),
       );
-    // An unread stdout pipe fills on a long success summary and blocks the child before it exits.
-    const [, stderr, exitCode] = yield* Effect.all(
-      [
-        Stream.runDrain(child.stdout),
-        collectStderr(child.stderr),
-        child.exitCode.pipe(Effect.map(Number)),
-      ],
-      { concurrency: "unbounded" },
-    ).pipe(
-      Effect.mapError((cause) => new TailscaleCommandOutputError({ ...commandContext, cause })),
-    );
-    if (exitCode !== 0) {
-      return yield* new TailscaleCommandExitError({
-        ...commandContext,
-        exitCode,
-        stderrLength: stderr.length,
-        ...(stderrDiagnosticOf(stderr) !== undefined
-          ? { stderrDiagnostic: stderrDiagnosticOf(stderr) }
-          : {}),
-      });
-    }
-  }).pipe(
+      if (exitCode !== 0) {
+        return yield* new TailscaleCommandExitError({
+          ...commandContext,
+          exitCode,
+          stderrLength: stderr.length,
+          ...(stderrDiagnosticOf(stderr) !== undefined
+            ? { stderrDiagnostic: stderrDiagnosticOf(stderr) }
+            : {}),
+        });
+      }
+    },
     Effect.scoped,
     Effect.timeout(timeout),
     Effect.catchTags({
@@ -496,6 +497,16 @@ const runTailscaleCommand = Effect.fn("tailscale.runTailscaleCommand")(function*
             cause,
           }),
         ),
+    }),
+  );
+  return yield* attempt(executable, args).pipe(
+    // tailscaled refuses any Serve write from an operator while a path route exists, and names
+    // `sudo tailscale` as the way in. Retry once without a prompt; keep the first error if refused.
+    Effect.catchTags({
+      TailscaleCommandExitError: (error) =>
+        hostPlatform !== "win32" && error.stderrDiagnostic === "permission-denied"
+          ? attempt("sudo", ["-n", executable, ...args]).pipe(Effect.mapError(() => error))
+          : Effect.fail(error),
     }),
   );
 });
