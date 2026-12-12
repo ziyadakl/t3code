@@ -53,7 +53,6 @@ export interface PreviewDirectOptions {
   readonly serverPort: number;
   /** Managed policy allows clients from other machines, so publishing may happen. */
   readonly remoteClientsAllowed: boolean;
-  readonly tailscaleServeEnabled: boolean;
   readonly tailscale: PreviewDirectTailscale;
   readonly reservedCookieNames?: ReadonlyArray<string>;
   readonly idleTimeout?: Duration.Duration;
@@ -208,9 +207,7 @@ const makeWith = Effect.fn("PreviewDirect.make")(function* (options: PreviewDire
       // reach a new port, so the client keeps the video view.
       const magicDnsName = yield* options.tailscale.magicDnsName;
       const isThisMachine =
-        magicDnsName !== null
-          ? base.hostname.toLowerCase() === magicDnsName.toLowerCase()
-          : options.tailscaleServeEnabled;
+        magicDnsName !== null && base.hostname.toLowerCase() === magicDnsName.toLowerCase();
       if (!options.remoteClientsAllowed || !isThisMachine) {
         return { _tag: "unavailable", reason: "https-not-published" } as const;
       }
@@ -287,7 +284,6 @@ export const layer = Layer.unwrap(
       bindHost,
       serverPort: config.port,
       remoteClientsAllowed: ManagedLimits.allowsRemoteClients(policy),
-      tailscaleServeEnabled: config.tailscaleServeEnabled,
       tailscale: {
         magicDnsName: readTailscaleStatus.pipe(
           Effect.map((status) => status.magicDnsName),

@@ -117,7 +117,6 @@ const startService = Effect.fn(function* (options?: Partial<PreviewDirect.Previe
       bindHost: "127.0.0.1",
       serverPort: 1,
       remoteClientsAllowed: true,
-      tailscaleServeEnabled: false,
       tailscale: {
         magicDnsName: Effect.succeed(null),
         serve: () => Effect.succeed(true),
@@ -377,6 +376,13 @@ it.effect.each([
     case: "an https URL that is not this machine, such as T3 Connect",
     baseUrl: "https://abc.connect.t3.codes/",
     magicDnsName: "box.tail1.ts.net",
+    fails: false,
+    reason: "https-not-published",
+  },
+  {
+    case: "an https URL while this machine's Tailscale name is unknown",
+    baseUrl: "https://abc.connect.t3.codes/",
+    magicDnsName: null,
     fails: false,
     reason: "https-not-published",
   },
