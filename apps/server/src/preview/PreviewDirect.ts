@@ -12,16 +12,21 @@ import {
 import {
   disableTailscaleServe,
   ensureTailscaleServe,
+  readTailscaleServeRootHolders,
   readTailscaleStatus,
+  type TailscaleServeRootHolder,
 } from "@t3tools/tailscale";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { ChildProcessSpawner } from "effect/process";
@@ -42,6 +47,11 @@ const IDLE_TIMEOUT = Duration.minutes(10);
 export interface PreviewDirectTailscale {
   /** This machine's MagicDNS name, or null when Tailscale is absent or unreadable. */
   readonly magicDnsName: Effect.Effect<string | null>;
+  /** What answers at the root of https `port`, or undefined when Serve's status is unreadable. */
+  readonly rootHolders: (
+    port: number,
+    target: { readonly host: string; readonly port: number },
+  ) => Effect.Effect<ReadonlyArray<TailscaleServeRootHolder> | undefined>;
   /** `tailscale serve --bg --https=<port> http://<host>:<port>`; false when Tailscale refused. */
   readonly serve: (port: number, targetHost: string) => Effect.Effect<boolean>;
   /** Removes exactly the route `serve` added for `port`. */
@@ -55,6 +65,11 @@ export interface PreviewDirectOptions {
   /** Managed policy allows clients from other machines, so publishing may happen. */
   readonly remoteClientsAllowed: boolean;
   readonly tailscale: PreviewDirectTailscale;
+  /**
+   * The Tailscale ports this server published, so a restart after a crash removes the routes it
+   * left behind and no others.
+   */
+  readonly publishedRoutesPath: string;
   readonly reservedCookieNames?: ReadonlyArray<string>;
   readonly idleTimeout?: Duration.Duration;
 }
@@ -74,10 +89,15 @@ interface Entry {
   published: boolean;
 }
 
+const PublishedPorts = Schema.fromJsonString(Schema.Array(Schema.Int));
+const encodePublishedPorts = Schema.encodeEffect(PublishedPorts);
+const decodePublishedPorts = Schema.decodeUnknownEffect(PublishedPorts);
+
 const isWildcardHost = (host: string | undefined) =>
   host === undefined || host === "" || host === "0.0.0.0" || host === "::";
 
 const makeWith = Effect.fn("PreviewDirect.make")(function* (options: PreviewDirectOptions) {
+  const fs = yield* FileSystem.FileSystem;
   const sessions = yield* SessionStore.SessionStore;
   const serverSettings = yield* ServerSettingsService;
   const managedPolicy = serverSettings.managedPolicy;
@@ -87,11 +107,8 @@ const makeWith = Effect.fn("PreviewDirect.make")(function* (options: PreviewDire
   const lock = yield* Semaphore.make(1);
   const entries = new Map<number, Entry>();
   const idleTimeoutMs = Duration.toMillis(options.idleTimeout ?? IDLE_TIMEOUT);
-  const serveTarget = isWildcardHost(options.bindHost)
-    ? "127.0.0.1"
-    : options.bindHost!.includes(":")
-      ? `[${options.bindHost}]`
-      : options.bindHost!;
+  const dialHost = isWildcardHost(options.bindHost) ? "127.0.0.1" : options.bindHost!;
+  const serveTarget = dialHost.includes(":") ? `[${dialHost}]` : dialHost;
 
   // Shares the preview tunnel's switch: both are "let clients reach my loopback ports".
   const allowedBy = (settings: { readonly enablePreviewTunnel: boolean }) =>
@@ -125,12 +142,53 @@ const makeWith = Effect.fn("PreviewDirect.make")(function* (options: PreviewDire
       unspentTickets.delete(ticket) ? verifyPreviewToken(ticket, "preview") : Effect.undefined,
     );
 
+  // T3 never touches a Tailscale route it did not create: it publishes only on a free port and
+  // removes only a route that still proxies to the listener it published.
+  const published = new Set<number>();
+  const savePublished = Effect.suspend(() =>
+    encodePublishedPorts([...published]).pipe(
+      Effect.flatMap((text) => fs.writeFileString(options.publishedRoutesPath, text)),
+    ),
+  ).pipe(
+    Effect.as(true),
+    Effect.catchCause((cause) =>
+      Effect.logWarning("Could not record the preview routes on Tailscale", { cause }).pipe(
+        Effect.as(false),
+      ),
+    ),
+  );
+  const holdersOf = (listenerPort: number) =>
+    options.tailscale.rootHolders(listenerPort, { host: dialHost, port: listenerPort });
+  const unserveIfOurs = Effect.fnUntraced(function* (listenerPort: number) {
+    const holders = yield* holdersOf(listenerPort);
+    if (holders === undefined) return false;
+    if (holders.length > 0 && holders.every((holder) => holder.ours)) {
+      yield* options.tailscale.unserve(listenerPort);
+    }
+    return true;
+  });
+  const publish = Effect.fnUntraced(function* (listenerPort: number) {
+    const holders = yield* holdersOf(listenerPort);
+    if (holders === undefined || holders.length > 0) return false;
+    // Recorded first, so a crash during `serve` still leaves the route for the next start to find.
+    published.add(listenerPort);
+    if ((yield* savePublished) && (yield* options.tailscale.serve(listenerPort, serveTarget))) {
+      return true;
+    }
+    published.delete(listenerPort);
+    yield* savePublished;
+    return false;
+  });
+
   const closeEntry = Effect.fnUntraced(function* (port: number) {
     const entry = entries.get(port);
     if (!entry) return;
     entries.delete(port);
     yield* Effect.promise(() => entry.listener.close());
-    if (entry.published) yield* options.tailscale.unserve(entry.listener.port);
+    if (!entry.published) return;
+    yield* unserveIfOurs(entry.listener.port);
+    published.delete(entry.listener.port);
+    yield* savePublished;
   });
 
   const close: PreviewDirect["Service"]["close"] = Effect.fn("PreviewDirect.close")(function* ({
@@ -141,7 +199,7 @@ const makeWith = Effect.fn("PreviewDirect.make")(function* (options: PreviewDire
   });
 
   const closeAll = lock.withPermits(1)(
-    Effect.forEach([...entries.keys()], closeEntry, { discard: true }),
+    Effect.suspend(() => Effect.forEach([...entries.keys()], closeEntry, { discard: true })),
   );
 
   const listen = (port: number) =>
@@ -237,7 +295,7 @@ const makeWith = Effect.fn("PreviewDirect.make")(function* (options: PreviewDire
           entries.set(port, entry);
         }
         if (https && !entry.published) {
-          if (!(yield* options.tailscale.serve(entry.listener.port, serveTarget))) return undefined;
+          if (!(yield* publish(entry.listener.port))) return undefined;
           entry.published = true;
         }
         return entry.listener.port;
@@ -264,6 +322,18 @@ const makeWith = Effect.fn("PreviewDirect.make")(function* (options: PreviewDire
     } as const;
   });
 
+  // Routes a crashed run left behind; a port whose status cannot be read waits for the next start.
+  const leftBehind = yield* fs.readFileString(options.publishedRoutesPath).pipe(
+    Effect.flatMap(decodePublishedPorts),
+    Effect.orElseSucceed((): ReadonlyArray<number> => []),
+  );
+  if (leftBehind.length > 0) {
+    for (const port of leftBehind) {
+      if (!(yield* unserveIfOurs(port))) published.add(port);
+    }
+    yield* savePublished;
+  }
+
   yield* Effect.addFinalizer(() => closeAll);
   yield* serverSettings.subscribeChanges.pipe(
     Effect.flatMap((changes) =>
@@ -286,6 +356,7 @@ export const layer = Layer.unwrap(
     const config = yield* ServerConfig.ServerConfig;
     const policy = yield* ManagedPolicy.ManagedPolicy;
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const path = yield* Path.Path;
     // The same address the main server binds; the main server would not have started otherwise.
     const bindHost = yield* ManagedLimits.checkServerReachability(policy, {
       authPolicy: EnvironmentAuthPolicy.resolveServerAuthPolicy(config),
@@ -298,12 +369,18 @@ export const layer = Layer.unwrap(
       bindHost,
       serverPort: config.port,
       remoteClientsAllowed: ManagedLimits.allowsRemoteClients(policy),
+      publishedRoutesPath: path.join(config.stateDir, "preview-direct-routes.json"),
       tailscale: {
         magicDnsName: readTailscaleStatus.pipe(
           Effect.map((status) => status.magicDnsName),
           Effect.orElseSucceed(() => null),
           withSpawner,
         ),
+        rootHolders: (port, target) =>
+          readTailscaleServeRootHolders(port, target).pipe(
+            Effect.orElseSucceed(() => undefined),
+            withSpawner,
+          ),
         serve: (port, targetHost) =>
           ensureTailscaleServe({ localPort: port, servePort: port, localHost: targetHost }).pipe(
             Effect.as(true),

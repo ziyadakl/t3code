@@ -17,13 +17,16 @@ import {
   type AuthWebSocketTicketUse,
   type ServerSettings,
 } from "@t3tools/contracts";
+import type { TailscaleServeRootHolder } from "@t3tools/tailscale";
 import * as DateTime from "effect/DateTime";
+import * as FileSystem from "effect/FileSystem";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
 import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeWS from "@effect/platform-node/NodeWS";
 
 import * as SessionStore from "../auth/SessionStore.ts";
@@ -108,6 +111,19 @@ const settingsLayer = Effect.gen(function* () {
 
 const operator = { sessionId: AuthSessionId.make("operator") };
 
+/** A fresh, empty file for the routes a service publishes; removed with the test's scope. */
+const routesFile = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  return `${yield* fs.makeTempDirectoryScoped()}/preview-direct-routes.json`;
+}).pipe(Effect.provide(NodeServices.layer));
+
+const readRoutes = (path: string) =>
+  FileSystem.FileSystem.pipe(
+    Effect.flatMap((fs) => fs.readFileString(path)),
+    Effect.map((text) => JSON.parse(text) as unknown),
+    Effect.provide(NodeServices.layer),
+  );
+
 const startService = Effect.fn(function* (options?: Partial<PreviewDirect.PreviewDirectOptions>) {
   const sessions = yield* fakeSessions({
     operator: [AuthOrchestrationReadScope, AuthTerminalOperateScope],
@@ -118,13 +134,14 @@ const startService = Effect.fn(function* (options?: Partial<PreviewDirect.Previe
       bindHost: "127.0.0.1",
       serverPort: 1,
       remoteClientsAllowed: true,
-      tailscale: {
-        magicDnsName: Effect.succeed(null),
-        serve: () => Effect.succeed(true),
-        unserve: () => Effect.void,
-      },
+      publishedRoutesPath: yield* routesFile,
+      tailscale: fakeTailscale(null).tailscale,
       ...options,
-    }).pipe(Layer.provide(sessions.layer), Layer.provide(yield* settingsLayer)),
+    }).pipe(
+      Layer.provide(sessions.layer),
+      Layer.provide(yield* settingsLayer),
+      Layer.provide(NodeServices.layer),
+    ),
   );
   const service = yield* PreviewDirect.PreviewDirect.pipe(Effect.provide(context));
   return { service, sessions };
@@ -366,18 +383,43 @@ it.effect("never forwards its own /__t3/ paths and redirects only within the lis
   }),
 );
 
-/** A fake `tailscale serve`: records each route it adds and removes. */
-const fakeTailscale = (magicDnsName: string | null, fails = false) => {
+/**
+ * A fake `tailscale serve`: records each route it adds and removes. A port nobody set in
+ * `holders` is free, or held by another route when `held`; `unreadable` ports have no status.
+ */
+const fakeTailscale = (
+  magicDnsName: string | null,
+  fails = false,
+  options: { readonly held?: boolean; readonly unreadable?: ReadonlyArray<number> } = {},
+) => {
   const calls: Array<string> = [];
+  const holders = new Map<number, ReadonlyArray<TailscaleServeRootHolder>>();
   return {
     calls,
+    holders,
     tailscale: {
       magicDnsName: Effect.succeed(magicDnsName),
+      rootHolders: (port: number, target: { readonly host: string; readonly port: number }) =>
+        Effect.sync(() =>
+          options.unreadable?.includes(port)
+            ? undefined
+            : (holders.get(port) ?? (options.held ? [{ ours: false as const }] : [])).map(
+                (holder) =>
+                  holder.ours && target.port !== port ? { ours: false as const } : holder,
+              ),
+        ),
       serve: (port: number, host: string) =>
         fails
           ? Effect.succeed(false)
-          : Effect.sync(() => calls.push(`serve ${port} -> ${host}:${port}`) > 0),
-      unserve: (port: number) => Effect.sync(() => void calls.push(`off ${port}`)),
+          : Effect.sync(() => {
+              holders.set(port, [{ ours: true }]);
+              return calls.push(`serve ${port} -> ${host}:${port}`) > 0;
+            }),
+      unserve: (port: number) =>
+        Effect.sync(() => {
+          holders.delete(port);
+          calls.push(`off ${port}`);
+        }),
     } satisfies PreviewDirect.PreviewDirectTailscale,
   };
 };
@@ -386,7 +428,8 @@ it.effect("publishes on this machine's Tailscale name and removes only that rout
   Effect.gen(function* () {
     const app = yield* upstream((_request, response) => response.end());
     const fake = fakeTailscale("box.tail1.ts.net");
-    const { service } = yield* startService({ tailscale: fake.tailscale });
+    const publishedRoutesPath = yield* routesFile;
+    const { service } = yield* startService({ tailscale: fake.tailscale, publishedRoutesPath });
     const opened = yield* service.open({
       port: app.port,
       baseUrl: "https://box.tail1.ts.net:8443/",
@@ -394,6 +437,7 @@ it.effect("publishes on this machine's Tailscale name and removes only that rout
     });
     if (opened._tag !== "available") return yield* Effect.die("unavailable");
     expect(opened.origin).toBe(`https://box.tail1.ts.net:${opened.listenerPort}`);
+    expect(yield* readRoutes(publishedRoutesPath)).toEqual([opened.listenerPort]);
     yield* service.open({
       port: app.port,
       baseUrl: "https://box.tail1.ts.net:8443/",
@@ -404,6 +448,19 @@ it.effect("publishes on this machine's Tailscale name and removes only that rout
       `serve ${opened.listenerPort} -> 127.0.0.1:${opened.listenerPort}`,
       `off ${opened.listenerPort}`,
     ]);
+    expect(yield* readRoutes(publishedRoutesPath)).toEqual([]);
+
+    // A route someone else put on the port since then stays where it is.
+    const reopened = yield* service.open({
+      port: app.port,
+      baseUrl: "https://box.tail1.ts.net:8443/",
+      session: operator,
+    });
+    if (reopened._tag !== "available") return yield* Effect.die("unavailable");
+    fake.holders.set(reopened.listenerPort, [{ ours: false }]);
+    yield* service.close({ port: app.port });
+    expect(fake.calls).not.toContain(`off ${reopened.listenerPort}`);
+    expect(yield* readRoutes(publishedRoutesPath)).toEqual([]);
   }),
 );
 
@@ -429,14 +486,63 @@ it.effect.each([
     fails: true,
     reason: "publish-failed",
   },
-])("falls back to the video view for $case", ({ baseUrl, magicDnsName, fails, reason }) =>
+  {
+    case: "a Tailscale port another route already holds",
+    baseUrl: "https://box.tail1.ts.net/",
+    magicDnsName: "box.tail1.ts.net",
+    fails: false,
+    held: true,
+    reason: "publish-failed",
+  },
+])("falls back to the video view for $case", ({ baseUrl, magicDnsName, fails, held, reason }) =>
   Effect.gen(function* () {
     const app = yield* upstream((_request, response) => response.end());
-    const fake = fakeTailscale(magicDnsName, fails);
+    const fake = fakeTailscale(magicDnsName, fails, { held: held ?? false });
     const { service } = yield* startService({ tailscale: fake.tailscale });
     const opened = yield* service.open({ port: app.port, baseUrl, session: operator });
     expect(opened).toEqual({ _tag: "unavailable", reason });
     expect(fake.calls).toEqual([]);
+  }),
+);
+
+it.effect("closes its listeners and their Tailscale routes when the server stops", () =>
+  Effect.gen(function* () {
+    const app = yield* upstream((_request, response) => response.end());
+    const fake = fakeTailscale("box.tail1.ts.net");
+    const listenerPort = yield* Effect.scoped(
+      Effect.gen(function* () {
+        const { service } = yield* startService({ tailscale: fake.tailscale });
+        const opened = yield* service.open({
+          port: app.port,
+          baseUrl: "https://box.tail1.ts.net/",
+          session: operator,
+        });
+        return opened._tag === "available" ? opened.listenerPort : 0;
+      }),
+    );
+    expect(fake.calls).toEqual([
+      `serve ${listenerPort} -> 127.0.0.1:${listenerPort}`,
+      `off ${listenerPort}`,
+    ]);
+  }),
+);
+
+it.effect("on start removes only the routes it left behind that still reach their listener", () =>
+  Effect.gen(function* () {
+    const publishedRoutesPath = yield* routesFile;
+    yield* FileSystem.FileSystem.pipe(
+      Effect.flatMap((fs) =>
+        fs.writeFileString(publishedRoutesPath, JSON.stringify([41001, 41002, 41003, 41004])),
+      ),
+      Effect.provide(NodeServices.layer),
+    );
+    const fake = fakeTailscale("box.tail1.ts.net", false, { unreadable: [41004] });
+    fake.holders.set(41001, [{ ours: true }]);
+    fake.holders.set(41002, [{ ours: false, loopback: { host: "127.0.0.1", port: 5173 } }]);
+    yield* startService({ tailscale: fake.tailscale, publishedRoutesPath });
+    expect(fake.calls).toEqual(["off 41001"]);
+    // A port whose status could not be read is checked again on the next start.
+    expect(yield* readRoutes(publishedRoutesPath)).toEqual([41004]);
   }),
 );
 
