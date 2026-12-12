@@ -372,7 +372,6 @@ import {
   PreviewReportProfilesInput,
   PreviewStopLocalServerError,
   PreviewStopLocalServerInput,
-  PreviewDirectCloseInput,
   PreviewDirectError,
   PreviewDirectOpenInput,
   PreviewDirectOpenResult,
@@ -639,7 +638,6 @@ export const WS_METHODS = {
   previewReportStatus: "preview.reportStatus",
   previewStopLocalServer: "preview.stopLocalServer",
   previewDirectOpen: "preview.directOpen",
-  previewDirectClose: "preview.directClose",
   previewElementScreenshot: "preview.elementScreenshot",
 
   deviceConfigure: "device.configure",
@@ -2327,11 +2325,6 @@ const WsPreviewDirectOpenRpc = Rpc.make(WS_METHODS.previewDirectOpen, {
   error: Schema.Union([PreviewDirectError, EnvironmentAuthorizationError]),
 });
 
-const WsPreviewDirectCloseRpc = Rpc.make(WS_METHODS.previewDirectClose, {
-  payload: PreviewDirectCloseInput,
-  error: EnvironmentAuthorizationError,
-});
-
 const WsPreviewElementScreenshotRpc = Rpc.make(WS_METHODS.previewElementScreenshot, {
   payload: PreviewElementScreenshotInput,
   success: PreviewElementScreenshotResult,
@@ -3045,7 +3038,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeHtmlPreviewThemeRpc,
   WsPreviewStopLocalServerRpc,
   WsPreviewDirectOpenRpc,
-  WsPreviewDirectCloseRpc,
   WsPreviewElementScreenshotRpc,
   WsSubscribeDiscoveredLocalServersRpc,
   WsDeviceConfigureRpc,

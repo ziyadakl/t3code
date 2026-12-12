@@ -31,7 +31,6 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.previewStopLocalServer]: AuthTerminalOperateScope,
   // A direct preview listener is raw access to a loopback port, as the preview tunnel is.
   [WS_METHODS.previewDirectOpen]: AuthTerminalOperateScope,
-  [WS_METHODS.previewDirectClose]: AuthTerminalOperateScope,
   // Pixels of a server tab, as its video stream shows them.
   [WS_METHODS.previewElementScreenshot]: AuthPreviewOperateScope,
   [WS_METHODS.serverRunStorageCleanup]: AuthSettingsWriteScope,

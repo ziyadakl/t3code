@@ -72,10 +72,6 @@ export function usePreviewFastView(input: {
   const { threadRef, runtimeTabId, tabUrl, enabled, baseUrl } = input;
   const gt = useGT();
   const directOpen = useAtomCommand(previewEnvironment.directOpen, { reportFailure: false });
-  const directClose = useAtomCommand(previewEnvironment.directClose, {
-    label: "preview fast view close",
-    reportFailure: false,
-  });
   const videoChosen = useFastViewModeStore((state) =>
     runtimeTabId ? state.videoTabIds[runtimeTabId] === true : false,
   );
@@ -95,6 +91,8 @@ export function usePreviewFastView(input: {
   } | null>(null);
   const [state, setState] = useState<FastState | null>(null);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  // The attempt whose frame was asked to reload in place.
+  const [reloadedKey, setReloadedKey] = useState<string | null>(null);
   const [reported, setReported] = useState<{
     readonly key: string;
     readonly location: FastViewLocation;
@@ -165,11 +163,15 @@ export function usePreviewFastView(input: {
   useEffect(() => {
     if (!ready || loadedKey !== key || reported?.key === key) return;
     const timer = setTimeout(
-      () => setState({ _tag: "fallback", key, reason: "no-report" }),
+      () =>
+        // A reload that never came back may have lost its cookie; a fresh entry tries once more.
+        reloadedKey === key
+          ? setGeneration((value) => value + 1)
+          : setState({ _tag: "fallback", key, reason: "no-report" }),
       REPORT_TIMEOUT_MS,
     );
     return () => clearTimeout(timer);
-  }, [key, loadedKey, ready, reported?.key]);
+  }, [key, loadedKey, ready, reloadedKey, reported?.key]);
 
   const onMessage = useEffectEvent((event: MessageEvent) => {
     if (!ready || !runtimeTabId || !target) return;
@@ -255,10 +257,19 @@ export function usePreviewFastView(input: {
       setGeneration((value) => value + 1);
       return;
     }
+    // Other viewers may share this port's listener; the server closes it once idle.
     setVideoChosen(runtimeTabId, true);
-    if (port !== null) {
-      void directClose({ environmentId: threadRef.environmentId, input: { port } });
+  };
+
+  const reload = () => {
+    if (location === null) {
+      setGeneration((value) => value + 1);
+      return;
     }
+    // In place, so the frame keeps its back and forward history.
+    setReported(null);
+    setReloadedKey(key);
+    post({ type: "t3-preview:reload" });
   };
 
   const fallbackReason =
@@ -290,6 +301,9 @@ export function usePreviewFastView(input: {
     showing: ready !== null,
     fallbackReason,
     location,
+    // Off until the page reports; a browser without the Navigation API reports null, so try.
+    canGoBack: location ? (location.canGoBack ?? true) : false,
+    canGoForward: location ? (location.canGoForward ?? true) : false,
     frame: ready ? (
       <iframe
         key={key}
@@ -325,7 +339,6 @@ export function usePreviewFastView(input: {
     navigate,
     back: () => post({ type: "t3-preview:back" }),
     forward: () => post({ type: "t3-preview:forward" }),
-    // A fresh ticket and entry: the frame's cookie may have expired, or the bootstrap gone.
-    reload: () => setGeneration((value) => value + 1),
+    reload,
   };
 }

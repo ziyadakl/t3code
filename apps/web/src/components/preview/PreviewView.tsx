@@ -306,10 +306,10 @@ export function PreviewView({
     ? fastView.location === null
     : (desktopOverlay?.loading ?? navStatus._tag === "Loading");
   const canGoBack = fastShowing
-    ? (fastView.location?.canGoBack ?? true)
+    ? fastView.canGoBack
     : (desktopOverlay?.canGoBack ?? snapshot?.canGoBack ?? false);
   const canGoForward = fastShowing
-    ? (fastView.location?.canGoForward ?? true)
+    ? fastView.canGoForward
     : (desktopOverlay?.canGoForward ?? snapshot?.canGoForward ?? false);
   const refreshDisabled = navStatus._tag === "Idle";
   const isUnreachable = navStatus._tag === "LoadFailed";

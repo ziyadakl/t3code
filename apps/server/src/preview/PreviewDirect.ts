@@ -5,7 +5,6 @@ import {
   AuthTerminalOperateScope,
   PreviewDirectError,
   type AuthSessionId,
-  type PreviewDirectCloseInput,
   type PreviewDirectOpenInput,
   type PreviewDirectOpenResult,
 } from "@t3tools/contracts";
@@ -80,7 +79,7 @@ export class PreviewDirect extends Context.Service<
     readonly open: (
       input: PreviewDirectOpenInput & { readonly session: { readonly sessionId: AuthSessionId } },
     ) => Effect.Effect<PreviewDirectOpenResult, PreviewDirectError>;
-    readonly close: (input: PreviewDirectCloseInput) => Effect.Effect<void>;
+    readonly close: (input: { readonly port: number }) => Effect.Effect<void>;
   }
 >()("t3/preview/PreviewDirect") {}
 

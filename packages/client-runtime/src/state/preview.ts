@@ -108,10 +108,6 @@ export function createPreviewEnvironmentAtoms<R, E>(
       label: "environment-data:preview:direct-open",
       tag: WS_METHODS.previewDirectOpen,
     }),
-    directClose: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:preview:direct-close",
-      tag: WS_METHODS.previewDirectClose,
-    }),
     elementScreenshot: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:preview:element-screenshot",
       tag: WS_METHODS.previewElementScreenshot,

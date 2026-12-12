@@ -4418,7 +4418,6 @@ export const layerWsRpc = (
         [WS_METHODS.previewStopLocalServer]: (input) => portDiscovery.stopServer(input),
         [WS_METHODS.previewDirectOpen]: (input) =>
           previewDirect.open({ ...input, session: currentSession }),
-        [WS_METHODS.previewDirectClose]: (input) => previewDirect.close(input),
         [WS_METHODS.previewElementScreenshot]: (input) => serverBrowser.elementScreenshot(input),
         [WS_METHODS.subscribeDiscoveredLocalServers]: (input) =>
           Stream.callback<DiscoveredLocalServerList>((queue) =>

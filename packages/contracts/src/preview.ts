@@ -434,9 +434,6 @@ export const PreviewDirectOpenResult = Schema.Union([
 ]);
 export type PreviewDirectOpenResult = typeof PreviewDirectOpenResult.Type;
 
-export const PreviewDirectCloseInput = Schema.Struct({ port: LocalServerPort });
-export type PreviewDirectCloseInput = typeof PreviewDirectCloseInput.Type;
-
 export class PreviewDirectError extends Schema.TaggedError<PreviewDirectError>()(
   "PreviewDirectError",
   {

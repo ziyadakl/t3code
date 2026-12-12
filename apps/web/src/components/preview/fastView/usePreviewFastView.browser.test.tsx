@@ -20,7 +20,7 @@ const FRAME_ORIGIN = "http://127.0.0.1:10151";
 
 const mocks = vi.hoisted(() => ({
   directOpen: vi.fn(),
-  directClose: vi.fn(async (_input: unknown) => ({ _tag: "Success" as const, value: undefined })),
+  otherCommand: vi.fn(async (_input: unknown) => ({ _tag: "Success" as const, value: undefined })),
   elementScreenshot: vi.fn(),
   startTurn: vi.fn(async (_input: unknown) => ({ _tag: "Success" as const, value: undefined })),
 }));
@@ -30,7 +30,7 @@ vi.mock("~/state/use-atom-command", () => ({
       ? mocks.directOpen
       : command.label.includes("element-screenshot")
         ? mocks.elementScreenshot
-        : mocks.directClose,
+        : mocks.otherCommand,
 }));
 vi.mock("~/state/use-orchestration-command", () => ({
   useOrchestrationCommand: () => mocks.startTurn,
@@ -66,6 +66,15 @@ function Harness(props: { readonly onFollow: (url: string) => void }) {
     <div>
       <output aria-label="Address">{fast.location?.url ?? ""}</output>
       <output aria-label="Fallback">{fast.fallbackReason ?? ""}</output>
+      <button type="button" disabled={!fast.canGoBack} onClick={fast.back}>
+        Back
+      </button>
+      <button type="button" onClick={fast.reload}>
+        Reload
+      </button>
+      <button type="button" onClick={fast.toggle}>
+        Switch view
+      </button>
       <div style={{ position: "relative", width: 400, height: 300 }}>{fast.frame}</div>
     </div>
   );
@@ -121,6 +130,51 @@ it("keeps the video view and says why when the listener is unavailable", async (
 
   await expect.element(page.getByLabelText("Fallback")).not.toHaveTextContent("");
   expect(page.getByTitle("Fast view").query()).toBeNull();
+});
+
+const loadedFrame = async () =>
+  (await vi.waitFor(() => {
+    const frame = document.querySelector("iframe");
+    if (frame?.contentDocument?.readyState !== "complete") throw new Error("frame loading");
+    return frame;
+  })) as HTMLIFrameElement;
+
+it("reloads the framed page in place so its history stays, and back waits for the page", async () => {
+  // The frame shares this origin so the test can hear what the T3 page posts into it.
+  using _fetch = setup(available(window.location.origin));
+  await using _screen = await render(<Harness onFollow={vi.fn()} />, { router: false });
+  const element = await loadedFrame();
+  const heard: unknown[] = [];
+  element.contentWindow!.addEventListener("message", (event) => heard.push(event.data));
+  const back = page.getByRole("button", { name: "Back" });
+
+  await expect.element(back).toBeDisabled();
+  const report = {
+    type: "t3-preview:location",
+    url: "http://localhost:5173/dashboard?tab=1",
+    title: "D",
+    canGoBack: true,
+    canGoForward: false,
+  };
+  await post(report, window.location.origin, element.contentWindow);
+  await expect.element(back).toBeEnabled();
+
+  await page.getByRole("button", { name: "Reload" }).click();
+  await vi.waitFor(() => expect(heard).toEqual([{ type: "t3-preview:reload" }]));
+  expect(document.querySelector("iframe")).toBe(element);
+  expect(mocks.directOpen).toHaveBeenCalledTimes(1);
+});
+
+it("switching to video sends nothing, so the listener stays open for other viewers of the port", async () => {
+  using _fetch = setup(available());
+  mocks.otherCommand.mockClear();
+  await using _screen = await render(<Harness onFollow={vi.fn()} />, { router: false });
+  await expect.element(page.getByTitle("Fast view")).toBeInTheDocument();
+
+  await page.getByRole("button", { name: "Switch view" }).click();
+  await expect.element(page.getByTitle("Fast view")).not.toBeInTheDocument();
+  expect(mocks.otherCommand).not.toHaveBeenCalled();
+  await page.getByRole("button", { name: "Switch view" }).click();
 });
 
 const threadRef = {
