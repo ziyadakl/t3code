@@ -241,6 +241,24 @@ export const PreviewCloseInput = Schema.Struct({
 });
 export type PreviewCloseInput = typeof PreviewCloseInput.Type;
 
+/**
+ * A crop of one element in a server tab, for a comment made in the direct preview, whose
+ * cross-origin frame the client cannot read. `selector` is the pick's `location` trail.
+ */
+export const PreviewElementScreenshotInput = Schema.Struct({
+  threadId: ThreadId,
+  tabId: PreviewTabId,
+  pageUrl: TrimmedNonEmptyString,
+  selector: TrimmedNonEmptyString,
+});
+export type PreviewElementScreenshotInput = typeof PreviewElementScreenshotInput.Type;
+
+/** Null unless the tab shows `pageUrl` and `selector` matches exactly one visible element. */
+export const PreviewElementScreenshotResult = Schema.NullOr(
+  Schema.Struct({ dataUrl: TrimmedNonEmptyString }),
+);
+export type PreviewElementScreenshotResult = typeof PreviewElementScreenshotResult.Type;
+
 export const BROWSER_RECORDING_FRAME_RATES = [30, 60] as const;
 export const BrowserRecordingFrameRate = Schema.Literals(BROWSER_RECORDING_FRAME_RATES);
 export type BrowserRecordingFrameRate = typeof BrowserRecordingFrameRate.Type;

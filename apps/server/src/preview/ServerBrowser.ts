@@ -39,6 +39,8 @@ import {
   type PreviewAutomationUploadInput,
   type PreviewAutomationWaitForInput,
   PreviewClearProfileError,
+  type PreviewElementScreenshotInput,
+  type PreviewElementScreenshotResult,
   type PreviewEvent,
   type PreviewNavStatus,
   type PreviewSessionSnapshot,
@@ -53,7 +55,7 @@ import { AgentScope, agentScopeLauncherScript } from "@t3tools/shared/AgentScope
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { appLinkUrl } from "@t3tools/shared/appLinks";
-import { normalizePreviewUrl } from "@t3tools/shared/preview";
+import { isLoopbackHost, normalizePreviewUrl } from "@t3tools/shared/preview";
 import { resolvePreviewViewport } from "@t3tools/shared/previewViewport";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
@@ -422,6 +424,10 @@ export class ServerBrowser extends Context.Service<
     }) => Effect.Effect<Option.Option<{ readonly path: string; readonly fileName: string }>>;
 
     readonly clearProfile: (profileId: string) => Effect.Effect<void, PreviewClearProfileError>;
+
+    readonly elementScreenshot: (
+      input: PreviewElementScreenshotInput,
+    ) => Effect.Effect<PreviewElementScreenshotResult>;
 
     readonly profileReporter: Effect.Effect<ProfileReporter, never, Scope.Scope>;
   }
@@ -1944,6 +1950,14 @@ const make = Effect.gen(function* () {
       return download === undefined
         ? Option.none()
         : Option.some({ path: download.path, fileName: download.fileName });
+    });
+
+  const elementScreenshot: ServerBrowser["Service"]["elementScreenshot"] = (input) =>
+    Effect.promise(async () => {
+      const tab = tabs.get(tabKey(input.threadId, input.tabId));
+      if (!tab || tab.closing || !showsPage(tab.page.url(), input.pageUrl)) return null;
+      const png = await ServerBrowserPage.captureElement(tab.cdp, input.selector).catch(() => null);
+      return png === null ? null : { dataUrl: `data:image/png;base64,${png}` };
     });
 
   const preparedContexts = new WeakSet<BrowserContext>();
@@ -4250,10 +4264,25 @@ const make = Effect.gen(function* () {
   return ServerBrowser.of({
     attachViewer,
     clearProfile,
+    elementScreenshot,
     profileReporter,
     openDownload,
     answerFileChooser,
   });
 });
+
+/** Whether a tab at `tabUrl` shows `pageUrl`, any loopback name for the same port and either hash. */
+const showsPage = (tabUrl: string, pageUrl: string) => {
+  const [tab, page] = [URL.parse(tabUrl), URL.parse(pageUrl)];
+  if (!tab || !page) return false;
+  const host = (url: URL) => (isLoopbackHost(url.hostname) ? "localhost" : url.hostname);
+  return (
+    tab.protocol === page.protocol &&
+    host(tab) === host(page) &&
+    tab.port === page.port &&
+    tab.pathname === page.pathname &&
+    tab.search === page.search
+  );
+};
 
 export const layer = Layer.effect(ServerBrowser, make);
