@@ -10,6 +10,7 @@ import { useRef, useState, type CSSProperties, type RefObject } from "react";
 
 import type { ServerBrowserHandle } from "~/browser/ServerBrowserSurface";
 import { Button } from "~/components/ui/button";
+import { useStableCallback } from "~/hooks/useStableCallback";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import { randomUUID } from "~/lib/utils";
 
@@ -132,10 +133,16 @@ export function useServerElementPick(input: {
   const live = session !== null && session.surfaceKey === surfaceKey ? session : null;
   const active = live?.armed === true;
 
-  const arm = (answer: (result: PreviewElementPickResult) => void) => {
+  const addToWaiting = (forThread: string, comment: PendingComment) =>
+    setQueued((current) => [...current, { threadKey: forThread, comment }]);
+
+  // Stable: the fast view keeps the handler it was armed with for every later pick.
+  const onPick = useStableCallback((result: PreviewElementPickResult) => answerPick(result));
+
+  const arm = () => {
     const id = randomUUID();
     pickIdRef.current = id;
-    surface()?.elementPick({ type: "pickElement", id }, answer);
+    surface()?.elementPick({ type: "pickElement", id }, onPick);
   };
 
   const toggle = () => {
@@ -147,12 +154,11 @@ export function useServerElementPick(input: {
       return;
     }
     setSession({ surfaceKey, armed: true, target: live?.target ?? null });
-    arm(onPick);
+    arm();
     surface()?.focusPage();
   };
 
-  // Named, because each answer re-arms with itself.
-  const onPick = function onPick(result: PreviewElementPickResult) {
+  function answerPick(result: PreviewElementPickResult) {
     if (result.id !== pickIdRef.current || !surfaceKey) return;
     if (!result.pick) {
       pickIdRef.current = null;
@@ -161,7 +167,7 @@ export function useServerElementPick(input: {
     }
     // The box is mid-send; this click waits for the next pick.
     if (deliveringRef.current) {
-      arm(onPick);
+      arm();
       return;
     }
     const pick = result.pick;
@@ -195,11 +201,8 @@ export function useServerElementPick(input: {
         },
       });
     }
-    arm(onPick);
-  };
-
-  const addToWaiting = (forThread: string, comment: PendingComment) =>
-    setQueued((current) => [...current, { threadKey: forThread, comment }]);
+    arm();
+  }
 
   const closeBox = () => {
     setDraft(null);

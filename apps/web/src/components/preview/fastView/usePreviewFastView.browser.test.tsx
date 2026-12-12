@@ -266,6 +266,44 @@ it("annotates the framed page: picks only from that frame, crops on the server t
   );
 });
 
+it("keeps a typed fast-view comment waiting when the next element is picked", async () => {
+  using _fetch = setup(available(window.location.origin));
+  mocks.startTurn.mockClear();
+  mocks.elementScreenshot.mockReset();
+  mocks.elementScreenshot.mockResolvedValue({ _tag: "Success", value: null });
+  await using _screen = await render(<AnnotateHarness />, { router: false });
+  const element = (await vi.waitFor(() => {
+    const frame = document.querySelector("iframe");
+    if (frame?.contentDocument?.readyState !== "complete") throw new Error("frame loading");
+    return frame;
+  })) as HTMLIFrameElement;
+  const box = page.getByRole("textbox", { name: "Comment on this element" });
+
+  await page.getByRole("button", { name: "Annotate" }).click();
+  await post(
+    { type: "t3-preview:pick", result: listPick() },
+    window.location.origin,
+    element.contentWindow,
+  );
+  await userEvent.type(box, "First card");
+  await post(
+    { type: "t3-preview:pick", result: listPick({ label: "li.other", selector: "#other" }) },
+    window.location.origin,
+    element.contentWindow,
+  );
+  await expect.element(page.getByText("li.other")).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Send all (2)" })).toBeVisible();
+  await userEvent.type(box, "Second card{Enter}");
+
+  expect(mocks.startTurn).toHaveBeenCalledTimes(1);
+  const records = (
+    mocks.startTurn.mock.calls[0]![0] as {
+      input: { message: { context: { records: Array<{ kind: string; comment?: string }> } } };
+    }
+  ).input.message.context.records.filter((record) => record.kind === "preview-annotation");
+  expect(records.map((record) => record.comment)).toEqual(["First card", "Second card"]);
+});
+
 it("sends a fast-view comment without an image when the server tab cannot crop it", async () => {
   using _fetch = setup(available(window.location.origin));
   mocks.startTurn.mockClear();
