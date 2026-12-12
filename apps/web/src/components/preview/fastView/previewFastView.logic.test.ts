@@ -9,9 +9,12 @@ import {
 
 describe("fastViewTarget", () => {
   it.each([
-    ["http://localhost:5173/dashboard?tab=1#top", { port: 5173, path: "/dashboard?tab=1#top" }],
-    ["http://127.0.0.1:3000/", { port: 3000, path: "/" }],
-    ["http://[::1]:8080/a", { port: 8080, path: "/a" }],
+    [
+      "http://localhost:5173/dashboard?tab=1#top",
+      { hostname: "localhost", port: 5173, path: "/dashboard?tab=1#top" },
+    ],
+    ["http://127.0.0.1:3000/", { hostname: "127.0.0.1", port: 3000, path: "/" }],
+    ["http://[::1]:8080/a", { hostname: "[::1]", port: 8080, path: "/a" }],
     ["http://localhost/", null],
     ["https://localhost:5173/", null],
     ["http://example.com:5173/", null],
@@ -49,7 +52,11 @@ describe("fastViewBlockedByMixedContent", () => {
 
 describe("acceptFastViewMessage", () => {
   const frame = {} as MessageEventSource;
-  const expected = { origin: "http://localhost:10151", source: frame };
+  const expected = {
+    origin: "http://localhost:10151",
+    source: frame,
+    app: { hostname: "localhost", port: 5173 },
+  };
   const location = {
     type: "t3-preview:location",
     url: "http://localhost:5173/a",
@@ -84,6 +91,16 @@ describe("acceptFastViewMessage", () => {
     ).toEqual({ type: "pick-cancelled" });
   });
 
+  it("names the page with the loopback host the tab uses", () => {
+    const tabOn127 = { ...expected, app: { hostname: "127.0.0.1", port: 5173 } };
+    expect(acceptFastViewMessage(fromFrame(location), tabOn127)).toMatchObject({
+      location: { url: "http://127.0.0.1:5173/a" },
+    });
+    expect(
+      acceptFastViewMessage(fromFrame({ type: "t3-preview:pick", result: pick }), tabOn127),
+    ).toEqual({ type: "pick", pick: { ...pick, pageUrl: "http://127.0.0.1:5173/a" } });
+  });
+
   it.each([
     ["another origin", { origin: "http://localhost:9999", source: frame, data: location }],
     [
@@ -103,6 +120,16 @@ describe("acceptFastViewMessage", () => {
     [
       "a pick on the listener's own address",
       fromFrame({ type: "t3-preview:pick", result: { ...pick, pageUrl: `${expected.origin}/a` } }),
+    ],
+    ["a location on another host", fromFrame({ ...location, url: "https://evil.example/a" })],
+    [
+      "a location on another loopback port",
+      fromFrame({ ...location, url: "http://localhost:22/" }),
+    ],
+    ["a location over https", fromFrame({ ...location, url: "https://localhost:5173/a" })],
+    [
+      "a pick on another host",
+      fromFrame({ type: "t3-preview:pick", result: { ...pick, pageUrl: "http://evil.example/" } }),
     ],
   ])("rejects %s", (_label, event) => {
     expect(acceptFastViewMessage(event, expected)).toBeNull();

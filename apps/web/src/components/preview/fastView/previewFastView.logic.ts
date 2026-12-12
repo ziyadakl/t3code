@@ -3,10 +3,11 @@ import {
   type PreviewElementPick,
 } from "@t3tools/client-runtime/preview/server-browser-stream";
 import { PREVIEW_DIRECT_ENTER_PATH } from "@t3tools/contracts";
-
-const FAST_VIEW_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
+import { LOOPBACK_URL_HOSTNAMES } from "@t3tools/shared/preview";
 
 export interface FastViewTarget {
+  /** The loopback name the tab uses; the framed page reports `localhost`. */
+  readonly hostname: string;
   readonly port: number;
   /** Path, query and hash of the tab URL, the `to` of the enter URL. */
   readonly path: string;
@@ -16,8 +17,12 @@ export interface FastViewTarget {
 export function fastViewTarget(url: string): FastViewTarget | null {
   const parsed = URL.parse(url);
   if (!parsed || parsed.protocol !== "http:" || parsed.port === "") return null;
-  if (!FAST_VIEW_HOSTS.has(parsed.hostname)) return null;
-  return { port: Number(parsed.port), path: parsed.pathname + parsed.search + parsed.hash };
+  if (!LOOPBACK_URL_HOSTNAMES.has(parsed.hostname)) return null;
+  return {
+    hostname: parsed.hostname,
+    port: Number(parsed.port),
+    path: parsed.pathname + parsed.search + parsed.hash,
+  };
 }
 
 export function fastViewEnterUrl(input: {
@@ -37,7 +42,7 @@ export function fastViewEnterUrl(input: {
 export function fastViewBlockedByMixedContent(pageProtocol: string, origin: string): boolean {
   if (pageProtocol !== "https:") return false;
   const frame = URL.parse(origin);
-  return frame?.protocol === "http:" && !FAST_VIEW_HOSTS.has(frame.hostname);
+  return frame?.protocol === "http:" && !LOOPBACK_URL_HOSTNAMES.has(frame.hostname);
 }
 
 export interface FastViewLocation {
@@ -53,15 +58,22 @@ export type FastViewMessage =
   | { readonly type: "pick"; readonly pick: PreviewElementPick }
   | { readonly type: "pick-cancelled" };
 
-const httpUrl = (value: unknown) => {
+/**
+ * The previewed app's own address, named with the tab's loopback host so the server tab stays on
+ * its origin and `Page:` shows what the user opened; null for any other place.
+ */
+const appUrl = (value: unknown, app: Pick<FastViewTarget, "hostname" | "port">) => {
   const url = typeof value === "string" ? URL.parse(value) : null;
-  return url && (url.protocol === "http:" || url.protocol === "https:") ? url : null;
+  if (!url || url.protocol !== "http:" || url.port !== String(app.port)) return null;
+  if (!LOOPBACK_URL_HOSTNAMES.has(url.hostname)) return null;
+  url.hostname = app.hostname;
+  return url.href;
 };
 
 /**
  * A message from the framed page, or null for anything else. Only the fast view's own origin
  * and its own iframe window are trusted: any page can post to the T3 window. The page itself is
- * untrusted too, so a pick is checked field by field.
+ * untrusted too: a pick is checked field by field, and every URL must be the previewed app's.
  */
 export function acceptFastViewMessage(
   event: {
@@ -69,7 +81,11 @@ export function acceptFastViewMessage(
     readonly source: MessageEventSource | null;
     readonly data: unknown;
   },
-  expected: { readonly origin: string; readonly source: MessageEventSource | null },
+  expected: {
+    readonly origin: string;
+    readonly source: MessageEventSource | null;
+    readonly app: Pick<FastViewTarget, "hostname" | "port">;
+  },
 ): FastViewMessage | null {
   if (event.origin !== expected.origin || !event.source || event.source !== expected.source) {
     return null;
@@ -79,11 +95,12 @@ export function acceptFastViewMessage(
   const message = data as Record<string, unknown>;
   switch (message.type) {
     case "t3-preview:location": {
-      if (!httpUrl(message.url)) return null;
+      const url = appUrl(message.url, expected.app);
+      if (!url) return null;
       return {
         type: "location",
         location: {
-          url: message.url as string,
+          url,
           title: typeof message.title === "string" ? message.title : "",
           canGoBack: typeof message.canGoBack === "boolean" ? message.canGoBack : null,
           canGoForward: typeof message.canGoForward === "boolean" ? message.canGoForward : null,
@@ -93,9 +110,9 @@ export function acceptFastViewMessage(
     case "t3-preview:pick": {
       const pick = asPreviewElementPick(message.result);
       // The comment's Page: line is the app's own address, never the fast view's listener.
-      const page = pick ? httpUrl(pick.pageUrl) : null;
-      if (!pick || !page || page.origin === expected.origin) return null;
-      return { type: "pick", pick };
+      const pageUrl = pick ? appUrl(pick.pageUrl, expected.app) : null;
+      if (!pick || !pageUrl) return null;
+      return { type: "pick", pick: { ...pick, pageUrl } };
     }
     case "t3-preview:pick-cancelled":
       return { type: "pick-cancelled" };

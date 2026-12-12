@@ -10,11 +10,9 @@ import * as NodeZlib from "node:zlib";
 
 import { PREVIEW_DIRECT_ENTER_PATH, PREVIEW_DIRECT_PING_PATH } from "@t3tools/contracts";
 import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
+import { LOOPBACK_URL_HOSTNAMES } from "@t3tools/shared/preview";
 
-import {
-  APP_LOOPBACK_HOSTNAMES,
-  previewDirectBootstrapScript,
-} from "./previewDirectBootstrapScript.ts";
+import { previewDirectBootstrapScript } from "./previewDirectBootstrapScript.ts";
 
 const RESERVED_PREFIX = "/__t3/";
 const BOOTSTRAP_PATH = "/__t3/bootstrap.js";
@@ -448,7 +446,7 @@ export const startPreviewListener = (options: PreviewListenerOptions): Promise<P
           const location = Array.isArray(value) ? value[0]! : value;
           try {
             const url = new URL(location);
-            const loopback = APP_LOOPBACK_HOSTNAMES.includes(url.hostname);
+            const loopback = LOOPBACK_URL_HOSTNAMES.has(url.hostname);
             headers[name] =
               loopback && url.port === String(options.targetPort) && url.protocol === "http:"
                 ? url.pathname + url.search + url.hash

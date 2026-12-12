@@ -172,10 +172,11 @@ export function usePreviewFastView(input: {
   }, [key, loadedKey, ready, reported?.key]);
 
   const onMessage = useEffectEvent((event: MessageEvent) => {
-    if (!ready || !runtimeTabId) return;
+    if (!ready || !runtimeTabId || !target) return;
     const next = acceptFastViewMessage(event, {
       origin: ready.origin,
       source: iframeRef.current?.contentWindow ?? null,
+      app: target,
     });
     if (!next) return;
     if (next.type !== "location") {

@@ -1,7 +1,6 @@
-import { ELEMENT_PICKER_SOURCE } from "./elementPickScript.ts";
+import { LOOPBACK_URL_HOSTNAMES } from "@t3tools/shared/preview";
 
-/** The URL hostnames that name the previewed app's own loopback port. */
-export const APP_LOOPBACK_HOSTNAMES: ReadonlyArray<string> = ["localhost", "127.0.0.1", "[::1]"];
+import { ELEMENT_PICKER_SOURCE } from "./elementPickScript.ts";
 
 // Served at /__t3/bootstrap.js by a direct preview listener and loaded first in every framed page.
 // It talks only to the framing T3 page; URLs it reports are http://localhost:<port>/…, never the listener's.
@@ -71,7 +70,7 @@ ${ELEMENT_PICKER_SOURCE}
         const app = new URL(APP_ORIGIN);
         const sameApp =
           target.origin === location.origin ||
-          (target.port === app.port && ${JSON.stringify(APP_LOOPBACK_HOSTNAMES)}.includes(target.hostname));
+          (target.port === app.port && ${JSON.stringify([...LOOPBACK_URL_HOSTNAMES])}.includes(target.hostname));
         if (!sameApp || !["http:", "https:"].includes(target.protocol)) return;
         location.assign(target.pathname + target.search + target.hash);
         return;
