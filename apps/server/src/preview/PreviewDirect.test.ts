@@ -307,6 +307,39 @@ it.effect("asks for the cookie on every request, so a revoked session stops at o
   }),
 );
 
+it.effect("spends an enter ticket once and never takes a ticket for a cookie or back", () =>
+  Effect.gen(function* () {
+    let forwarded = 0;
+    const app = yield* upstream((_request, response) => {
+      forwarded++;
+      response.end("ok");
+    });
+    const { service } = yield* startService();
+    const entered = yield* enter(service, app.port);
+    const ticket = Redacted.value(entered.opened.ticket);
+    const cookieName = `t3_preview_${entered.opened.listenerPort}`;
+    const cookieToken = decodeURIComponent(
+      entered.cookie
+        .split("; ")
+        .find((part) => part.startsWith(`${cookieName}=`))!
+        .split("=")[1]!,
+    );
+    const enterWith = (value: string) => {
+      const url = new URL(PREVIEW_DIRECT_ENTER_PATH, entered.opened.origin);
+      url.searchParams.set("ticket", value);
+      url.searchParams.set("parent", PAGE_ORIGIN);
+      return Effect.promise(() => fetch(url, { redirect: "manual" }));
+    };
+    expect((yield* enterWith(ticket)).status).toBe(403);
+    expect((yield* enterWith(cookieToken)).status).toBe(403);
+    const withTicket = yield* entered.get("/a", {
+      headers: { cookie: `${cookieName}=${encodeURIComponent(ticket)}` },
+    });
+    expect(withTicket.status).toBe(401);
+    expect(forwarded).toBe(0);
+  }),
+);
+
 it.effect("never forwards its own /__t3/ paths and redirects only within the listener", () =>
   Effect.gen(function* () {
     let forwarded = 0;

@@ -14,6 +14,7 @@ import {
   ensureTailscaleServe,
   readTailscaleStatus,
 } from "@t3tools/tailscale";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -100,11 +101,14 @@ const makeWith = Effect.fn("PreviewDirect.make")(function* (options: PreviewDire
     Effect.orElseSucceed(() => false),
   );
 
-  /** A preview ticket or cookie token of a session that may still operate terminals. */
-  const verifyPreviewToken = (token: string) =>
+  // Enter tickets this service issued and nobody has spent yet, with their expiry.
+  const unspentTickets = new Map<string, number>();
+
+  /** A token of `audience` whose session may still operate terminals. */
+  const verifyPreviewToken = (token: string, audience: "preview" | "preview-cookie") =>
     sessions.verifyWebSocketToken(token).pipe(
       Effect.map((session) =>
-        session.audience === "preview" && session.scopes.includes(AuthTerminalOperateScope)
+        session.audience === audience && session.scopes.includes(AuthTerminalOperateScope)
           ? {
               sessionId: session.sessionId,
               ...(session.proofKeyThumbprint
@@ -114,6 +118,11 @@ const makeWith = Effect.fn("PreviewDirect.make")(function* (options: PreviewDire
           : undefined,
       ),
       Effect.orElseSucceed(() => undefined),
+    );
+
+  const spendTicket = (ticket: string) =>
+    Effect.suspend(() =>
+      unspentTickets.delete(ticket) ? verifyPreviewToken(ticket, "preview") : Effect.undefined,
     );
 
   const closeEntry = Effect.fnUntraced(function* (port: number) {
@@ -150,12 +159,12 @@ const makeWith = Effect.fn("PreviewDirect.make")(function* (options: PreviewDire
           ],
           enter: (ticket) =>
             runPromise(
-              verifyPreviewToken(ticket).pipe(
+              spendTicket(ticket).pipe(
                 Effect.flatMap((session) =>
                   session
                     ? sessions
                         .issueWebSocketToken(session.sessionId, {
-                          audience: "preview",
+                          audience: "preview-cookie",
                           ttl: COOKIE_TTL,
                         })
                         .pipe(
@@ -169,7 +178,7 @@ const makeWith = Effect.fn("PreviewDirect.make")(function* (options: PreviewDire
                 ),
               ),
             ),
-          verify: (token) => runPromise(verifyPreviewToken(token)),
+          verify: (token) => runPromise(verifyPreviewToken(token, "preview-cookie")),
           watchInvalidation: (session, onInvalid) => {
             const fiber = runFork(
               sessions
@@ -240,6 +249,11 @@ const makeWith = Effect.fn("PreviewDirect.make")(function* (options: PreviewDire
     const issued = yield* sessions
       .issueWebSocketToken(session.sessionId, { audience: "preview", ttl: TICKET_TTL })
       .pipe(Effect.orDie);
+    const now = yield* Clock.currentTimeMillis;
+    for (const [unspent, expiresAt] of unspentTickets) {
+      if (expiresAt <= now) unspentTickets.delete(unspent);
+    }
+    unspentTickets.set(issued.token, issued.expiresAt.epochMilliseconds);
     base.port = String(listenerPort);
     return {
       _tag: "available",
