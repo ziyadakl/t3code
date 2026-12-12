@@ -243,17 +243,21 @@ export type PreviewCloseInput = typeof PreviewCloseInput.Type;
 
 /**
  * A crop of one element in a server tab, for a comment made in the direct preview, whose
- * cross-origin frame the client cannot read. `selector` is the pick's unique selector.
+ * cross-origin frame the client cannot read. `selector` is the pick's unique selector; the tab
+ * is a separate copy of the page, so `tagName` and `text` confirm it found the picked element.
  */
 export const PreviewElementScreenshotInput = Schema.Struct({
   threadId: ThreadId,
   tabId: PreviewTabId,
   pageUrl: TrimmedNonEmptyString,
   selector: TrimmedNonEmptyString,
+  tagName: TrimmedNonEmptyString,
+  /** The start of the pick's visible text; may be empty. */
+  text: Schema.String,
 });
 export type PreviewElementScreenshotInput = typeof PreviewElementScreenshotInput.Type;
 
-/** Null unless the tab shows `pageUrl` and `selector` matches exactly one visible element. */
+/** Null unless the tab shows `pageUrl` and `selector` matches exactly one visible, matching element. */
 export const PreviewElementScreenshotResult = Schema.NullOr(
   Schema.Struct({ dataUrl: TrimmedNonEmptyString }),
 );

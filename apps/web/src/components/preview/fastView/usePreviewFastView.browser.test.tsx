@@ -277,6 +277,8 @@ it("annotates the framed page: picks only from that frame, crops on the server t
       tabId: "tab-1",
       pageUrl: "http://localhost:5173/list",
       selector: "html > body > main > ul > li:nth-of-type(2)",
+      tagName: "li",
+      text: "Item",
     },
   });
   // Pick mode stays on for the next element, as on video.

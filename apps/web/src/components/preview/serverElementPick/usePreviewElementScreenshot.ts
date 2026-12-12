@@ -6,6 +6,8 @@ import { useAtomCommand } from "~/state/use-atom-command";
 
 import { dataUrlByteLength, type PreviewCommentScreenshot } from "./serverElementPick.logic";
 
+const SCREENSHOT_TEXT_CHECK_LENGTH = 40;
+
 /**
  * Crops a fast-view pick from the server tab, which shows the same page; the browser cannot
  * read the cross-origin frame. Null when the tab shows another page or cannot find the element.
@@ -27,6 +29,8 @@ export function usePreviewElementScreenshot(threadRef: ScopedThreadRef) {
         tabId,
         pageUrl: pick.pageUrl,
         selector: pick.selector,
+        tagName: pick.tagName,
+        text: pick.text.slice(0, SCREENSHOT_TEXT_CHECK_LENGTH),
       },
     });
     if (result._tag !== "Success" || result.value === null) return null;

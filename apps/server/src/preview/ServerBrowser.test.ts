@@ -3209,7 +3209,8 @@ it.live("screenshots a picked element only while the server tab shows the picked
             contentType: "text/html",
             body: `<body style="margin:0;height:3000px">
               <main><section class="pricing">
-                <div class="card" style="position:absolute;left:50px;top:700px;width:200px;height:100px;background:#f00"></div>
+                <div class="card" style="position:absolute;left:50px;top:700px;width:200px;height:100px;background:#f00;font-size:8px;text-transform:uppercase">Pro
+                  plan</div>
               </section></main>
               <ul><li>a</li><li>b</li></ul>
             </body>`,
@@ -3221,12 +3222,20 @@ it.live("screenshots a picked element only while the server tab shows the picked
       const page = context.pages()[0]!;
       yield* Effect.promise(() => page.goto("http://127.0.0.1:4321/pricing?plan=pro"));
       yield* Effect.promise(() => page.evaluate("scrollTo(0, 600)"));
-      const shoot = (pageUrl: string, selector: string) =>
+      const shoot = (
+        pageUrl: string,
+        selector: string,
+        element: { readonly tagName: string; readonly text: string } = {
+          tagName: "div",
+          text: "Pro plan",
+        },
+      ) =>
         browser.elementScreenshot({
           threadId: scope.thread.threadId,
           tabId,
           pageUrl,
           selector,
+          ...element,
         });
 
       // The fast view reports the app as localhost; the tab may have opened it as 127.0.0.1.
@@ -3261,6 +3270,13 @@ it.live("screenshots a picked element only while the server tab shows the picked
       ).toBe(null);
       // Two matches could be the wrong element, so none is sent.
       expect(yield* shoot("http://localhost:4321/pricing?plan=pro", "li")).toBe(null);
+      // The server tab is its own copy of the page; one match that is not the picked element is
+      // not sent either.
+      const card = "main > section.pricing > div.card";
+      const proPage = "http://localhost:4321/pricing?plan=pro";
+      expect(yield* shoot(proPage, card, { tagName: "section", text: "Pro plan" })).toBe(null);
+      expect(yield* shoot(proPage, card, { tagName: "div", text: "Basic plan" })).toBe(null);
+      expect(yield* shoot(proPage, card, { tagName: "div", text: "" })).not.toBe(null);
     }),
   ).pipe(Effect.provide(layer)),
 );

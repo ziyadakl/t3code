@@ -1958,7 +1958,7 @@ const make = Effect.gen(function* () {
     const tab = tabs.get(tabKey(input.threadId, input.tabId));
     if (!tab || tab.closing || !showsPage(tab.page.url(), input.pageUrl)) return null;
     const png = yield* Effect.promise(() =>
-      ServerBrowserPage.captureElement(tab.cdp, input.selector).catch(() => null),
+      ServerBrowserPage.captureElement(tab.cdp, input).catch(() => null),
     );
     return png === null ? null : { dataUrl: `data:image/png;base64,${png}` };
   });

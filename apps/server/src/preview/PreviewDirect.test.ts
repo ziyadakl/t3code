@@ -936,8 +936,13 @@ it.live("gives identical list cards their own selectors, so the server tab crops
     const tab = yield* Effect.promise(() => browser.newPage());
     yield* Effect.promise(() => tab.goto(`http://127.0.0.1:${app.port}/list`));
     const cdp = yield* Effect.promise(() => tab.context().newCDPSession(tab));
-    expect(yield* Effect.promise(() => captureElement(cdp, second.location))).toBe(null);
-    const png = yield* Effect.promise(() => captureElement(cdp, second.selector));
+    const element = { tagName: "li", text: "Item" };
+    expect(
+      yield* Effect.promise(() => captureElement(cdp, { ...element, selector: second.location })),
+    ).toBe(null);
+    const png = yield* Effect.promise(() =>
+      captureElement(cdp, { ...element, selector: second.selector }),
+    );
     expect(png).not.toBe(null);
     const center = yield* Effect.promise(() =>
       tab.evaluate(`(async () => {

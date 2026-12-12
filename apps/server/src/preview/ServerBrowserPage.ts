@@ -723,7 +723,8 @@ const ELEMENT_SCREENSHOT_PADDING_PX = 8;
 const ELEMENT_SCREENSHOT_MAX_SIDE = 1200;
 
 /** The one element `selector` matches, with a margin, within the viewport, in document px. */
-const ELEMENT_CLIP = `function (selector, padding) {
+// Text compares without whitespace or case: layout and text-transform change innerText.
+const ELEMENT_CLIP = `function (selector, padding, tagName, text) {
   let matches;
   try {
     matches = document.querySelectorAll(selector);
@@ -731,7 +732,13 @@ const ELEMENT_CLIP = `function (selector, padding) {
     return null;
   }
   if (matches.length !== 1) return null;
-  const rect = matches[0].getBoundingClientRect();
+  const element = matches[0];
+  if (element.tagName.toLowerCase() !== tagName) return null;
+  const squash = (value) => value.replace(/\\s+/g, "").toLowerCase();
+  const wanted = squash(text);
+  const shown = [element.innerText ?? "", element.textContent ?? ""].map(squash);
+  if (!shown.some((value) => value.startsWith(wanted))) return null;
+  const rect = element.getBoundingClientRect();
   const left = Math.max(0, rect.left - padding);
   const top = Math.max(0, rect.top - padding);
   const right = Math.min(innerWidth, rect.right + padding);
@@ -740,8 +747,14 @@ const ELEMENT_CLIP = `function (selector, padding) {
   return { x: left + visualViewport.pageLeft, y: top + visualViewport.pageTop, width: right - left, height: bottom - top };
 }`;
 
-/** A PNG of the element, cropped as the video view crops a pick, or null when it is not on screen. */
-export const captureElement = async (cdp: CDPSession, selector: string) => {
+/**
+ * A PNG of the element, cropped as the video view crops a pick, or null when it is not on screen
+ * or is not the picked element.
+ */
+export const captureElement = async (
+  cdp: CDPSession,
+  element: { readonly selector: string; readonly tagName: string; readonly text: string },
+) => {
   const { frameTree } = await cdp.send("Page.getFrameTree");
   const { executionContextId } = await cdp.send("Page.createIsolatedWorld", {
     frameId: frameTree.frame.id,
@@ -750,7 +763,12 @@ export const captureElement = async (cdp: CDPSession, selector: string) => {
   const { result, exceptionDetails } = await cdp.send("Runtime.callFunctionOn", {
     functionDeclaration: ELEMENT_CLIP,
     executionContextId,
-    arguments: [{ value: selector }, { value: ELEMENT_SCREENSHOT_PADDING_PX }],
+    arguments: [
+      { value: element.selector },
+      { value: ELEMENT_SCREENSHOT_PADDING_PX },
+      { value: element.tagName },
+      { value: element.text },
+    ],
     returnByValue: true,
   });
   if (exceptionDetails || !result.value) return null;
