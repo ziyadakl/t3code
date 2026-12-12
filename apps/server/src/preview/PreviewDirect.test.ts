@@ -1,0 +1,517 @@
+// @effect-diagnostics nodeBuiltinImport:off globalFetchInEffect:off - A plain HTTP server stands in for the dev server, and fetch for the browser.
+import * as NodeHttp from "node:http";
+import type * as NodeNet from "node:net";
+import type * as NodeStream from "node:stream";
+import * as NodeZlib from "node:zlib";
+
+import { expect, it } from "@effect/vitest";
+import { chromium } from "playwright-core";
+import {
+  AuthOrchestrationReadScope,
+  AuthSessionId,
+  AuthTerminalOperateScope,
+  DEFAULT_SERVER_SETTINGS,
+  PREVIEW_DIRECT_ENTER_PATH,
+  type AuthEnvironmentScope,
+  type AuthWebSocketTicketUse,
+  type ServerSettings,
+} from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as PubSub from "effect/PubSub";
+import * as Redacted from "effect/Redacted";
+import * as Ref from "effect/Ref";
+import * as Stream from "effect/Stream";
+import * as NodeWS from "@effect/platform-node/NodeWS";
+
+import * as SessionStore from "../auth/SessionStore.ts";
+import { ServerSettingsService } from "../serverSettings.ts";
+import * as PreviewDirect from "./PreviewDirect.ts";
+
+const PAGE_ORIGIN = "http://localhost:3773";
+
+/** A dev server on loopback; closed with the test's scope. */
+const upstream = (
+  handler: NodeHttp.RequestListener,
+  onUpgrade?: (request: NodeHttp.IncomingMessage, socket: NodeStream.Duplex, head: Buffer) => void,
+) =>
+  Effect.acquireRelease(
+    Effect.promise(
+      () =>
+        new Promise<NodeHttp.Server>((resolve) => {
+          const server = NodeHttp.createServer(handler);
+          if (onUpgrade) server.on("upgrade", onUpgrade);
+          server.listen(0, "127.0.0.1", () => resolve(server));
+        }),
+    ),
+    (server) =>
+      Effect.promise(
+        () =>
+          new Promise<void>((resolve) => {
+            server.closeAllConnections();
+            server.close(() => resolve());
+          }),
+      ),
+  ).pipe(Effect.map((server) => ({ port: (server.address() as NodeNet.AddressInfo).port })));
+
+/** Tokens are `<audience>.<sessionId>`; a session listed in `revoked` fails verification. */
+const fakeSessions = Effect.fn(function* (
+  scopes: Record<string, ReadonlyArray<AuthEnvironmentScope>>,
+) {
+  const revoked = yield* Ref.make(new Set<string>());
+  const layer = Layer.mock(SessionStore.SessionStore, {
+    cookieName: "t3_session",
+    legacyCookieName: "t3_session_legacy",
+    issueWebSocketToken: (sessionId, input) =>
+      DateTime.now.pipe(
+        Effect.map((now) => ({
+          token: `${input?.audience ?? "any"}.${sessionId}`,
+          expiresAt: DateTime.add(now, { minutes: 1 }),
+        })),
+      ),
+    verifyWebSocketToken: (token) =>
+      Effect.gen(function* () {
+        const [audience, sessionId] = token.split(".");
+        if (!sessionId || !scopes[sessionId] || (yield* Ref.get(revoked)).has(sessionId)) {
+          return yield* new SessionStore.MalformedWebSocketTokenError({});
+        }
+        return {
+          sessionId: AuthSessionId.make(sessionId),
+          token,
+          method: "browser-session-cookie" as const,
+          client: { deviceType: "unknown" as const },
+          subject: sessionId,
+          scopes: scopes[sessionId],
+          ...(audience === "any" ? {} : { audience: audience as AuthWebSocketTicketUse }),
+        };
+      }),
+    awaitInvalidation: () => Effect.never,
+  });
+  return {
+    layer,
+    revoke: (sessionId: string) => Ref.update(revoked, (set) => new Set([...set, sessionId])),
+  };
+});
+
+const settingsLayer = Effect.gen(function* () {
+  const current = yield* Ref.make<ServerSettings>(DEFAULT_SERVER_SETTINGS);
+  const changes = yield* PubSub.unbounded<ServerSettings>();
+  return Layer.mock(ServerSettingsService, {
+    managedPolicy: undefined,
+    getSettings: Ref.get(current),
+    streamChanges: Stream.fromPubSub(changes),
+    subscribeChanges: PubSub.subscribe(changes).pipe(Effect.map(Stream.fromSubscription)),
+  });
+});
+
+const operator = { sessionId: AuthSessionId.make("operator") };
+
+const startService = Effect.fn(function* (options?: Partial<PreviewDirect.PreviewDirectOptions>) {
+  const sessions = yield* fakeSessions({
+    operator: [AuthOrchestrationReadScope, AuthTerminalOperateScope],
+    reader: [AuthOrchestrationReadScope],
+  });
+  const context = yield* Layer.build(
+    PreviewDirect.layerWith({
+      bindHost: "127.0.0.1",
+      serverPort: 1,
+      remoteClientsAllowed: true,
+      tailscaleServeEnabled: false,
+      tailscale: {
+        magicDnsName: Effect.succeed(null),
+        serve: () => Effect.succeed(true),
+        unserve: () => Effect.void,
+      },
+      ...options,
+    }).pipe(Layer.provide(sessions.layer), Layer.provide(yield* settingsLayer)),
+  );
+  const service = yield* PreviewDirect.PreviewDirect.pipe(Effect.provide(context));
+  return { service, sessions };
+});
+
+/** Opens a listener for `port`, enters it, and returns a fetch that carries the preview cookie. */
+const enter = Effect.fn(function* (
+  service: PreviewDirect.PreviewDirect["Service"],
+  port: number,
+  to = "/",
+) {
+  const opened = yield* service.open({ port, baseUrl: PAGE_ORIGIN, session: operator });
+  if (opened._tag !== "available") return yield* Effect.die(`unavailable: ${opened.reason}`);
+  const url = new URL(PREVIEW_DIRECT_ENTER_PATH, opened.origin);
+  url.searchParams.set("ticket", Redacted.value(opened.ticket));
+  url.searchParams.set("to", to);
+  url.searchParams.set("parent", PAGE_ORIGIN);
+  const response = yield* Effect.promise(() => fetch(url, { redirect: "manual" }));
+  const cookie = response.headers
+    .getSetCookie()
+    .map((header) => header.split(";")[0])
+    .join("; ");
+  return {
+    opened,
+    response,
+    cookie,
+    get: (path: string, init: RequestInit = {}) =>
+      Effect.promise(() =>
+        fetch(new URL(path, opened.origin), {
+          ...init,
+          redirect: "manual",
+          headers: { cookie, ...(init.headers as Record<string, string>) },
+        }),
+      ),
+  };
+});
+
+it.effect("serves a page that forbids framing so a browser can frame it", () =>
+  Effect.gen(function* () {
+    const app = yield* upstream((_request, response) => {
+      response.setHeader("content-type", "text/html; charset=utf-8");
+      response.setHeader("x-frame-options", "SAMEORIGIN");
+      response.setHeader(
+        "content-security-policy",
+        "default-src 'self'; frame-ancestors 'self'; img-src *",
+      );
+      response.end("<!doctype html><html><head><title>Dash</title></head><body>hi</body></html>");
+    });
+    const { service } = yield* startService();
+    const entered = yield* enter(service, app.port, "/dashboard");
+    expect(entered.response.status).toBe(302);
+    expect(entered.response.headers.get("location")).toBe("/dashboard");
+
+    const page = yield* entered.get("/dashboard");
+    expect(page.status).toBe(200);
+    expect(page.headers.get("x-frame-options")).toBeNull();
+    const policies = page.headers.get("content-security-policy") ?? "";
+    expect(policies).toContain("default-src 'self'; img-src *");
+    expect(policies).not.toContain("frame-ancestors 'self'");
+    expect(yield* Effect.promise(() => page.text())).toBe(
+      '<!doctype html><html><head><script src="/__t3/bootstrap.js"></script><title>Dash</title></head><body>hi</body></html>',
+    );
+    // An HTML fragment the app fetches for itself stays as the app sent it.
+    const fragment = yield* entered.get("/dashboard", { headers: { "sec-fetch-dest": "empty" } });
+    expect(yield* Effect.promise(() => fragment.text())).toBe(
+      "<!doctype html><html><head><title>Dash</title></head><body>hi</body></html>",
+    );
+  }),
+);
+
+it.effect("passes a WebSocket upgrade through to the app, as HMR needs", () =>
+  Effect.gen(function* () {
+    const sockets = new NodeWS.WebSocketServer({ noServer: true });
+    const app = yield* upstream(
+      (_request, response) => response.end(),
+      (request, socket, head) =>
+        sockets.handleUpgrade(request, socket, head, (client) =>
+          client.on("message", (data) => client.send(`echo:${String(data)}`)),
+        ),
+    );
+    const { service } = yield* startService();
+    const entered = yield* enter(service, app.port);
+    const client = yield* Effect.acquireRelease(
+      Effect.sync(
+        () =>
+          new NodeWS.WebSocket(`ws://${new URL(entered.opened.origin).host}/_next/webpack-hmr`, {
+            headers: { cookie: entered.cookie },
+          }),
+      ),
+      (socket) => Effect.sync(() => socket.terminate()),
+    );
+    const reply = yield* Effect.promise(
+      () =>
+        new Promise<string>((resolve, reject) => {
+          client.once("open", () => client.send("ping"));
+          client.once("message", (data) => resolve(String(data)));
+          client.once("error", reject);
+        }),
+    );
+    expect(reply).toBe("echo:ping");
+  }),
+);
+
+it.effect("keeps T3's cookies from the app and drops app cookies that reuse their names", () =>
+  Effect.gen(function* () {
+    let received: string | undefined;
+    const app = yield* upstream((request, response) => {
+      received = request.headers.cookie;
+      response.setHeader("set-cookie", ["t3_session=forged; Path=/", "app=2; Path=/"]);
+      response.end("ok");
+    });
+    const { service } = yield* startService();
+    const entered = yield* enter(service, app.port);
+    const response = yield* entered.get("/data", {
+      headers: {
+        cookie: `${entered.cookie}; t3_session=env; t3_session_legacy=old; t3_session_ab12=other; t3_dev_session_ff=dev; app=1`,
+      },
+    });
+    expect(response.status).toBe(200);
+    expect(received).toBe("app=1");
+    expect(response.headers.getSetCookie()).toEqual(["app=2; Path=/"]);
+  }),
+);
+
+it.effect("refuses to front this server's own port or another preview listener", () =>
+  Effect.gen(function* () {
+    const app = yield* upstream((_request, response) => response.end());
+    const { service } = yield* startService({ serverPort: 4999 });
+    const opened = yield* service.open({ port: app.port, baseUrl: PAGE_ORIGIN, session: operator });
+    const listenerPort = opened._tag === "available" ? opened.listenerPort : 0;
+    for (const port of [4999, listenerPort]) {
+      const refused = yield* service
+        .open({ port, baseUrl: PAGE_ORIGIN, session: operator })
+        .pipe(Effect.flip);
+      expect(refused).toMatchObject({ _tag: "PreviewDirectError", reason: "port-refused", port });
+    }
+  }),
+);
+
+it.effect.each([
+  { case: "a missing ticket", ticket: undefined, status: 400 },
+  { case: "a forged ticket", ticket: "preview.stranger", status: 403 },
+  { case: "a media ticket", ticket: "media.operator", status: 403 },
+  { case: "an RPC ticket", ticket: "rpc.operator", status: 403 },
+  { case: "a ticket without an audience", ticket: "any.operator", status: 403 },
+  { case: "a session without terminal:operate", ticket: "preview.reader", status: 403 },
+])("refuses to enter with $case", ({ ticket, status }) =>
+  Effect.gen(function* () {
+    let forwarded = 0;
+    const app = yield* upstream((_request, response) => {
+      forwarded++;
+      response.end();
+    });
+    const { service } = yield* startService();
+    const opened = yield* service.open({ port: app.port, baseUrl: PAGE_ORIGIN, session: operator });
+    if (opened._tag !== "available") return yield* Effect.die("unavailable");
+    const url = new URL(PREVIEW_DIRECT_ENTER_PATH, opened.origin);
+    if (ticket) url.searchParams.set("ticket", ticket);
+    url.searchParams.set("parent", PAGE_ORIGIN);
+    const response = yield* Effect.promise(() => fetch(url, { redirect: "manual" }));
+    expect(response.status).toBe(status);
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(forwarded).toBe(0);
+  }),
+);
+
+it.effect("asks for the cookie on every request, so a revoked session stops at once", () =>
+  Effect.gen(function* () {
+    let forwarded = 0;
+    const app = yield* upstream((_request, response) => {
+      forwarded++;
+      response.end("ok");
+    });
+    const { service, sessions } = yield* startService();
+    const entered = yield* enter(service, app.port);
+    expect((yield* entered.get("/a")).status).toBe(200);
+    expect((yield* entered.get("/a", { headers: { cookie: "" } })).status).toBe(401);
+    yield* sessions.revoke("operator");
+    expect((yield* entered.get("/a")).status).toBe(401);
+    expect(forwarded).toBe(1);
+  }),
+);
+
+it.effect("never forwards its own /__t3/ paths and redirects only within the listener", () =>
+  Effect.gen(function* () {
+    let forwarded = 0;
+    const app = yield* upstream((_request, response) => {
+      forwarded++;
+      response.end();
+    });
+    const { service } = yield* startService();
+    const entered = yield* enter(service, app.port, "//evil.example/x");
+    expect(entered.response.headers.get("location")).toBe("/");
+    expect((yield* entered.get("/__t3/anything")).status).toBe(404);
+    const ping = yield* entered.get("/__t3/ping", { headers: { cookie: "" } });
+    expect(ping.status).toBe(204);
+    expect(ping.headers.get("access-control-allow-origin")).toBe("*");
+    expect(forwarded).toBe(0);
+  }),
+);
+
+/** A fake `tailscale serve`: records each route it adds and removes. */
+const fakeTailscale = (magicDnsName: string | null, fails = false) => {
+  const calls: Array<string> = [];
+  return {
+    calls,
+    tailscale: {
+      magicDnsName: Effect.succeed(magicDnsName),
+      serve: (port: number, host: string) =>
+        fails
+          ? Effect.succeed(false)
+          : Effect.sync(() => calls.push(`serve ${port} -> ${host}:${port}`) > 0),
+      unserve: (port: number) => Effect.sync(() => void calls.push(`off ${port}`)),
+    } satisfies PreviewDirect.PreviewDirectTailscale,
+  };
+};
+
+it.effect("publishes on this machine's Tailscale name and removes only that route on close", () =>
+  Effect.gen(function* () {
+    const app = yield* upstream((_request, response) => response.end());
+    const fake = fakeTailscale("box.tail1.ts.net");
+    const { service } = yield* startService({ tailscale: fake.tailscale });
+    const opened = yield* service.open({
+      port: app.port,
+      baseUrl: "https://box.tail1.ts.net:8443/",
+      session: operator,
+    });
+    if (opened._tag !== "available") return yield* Effect.die("unavailable");
+    expect(opened.origin).toBe(`https://box.tail1.ts.net:${opened.listenerPort}`);
+    yield* service.open({
+      port: app.port,
+      baseUrl: "https://box.tail1.ts.net:8443/",
+      session: operator,
+    });
+    yield* service.close({ port: app.port });
+    expect(fake.calls).toEqual([
+      `serve ${opened.listenerPort} -> 127.0.0.1:${opened.listenerPort}`,
+      `off ${opened.listenerPort}`,
+    ]);
+  }),
+);
+
+it.effect.each([
+  {
+    case: "an https URL that is not this machine, such as T3 Connect",
+    baseUrl: "https://abc.connect.t3.codes/",
+    magicDnsName: "box.tail1.ts.net",
+    fails: false,
+    reason: "https-not-published",
+  },
+  {
+    case: "a Tailscale that will not publish",
+    baseUrl: "https://box.tail1.ts.net/",
+    magicDnsName: "box.tail1.ts.net",
+    fails: true,
+    reason: "publish-failed",
+  },
+])("falls back to the video view for $case", ({ baseUrl, magicDnsName, fails, reason }) =>
+  Effect.gen(function* () {
+    const app = yield* upstream((_request, response) => response.end());
+    const fake = fakeTailscale(magicDnsName, fails);
+    const { service } = yield* startService({ tailscale: fake.tailscale });
+    const opened = yield* service.open({ port: app.port, baseUrl, session: operator });
+    expect(opened).toEqual({ _tag: "unavailable", reason });
+    expect(fake.calls).toEqual([]);
+  }),
+);
+
+it.effect("serves the same host over plain http, as for localhost and LAN addresses", () =>
+  Effect.gen(function* () {
+    const app = yield* upstream((_request, response) => response.end());
+    const { service } = yield* startService();
+    const opened = yield* service.open({
+      port: app.port,
+      baseUrl: "http://127.0.0.1:3773/",
+      session: operator,
+    });
+    expect(opened).toMatchObject({ _tag: "available" });
+    if (opened._tag === "available") {
+      expect(opened.origin).toBe(`http://127.0.0.1:${opened.listenerPort}`);
+    }
+  }),
+);
+
+it.effect("injects into compressed HTML and lets the script past a nonce-only policy", () =>
+  Effect.gen(function* () {
+    const html = "<html><head><title>Z</title></head><body>zipped</body></html>";
+    const app = yield* upstream((_request, response) => {
+      response.setHeader("content-type", "text/html");
+      response.setHeader("content-encoding", "gzip");
+      response.setHeader(
+        "content-security-policy",
+        "script-src 'nonce-app'; frame-ancestors 'none'",
+      );
+      response.end(NodeZlib.gzipSync(html));
+    });
+    const { service } = yield* startService();
+    const entered = yield* enter(service, app.port);
+    const page = yield* entered.get("/");
+    const body = yield* Effect.promise(() => page.text());
+    const nonce = /nonce="([^"]+)"/u.exec(body)?.[1];
+    expect(body).toBe(
+      `<html><head><script src="/__t3/bootstrap.js" nonce="${nonce}"></script><title>Z</title></head><body>zipped</body></html>`,
+    );
+    expect(page.headers.get("content-security-policy")).toBe(
+      `script-src 'nonce-app' 'nonce-${nonce}', frame-ancestors ${PAGE_ORIGIN}`,
+    );
+  }),
+);
+
+it.effect("serves a bootstrap script that reports only to the framing T3 page", () =>
+  Effect.gen(function* () {
+    const app = yield* upstream((_request, response) => response.end());
+    const { service } = yield* startService();
+    const entered = yield* enter(service, app.port);
+    const script = yield* entered.get("/__t3/bootstrap.js");
+    const source = yield* Effect.promise(() => script.text());
+    expect(script.status).toBe(200);
+    expect(source).toContain(`const PARENT_ORIGIN = "${PAGE_ORIGIN}";`);
+    expect(source).toContain(`const APP_ORIGIN = "http://localhost:${app.port}";`);
+    expect(source).not.toContain('"*"');
+  }),
+);
+
+it.live(
+  "renders the proxied page in a real browser's iframe and reports its location to the T3 page",
+  () =>
+    Effect.gen(function* () {
+      const app = yield* upstream((request, response) => {
+        response.setHeader("content-type", "text/html");
+        response.setHeader("x-frame-options", "DENY");
+        response.end(
+          `<!doctype html><html><head><title>Page ${request.url}</title></head><body><h1>Rendered ${request.url}</h1></body></html>`,
+        );
+      });
+      const { service } = yield* startService();
+      // The T3 page: same machine, another port, so it is another origin of the same site.
+      let frameSrc = "";
+      const t3Page = yield* upstream((_request, response) => {
+        response.setHeader("content-type", "text/html");
+        response.end(`<!doctype html><iframe src="${frameSrc}"></iframe><script>
+          window.received = [];
+          addEventListener("message", (event) => window.received.push(event.data));
+        </script>`);
+      });
+      const pageOrigin = `http://localhost:${t3Page.port}`;
+      const opened = yield* service.open({
+        port: app.port,
+        baseUrl: pageOrigin,
+        session: operator,
+      });
+      if (opened._tag !== "available") return yield* Effect.die("unavailable");
+      const enterUrl = new URL(PREVIEW_DIRECT_ENTER_PATH, opened.origin);
+      enterUrl.searchParams.set("ticket", Redacted.value(opened.ticket));
+      enterUrl.searchParams.set("to", "/dashboard?tab=1");
+      enterUrl.searchParams.set("parent", pageOrigin);
+      frameSrc = enterUrl.href;
+
+      const browser = yield* Effect.acquireRelease(
+        Effect.promise(() => chromium.launch({ headless: true })),
+        (browser) => Effect.promise(() => browser.close()),
+      );
+      const page = yield* Effect.promise(() => browser.newPage());
+      yield* Effect.promise(() => page.goto(`${pageOrigin}/`));
+      const heading = page.frameLocator("iframe").locator("h1");
+      expect(yield* Effect.promise(() => heading.textContent())).toBe("Rendered /dashboard?tab=1");
+      const appUrl = `http://localhost:${app.port}`;
+      const reportOf = (path: string) =>
+        Effect.promise(() =>
+          page.waitForFunction(
+            `window.received.find((message) => message.url === ${JSON.stringify(appUrl + path)})`,
+          ),
+        ).pipe(Effect.flatMap((handle) => Effect.promise(() => handle.jsonValue())));
+      expect(yield* reportOf("/dashboard?tab=1")).toEqual({
+        type: "t3-preview:location",
+        url: `${appUrl}/dashboard?tab=1`,
+        title: "Page /dashboard?tab=1",
+        canGoBack: expect.any(Boolean),
+      });
+      yield* Effect.promise(() =>
+        page.evaluate(
+          `document.querySelector("iframe").contentWindow.postMessage(${JSON.stringify({
+            type: "t3-preview:navigate",
+            url: `${appUrl}/other`,
+          })}, "*")`,
+        ),
+      );
+      expect(yield* reportOf("/other")).toMatchObject({ title: "Page /other" });
+    }),
+);
