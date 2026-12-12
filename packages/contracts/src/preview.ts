@@ -378,6 +378,65 @@ export class PreviewStopLocalServerError extends Schema.TaggedError<PreviewStopL
   }
 }
 
+/** Paths a direct preview listener answers itself; it never forwards anything under `/__t3/`. */
+export const PREVIEW_DIRECT_ENTER_PATH = "/__t3/enter";
+export const PREVIEW_DIRECT_PING_PATH = "/__t3/ping";
+
+/**
+ * Opens (or reuses) this server's pass-through listener for a loopback port, so a browser can
+ * frame the real page. `baseUrl` is the environment URL the client already uses; the server only
+ * derives the listener's origin from it and never trusts it for anything else.
+ */
+export const PreviewDirectOpenInput = Schema.Struct({
+  port: LocalServerPort,
+  baseUrl: TrimmedNonEmptyString,
+});
+export type PreviewDirectOpenInput = typeof PreviewDirectOpenInput.Type;
+
+export const PreviewDirectUnavailableReason = Schema.Literals([
+  /** The preview tunnel setting or a managed policy turns loopback access off. */
+  "disabled",
+  /** An https environment URL other than this machine's Tailscale name, such as T3 Connect. */
+  "https-not-published",
+  /** `tailscale serve` refused to publish the listener. */
+  "publish-failed",
+  "invalid-base-url",
+]);
+export type PreviewDirectUnavailableReason = typeof PreviewDirectUnavailableReason.Type;
+
+export const PreviewDirectOpenResult = Schema.Union([
+  Schema.TaggedStruct("available", {
+    /** Load `${origin}${PREVIEW_DIRECT_ENTER_PATH}?ticket=…&to=/path&parent=<page origin>`. */
+    origin: TrimmedNonEmptyString,
+    listenerPort: LocalServerPort,
+    ticket: Schema.RedactedFromValue(TrimmedNonEmptyString),
+    expiresAt: Schema.DateTimeUtc,
+  }),
+  Schema.TaggedStruct("unavailable", { reason: PreviewDirectUnavailableReason }),
+]);
+export type PreviewDirectOpenResult = typeof PreviewDirectOpenResult.Type;
+
+export const PreviewDirectCloseInput = Schema.Struct({ port: LocalServerPort });
+export type PreviewDirectCloseInput = typeof PreviewDirectCloseInput.Type;
+
+export class PreviewDirectError extends Schema.TaggedError<PreviewDirectError>()(
+  "PreviewDirectError",
+  {
+    reason: Schema.Literals(["port-refused", "listen-failed"]),
+    port: Schema.Number,
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {
+  override get message() {
+    switch (this.reason) {
+      case "port-refused":
+        return `Port ${this.port} belongs to this T3 Code server.`;
+      case "listen-failed":
+        return `A preview listener for port ${this.port} could not be opened.`;
+    }
+  }
+}
+
 export const DiscoveredLocalServerList = Schema.Struct({
   servers: Schema.Array(DiscoveredLocalServer),
   scannedAt: Schema.String,

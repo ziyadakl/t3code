@@ -372,6 +372,10 @@ import {
   PreviewReportProfilesInput,
   PreviewStopLocalServerError,
   PreviewStopLocalServerInput,
+  PreviewDirectCloseInput,
+  PreviewDirectError,
+  PreviewDirectOpenInput,
+  PreviewDirectOpenResult,
   PreviewOpenInput,
   PreviewReportStatusInput,
   PreviewResizeInput,
@@ -632,6 +636,8 @@ export const WS_METHODS = {
   previewReportProfiles: "preview.reportProfiles",
   previewReportStatus: "preview.reportStatus",
   previewStopLocalServer: "preview.stopLocalServer",
+  previewDirectOpen: "preview.directOpen",
+  previewDirectClose: "preview.directClose",
 
   deviceConfigure: "device.configure",
   deviceList: "device.list",
@@ -2312,6 +2318,17 @@ const WsPreviewStopLocalServerRpc = Rpc.make(WS_METHODS.previewStopLocalServer, 
   error: Schema.Union([PreviewStopLocalServerError, EnvironmentAuthorizationError]),
 });
 
+const WsPreviewDirectOpenRpc = Rpc.make(WS_METHODS.previewDirectOpen, {
+  payload: PreviewDirectOpenInput,
+  success: PreviewDirectOpenResult,
+  error: Schema.Union([PreviewDirectError, EnvironmentAuthorizationError]),
+});
+
+const WsPreviewDirectCloseRpc = Rpc.make(WS_METHODS.previewDirectClose, {
+  payload: PreviewDirectCloseInput,
+  error: EnvironmentAuthorizationError,
+});
+
 const WsSubscribeDiscoveredLocalServersRpc = Rpc.make(WS_METHODS.subscribeDiscoveredLocalServers, {
   payload: Schema.Struct({
     configuredUrls: Schema.optional(ConfiguredLocalServerUrls),
@@ -3018,6 +3035,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribePreviewEventsRpc,
   WsSubscribeHtmlPreviewThemeRpc,
   WsPreviewStopLocalServerRpc,
+  WsPreviewDirectOpenRpc,
+  WsPreviewDirectCloseRpc,
   WsSubscribeDiscoveredLocalServersRpc,
   WsDeviceConfigureRpc,
   WsDeviceListRpc,
