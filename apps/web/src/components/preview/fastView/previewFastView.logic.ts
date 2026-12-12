@@ -1,3 +1,7 @@
+import {
+  asPreviewElementPick,
+  type PreviewElementPick,
+} from "@t3tools/client-runtime/preview/server-browser-stream";
 import { PREVIEW_DIRECT_ENTER_PATH } from "@t3tools/contracts";
 
 const FAST_VIEW_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -44,9 +48,20 @@ export interface FastViewLocation {
   readonly canGoForward: boolean | null;
 }
 
+export type FastViewMessage =
+  | { readonly type: "location"; readonly location: FastViewLocation }
+  | { readonly type: "pick"; readonly pick: PreviewElementPick }
+  | { readonly type: "pick-cancelled" };
+
+const httpUrl = (value: unknown) => {
+  const url = typeof value === "string" ? URL.parse(value) : null;
+  return url && (url.protocol === "http:" || url.protocol === "https:") ? url : null;
+};
+
 /**
- * The framed page's location report, or null for anything else. Only the fast view's own origin
- * and its own iframe window are trusted: any page can post to the T3 window.
+ * A message from the framed page, or null for anything else. Only the fast view's own origin
+ * and its own iframe window are trusted: any page can post to the T3 window. The page itself is
+ * untrusted too, so a pick is checked field by field.
  */
 export function acceptFastViewMessage(
   event: {
@@ -55,20 +70,36 @@ export function acceptFastViewMessage(
     readonly data: unknown;
   },
   expected: { readonly origin: string; readonly source: MessageEventSource | null },
-): FastViewLocation | null {
+): FastViewMessage | null {
   if (event.origin !== expected.origin || !event.source || event.source !== expected.source) {
     return null;
   }
   const data = event.data;
   if (typeof data !== "object" || data === null) return null;
   const message = data as Record<string, unknown>;
-  if (message.type !== "t3-preview:location" || typeof message.url !== "string") return null;
-  const url = URL.parse(message.url);
-  if (!url || (url.protocol !== "http:" && url.protocol !== "https:")) return null;
-  return {
-    url: message.url,
-    title: typeof message.title === "string" ? message.title : "",
-    canGoBack: typeof message.canGoBack === "boolean" ? message.canGoBack : null,
-    canGoForward: typeof message.canGoForward === "boolean" ? message.canGoForward : null,
-  };
+  switch (message.type) {
+    case "t3-preview:location": {
+      if (!httpUrl(message.url)) return null;
+      return {
+        type: "location",
+        location: {
+          url: message.url as string,
+          title: typeof message.title === "string" ? message.title : "",
+          canGoBack: typeof message.canGoBack === "boolean" ? message.canGoBack : null,
+          canGoForward: typeof message.canGoForward === "boolean" ? message.canGoForward : null,
+        },
+      };
+    }
+    case "t3-preview:pick": {
+      const pick = asPreviewElementPick(message.result);
+      // The comment's Page: line is the app's own address, never the fast view's listener.
+      const page = pick ? httpUrl(pick.pageUrl) : null;
+      if (!pick || !page || page.origin === expected.origin) return null;
+      return { type: "pick", pick };
+    }
+    case "t3-preview:pick-cancelled":
+      return { type: "pick-cancelled" };
+    default:
+      return null;
+  }
 }

@@ -243,7 +243,7 @@ export type PreviewCloseInput = typeof PreviewCloseInput.Type;
 
 /**
  * A crop of one element in a server tab, for a comment made in the direct preview, whose
- * cross-origin frame the client cannot read. `selector` is the pick's `location` trail.
+ * cross-origin frame the client cannot read. `selector` is the pick's unique selector.
  */
 export const PreviewElementScreenshotInput = Schema.Struct({
   threadId: ThreadId,

@@ -1,6 +1,7 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type {
   PreviewElementPick,
+  PreviewElementPickInput,
   PreviewElementPickResult,
 } from "@t3tools/client-runtime/preview/server-browser-stream";
 import type { ScopedThreadRef } from "@t3tools/contracts";
@@ -25,16 +26,56 @@ import { usePreviewCommentSender } from "./usePreviewCommentSender";
 
 const SENT_NOTICE_MS = 1_500;
 
+/** What Annotate needs from the view that draws the page: the video canvas or the fast view. */
+export interface PreviewPickSurface {
+  /** The fast view answers through `answer`; a streamed tab through its own `onElementPick`. */
+  readonly elementPick: (
+    input: PreviewElementPickInput,
+    answer: (result: PreviewElementPickResult) => void,
+  ) => void;
+  readonly focusPage: () => void;
+  /** Where the page shows, in client px, and its size in the units `pick.viewport` scales from. */
+  readonly frame: () => {
+    readonly rect: Box;
+    readonly width: number;
+    readonly height: number;
+  } | null;
+  /** Called as the pick arrives, while the page still shows the element. */
+  readonly screenshot: (pick: PreviewElementPick) => Promise<PreviewCommentScreenshot | null>;
+}
+
+/** The video view: a crop of the stream frame on the canvas. */
+export const streamPickSurface = (handle: ServerBrowserHandle | null): PreviewPickSurface | null =>
+  handle && {
+    elementPick: (input) => handle.elementPick(input),
+    focusPage: handle.focusPage,
+    frame: () => {
+      const canvas = handle.canvas();
+      return canvas
+        ? { rect: canvas.getBoundingClientRect(), width: canvas.width, height: canvas.height }
+        : null;
+    },
+    screenshot: (pick) => {
+      const canvas = handle.canvas();
+      return Promise.resolve(canvas ? cropStreamScreenshot(canvas, pick) : null);
+    },
+  };
+
+/** A comment whose crop may still be on its way from the server tab. */
+interface PendingComment extends Omit<PreviewComment, "screenshot"> {
+  readonly screenshot: Promise<PreviewCommentScreenshot | null>;
+}
+
 interface PickTarget {
   readonly id: string;
   readonly pick: PreviewElementPick;
-  readonly screenshot: PreviewCommentScreenshot | null;
+  readonly screenshot: Promise<PreviewCommentScreenshot | null>;
   readonly box: Box;
   readonly placement: CSSProperties;
 }
 
 interface PickSession {
-  readonly tabId: string;
+  readonly surfaceKey: string;
   /** Waiting for a click in the page; false once Escape or a navigation ends pick mode. */
   readonly armed: boolean;
   readonly target: PickTarget | null;
@@ -50,10 +91,10 @@ interface Draft {
 interface WaitingComment {
   /** The thread it was written in; the preview outlives a thread switch. */
   readonly threadKey: string;
-  readonly comment: PreviewComment;
+  readonly comment: PendingComment;
 }
 
-const commentFrom = (target: PickTarget, comment: string): PreviewComment => ({
+const commentFrom = (target: PickTarget, comment: string): PendingComment => ({
   id: target.id,
   pick: target.pick,
   screenshot: target.screenshot,
@@ -67,17 +108,20 @@ const commentFrom = (target: PickTarget, comment: string): PreviewComment => ({
  */
 export function useServerElementPick(input: {
   readonly threadRef: ScopedThreadRef;
-  readonly runtimeTabId: string | null;
-  readonly surfaceRef: RefObject<ServerBrowserHandle | null>;
+  /** The tab and the view drawing it; a pick belongs to one. Null turns Annotate off. */
+  readonly surfaceKey: string | null;
+  readonly surface: () => PreviewPickSurface | null;
+  /** Holds the overlay; the surface's frame is mapped into it. */
   readonly containerRef: RefObject<HTMLDivElement | null>;
 }) {
-  const { threadRef, runtimeTabId, surfaceRef, containerRef } = input;
+  const { threadRef, surfaceKey, surface, containerRef } = input;
   const gt = useGT();
   const sendComment = usePreviewCommentSender(threadRef);
   const [session, setSession] = useState<PickSession | null>(null);
-  const [sent, setSent] = useState<{ readonly tabId: string; readonly box: Box | null } | null>(
-    null,
-  );
+  const [sent, setSent] = useState<{
+    readonly surfaceKey: string;
+    readonly box: Box | null;
+  } | null>(null);
   const [queued, setQueued] = useState<ReadonlyArray<WaitingComment>>([]);
   const threadKey = scopedThreadKey(threadRef);
   const waiting = queued.filter((entry) => entry.threadKey === threadKey).map((e) => e.comment);
@@ -85,30 +129,31 @@ export function useServerElementPick(input: {
   const [draft, setDraft] = useState<Draft | null>(null);
   const deliveringRef = useRef(false);
   // The surface remounts per tab, and the old viewer's picker ends with it.
-  const live = session !== null && session.tabId === runtimeTabId ? session : null;
+  const live = session !== null && session.surfaceKey === surfaceKey ? session : null;
   const active = live?.armed === true;
 
-  const arm = () => {
+  const arm = (answer: (result: PreviewElementPickResult) => void) => {
     const id = randomUUID();
     pickIdRef.current = id;
-    surfaceRef.current?.elementPick({ type: "pickElement", id });
+    surface()?.elementPick({ type: "pickElement", id }, answer);
   };
 
   const toggle = () => {
-    if (!runtimeTabId) return;
+    if (!surfaceKey) return;
     if (active) {
       pickIdRef.current = null;
       setSession(null);
-      surfaceRef.current?.elementPick({ type: "cancelPick" });
+      surface()?.elementPick({ type: "cancelPick" }, onPick);
       return;
     }
-    setSession({ tabId: runtimeTabId, armed: true, target: live?.target ?? null });
-    arm();
-    surfaceRef.current?.focusPage();
+    setSession({ surfaceKey, armed: true, target: live?.target ?? null });
+    arm(onPick);
+    surface()?.focusPage();
   };
 
-  const onPick = (result: PreviewElementPickResult) => {
-    if (result.id !== pickIdRef.current || !runtimeTabId) return;
+  // Named, because each answer re-arms with itself.
+  const onPick = function onPick(result: PreviewElementPickResult) {
+    if (result.id !== pickIdRef.current || !surfaceKey) return;
     if (!result.pick) {
       pickIdRef.current = null;
       setSession((current) => (current?.target ? { ...current, armed: false } : null));
@@ -116,25 +161,18 @@ export function useServerElementPick(input: {
     }
     // The box is mid-send; this click waits for the next pick.
     if (deliveringRef.current) {
-      arm();
+      arm(onPick);
       return;
     }
     const pick = result.pick;
-    const canvas = surfaceRef.current?.canvas();
+    const current = surface();
+    const frame = current?.frame();
     const container = containerRef.current;
     const box =
-      canvas && container
-        ? pickedElementBox({
-            pick,
-            canvas: {
-              rect: canvas.getBoundingClientRect(),
-              width: canvas.width,
-              height: canvas.height,
-            },
-            container: container.getBoundingClientRect(),
-          })
+      frame && container
+        ? pickedElementBox({ pick, canvas: frame, container: container.getBoundingClientRect() })
         : null;
-    if (box && container && canvas) {
+    if (box && container && current) {
       // A click on the next element keeps the comment being written instead of dropping it.
       const unsent = live?.target && draft?.targetId === live.target.id ? draft : null;
       if (live?.target && unsent?.text.trim()) {
@@ -146,35 +184,39 @@ export function useServerElementPick(input: {
         height: container.clientHeight,
       });
       setSession({
-        tabId: runtimeTabId,
+        surfaceKey,
         armed: true,
         target: {
           id: result.id,
           pick,
-          screenshot: cropStreamScreenshot(canvas, pick),
+          screenshot: current.screenshot(pick).catch(() => null),
           box,
           placement,
         },
       });
     }
-    arm();
+    arm(onPick);
   };
 
-  const addToWaiting = (forThread: string, comment: PreviewComment) =>
+  const addToWaiting = (forThread: string, comment: PendingComment) =>
     setQueued((current) => [...current, { threadKey: forThread, comment }]);
 
   const closeBox = () => {
     setDraft(null);
     setSession((current) => (current?.armed ? { ...current, target: null } : null));
-    surfaceRef.current?.focusPage();
+    surface()?.focusPage();
   };
 
-  const deliver = async (comments: ReadonlyArray<PreviewComment>, box: Box | null) => {
+  const deliver = async (comments: ReadonlyArray<PendingComment>, box: Box | null) => {
     if (deliveringRef.current) return false;
     deliveringRef.current = true;
-    const failure = await sendComment(comments).finally(() => {
-      deliveringRef.current = false;
-    });
+    const failure = await Promise.all(
+      comments.map(async (comment) => ({ ...comment, screenshot: await comment.screenshot })),
+    )
+      .then(sendComment)
+      .finally(() => {
+        deliveringRef.current = false;
+      });
     if (failure !== null) {
       toastManager.add(
         stackedThreadToast({ type: "error", title: gt`Comment not sent`, description: failure }),
@@ -182,8 +224,8 @@ export function useServerElementPick(input: {
       return false;
     }
     setQueued((current) => current.filter((entry) => !comments.includes(entry.comment)));
-    if (runtimeTabId) {
-      const notice = { tabId: runtimeTabId, box };
+    if (surfaceKey) {
+      const notice = { surfaceKey, box };
       setSent(notice);
       window.setTimeout(
         () => setSent((current) => (current === notice ? null : current)),
@@ -205,8 +247,8 @@ export function useServerElementPick(input: {
   };
 
   const target = live?.target ?? null;
-  const sentNotice = sent !== null && sent.tabId === runtimeTabId && !target ? sent : null;
-  const tray = runtimeTabId !== null && waiting.length > 0 && !target;
+  const sentNotice = sent !== null && sent.surfaceKey === surfaceKey && !target ? sent : null;
+  const tray = surfaceKey !== null && waiting.length > 0 && !target;
   const overlay =
     target || sentNotice || tray ? (
       <div className="pointer-events-none absolute inset-0 z-30 overflow-hidden">

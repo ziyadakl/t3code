@@ -1,3 +1,7 @@
+import type {
+  PreviewElementPickInput,
+  PreviewElementPickResult,
+} from "@t3tools/client-runtime/preview/server-browser-stream";
 import {
   PREVIEW_DIRECT_PING_PATH,
   type PreviewDirectUnavailableReason,
@@ -78,6 +82,11 @@ export function usePreviewFastView(input: {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const lastLocationRef = useRef<{ readonly tabId: string; readonly url: string } | null>(null);
   const followedRef = useRef<string | null>(null);
+  // The frame's picker answers without ids; this is the one pick it was asked for.
+  const pickRef = useRef<{
+    readonly id: string;
+    readonly answer: (result: PreviewElementPickResult) => void;
+  } | null>(null);
   const [generation, setGeneration] = useState(0);
   // An address-bar jump to another port, until the server tab arrives there.
   const [request, setRequest] = useState<{
@@ -169,12 +178,33 @@ export function usePreviewFastView(input: {
       source: iframeRef.current?.contentWindow ?? null,
     });
     if (!next) return;
-    setReported({ key, location: next });
-    lastLocationRef.current = { tabId: runtimeTabId, url: next.url };
-    if (next.url === tabUrl || next.url === followedRef.current) return;
-    followedRef.current = next.url;
-    input.onFollow(next.url);
+    if (next.type !== "location") {
+      const armed = pickRef.current;
+      if (armed === null) return;
+      if (next.type === "pick-cancelled") pickRef.current = null;
+      armed.answer({ id: armed.id, pick: next.type === "pick" ? next.pick : null });
+      return;
+    }
+    const reportedLocation = next.location;
+    setReported({ key, location: reportedLocation });
+    lastLocationRef.current = { tabId: runtimeTabId, url: reportedLocation.url };
+    if (reportedLocation.url === tabUrl || reportedLocation.url === followedRef.current) return;
+    followedRef.current = reportedLocation.url;
+    input.onFollow(reportedLocation.url);
   });
+
+  const withdrawPick = useEffectEvent(() => {
+    const armed = pickRef.current;
+    if (armed === null) return;
+    pickRef.current = null;
+    armed.answer({ id: armed.id, pick: null });
+  });
+  const frameKey = ready ? key : null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a frame that reloads or goes away takes its armed picker with it
+  useEffect(() => {
+    if (frameKey === null) return;
+    return () => withdrawPick();
+  }, [frameKey]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- listens for the framed page's postMessage location reports
   useEffect(() => {
@@ -186,6 +216,19 @@ export function usePreviewFastView(input: {
   const post = (message: Record<string, unknown>) => {
     if (!ready) return;
     iframeRef.current?.contentWindow?.postMessage(message, ready.origin);
+  };
+
+  const elementPick = (
+    pickInput: PreviewElementPickInput,
+    answer: (result: PreviewElementPickResult) => void,
+  ) => {
+    if (pickInput.type === "pickElement") {
+      pickRef.current = { id: pickInput.id, answer };
+      post({ type: "t3-preview:pick-start" });
+      return;
+    }
+    pickRef.current = null;
+    post({ type: "t3-preview:pick-cancel" });
   };
 
   const navigate = (url: string) => {
@@ -259,6 +302,24 @@ export function usePreviewFastView(input: {
         className="absolute inset-0 h-full w-full border-0 bg-white"
       />
     ) : null,
+    /** Annotate's handle on the framed page, null while no frame shows. */
+    picker: ready
+      ? {
+          elementPick,
+          // Escape must reach the picker inside the frame.
+          focusPage: () => iframeRef.current?.focus(),
+          frame: () => {
+            const frame = iframeRef.current;
+            return frame
+              ? {
+                  rect: frame.getBoundingClientRect(),
+                  width: frame.clientWidth,
+                  height: frame.clientHeight,
+                }
+              : null;
+          },
+        }
+      : null,
     toggle,
     navigate,
     back: () => post({ type: "t3-preview:back" }),

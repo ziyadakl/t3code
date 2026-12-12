@@ -57,10 +57,31 @@ describe("acceptFastViewMessage", () => {
     canGoBack: true,
   };
 
-  it("accepts a location report from the framed page", () => {
+  const pick = {
+    pageUrl: "http://localhost:5173/a",
+    pageTitle: null,
+    tagName: "li",
+    label: "li.card",
+    location: "ul > li.card",
+    selector: "html > body > ul > li:nth-of-type(2)",
+    text: "Item",
+    html: "<li>Item</li>",
+    rect: { x: 1, y: 2, width: 3, height: 4 },
+    viewport: { width: 400, height: 300 },
+  };
+  const fromFrame = (data: unknown) => ({ origin: expected.origin, source: frame, data });
+
+  it("accepts a location report, a pick and a cancelled pick from the framed page", () => {
+    expect(acceptFastViewMessage(fromFrame(location), expected)).toEqual({
+      type: "location",
+      location: { url: "http://localhost:5173/a", title: "A", canGoBack: true, canGoForward: null },
+    });
     expect(
-      acceptFastViewMessage({ origin: expected.origin, source: frame, data: location }, expected),
-    ).toEqual({ url: "http://localhost:5173/a", title: "A", canGoBack: true, canGoForward: null });
+      acceptFastViewMessage(fromFrame({ type: "t3-preview:pick", result: pick }), expected),
+    ).toEqual({ type: "pick", pick });
+    expect(
+      acceptFastViewMessage(fromFrame({ type: "t3-preview:pick-cancelled" }), expected),
+    ).toEqual({ type: "pick-cancelled" });
   });
 
   it.each([
@@ -74,6 +95,14 @@ describe("acceptFastViewMessage", () => {
     [
       "a non-http url",
       { origin: expected.origin, source: frame, data: { ...location, url: "javascript:alert(1)" } },
+    ],
+    [
+      "a pick missing its rect",
+      fromFrame({ type: "t3-preview:pick", result: { ...pick, rect: null } }),
+    ],
+    [
+      "a pick on the listener's own address",
+      fromFrame({ type: "t3-preview:pick", result: { ...pick, pageUrl: `${expected.origin}/a` } }),
     ],
   ])("rejects %s", (_label, event) => {
     expect(acceptFastViewMessage(event, expected)).toBeNull();

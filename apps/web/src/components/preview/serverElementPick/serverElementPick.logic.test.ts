@@ -15,6 +15,7 @@ const pick = (overrides: Partial<PreviewElementPick> = {}): PreviewElementPick =
   tagName: "div",
   label: "div.card.featured",
   location: "main > section.pricing > div.card.featured",
+  selector: null,
   text: "Pro plan $29/mo Choose",
   html: '<div class="card featured">\n  <h3>Pro plan</h3>\n  <!-- 2 more children -->\n</div>',
   rect: { x: 100, y: 50, width: 200, height: 80 },

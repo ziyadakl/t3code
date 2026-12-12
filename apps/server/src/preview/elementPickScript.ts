@@ -141,6 +141,25 @@ export const ELEMENT_PICKER_SOURCE = String.raw`
     return segments.reverse().join(" > ");
   };
 
+  // Matches only this element, where the trail matches every repeated card. The server tab
+  // finds the element with it to crop a fast-view comment; the picker's own UI is not counted.
+  const uniqueSelector = (element) => {
+    const steps = [];
+    for (let el = element; el; el = el.parentElement) {
+      const name = CSS.escape(el.localName);
+      const parent = el.parentElement;
+      if (!parent) {
+        steps.push(name);
+        break;
+      }
+      const same = [...parent.children].filter(
+        (child) => child.localName === el.localName && !child.hasAttribute(UI_ATTR),
+      );
+      steps.push(same.length > 1 ? name + ":nth-of-type(" + (same.indexOf(el) + 1) + ")" : name);
+    }
+    return steps.reverse().join(" > ");
+  };
+
   const isHiddenInline = (el) => {
     if (el.hasAttribute("hidden")) return true;
     const style = el.getAttribute("style") || "";
@@ -376,6 +395,7 @@ export const ELEMENT_PICKER_SOURCE = String.raw`
         const rect = el.getBoundingClientRect();
         finish({
           ...describe(el),
+          selector: uniqueSelector(el),
           pageUrl: location.href,
           pageTitle: document.title || null,
           tagName: el.tagName.toLowerCase(),

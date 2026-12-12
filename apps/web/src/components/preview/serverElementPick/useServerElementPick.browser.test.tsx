@@ -10,7 +10,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 import type { ServerBrowserHandle } from "~/browser/ServerBrowserSurface";
 import { act, render } from "../../../../test/render";
-import { useServerElementPick } from "./useServerElementPick";
+import { streamPickSurface, useServerElementPick } from "./useServerElementPick";
 
 const mocks = vi.hoisted(() => ({
   startTurn: vi.fn(async (_input: unknown) => ({ _tag: "Success" as const, value: undefined })),
@@ -32,6 +32,7 @@ const pick = (label: string, rect: PreviewElementPick["rect"]): PreviewElementPi
   tagName: label.split(/[.#]/)[0]!,
   label,
   location: `main > ${label}`,
+  selector: null,
   text: "Pro",
   html: `<${label.split(/[.#]/)[0]}>Pro</${label.split(/[.#]/)[0]}>`,
   rect,
@@ -46,12 +47,11 @@ function Harness(props: {
   readonly onPageKey: () => void;
   readonly onAppKey: (key: string) => void;
 }) {
-  const surfaceRef = useRef(props.surface);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const pick = useServerElementPick({
     threadRef: props.threadRef ?? threadRef,
-    runtimeTabId: props.tabId ?? "tab-1",
-    surfaceRef,
+    surfaceKey: props.tabId ?? "tab-1",
+    surface: () => streamPickSurface(props.surface),
     containerRef,
   });
   props.onPick(pick.onPick);

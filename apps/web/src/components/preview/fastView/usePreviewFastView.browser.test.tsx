@@ -1,10 +1,19 @@
-import { EnvironmentId, ThreadId, type PreviewDirectOpenResult } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  PreviewTabId,
+  ThreadId,
+  type PreviewDirectOpenResult,
+} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Redacted from "effect/Redacted";
+import { useRef } from "react";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
+import "~/index.css";
 import { act, render } from "../../../../test/render";
+import { usePreviewElementScreenshot } from "../serverElementPick/usePreviewElementScreenshot";
+import { useServerElementPick } from "../serverElementPick/useServerElementPick";
 import { usePreviewFastView } from "./usePreviewFastView";
 
 const FRAME_ORIGIN = "http://127.0.0.1:10151";
@@ -12,15 +21,27 @@ const FRAME_ORIGIN = "http://127.0.0.1:10151";
 const mocks = vi.hoisted(() => ({
   directOpen: vi.fn(),
   directClose: vi.fn(async (_input: unknown) => ({ _tag: "Success" as const, value: undefined })),
+  elementScreenshot: vi.fn(),
+  startTurn: vi.fn(async (_input: unknown) => ({ _tag: "Success" as const, value: undefined })),
 }));
 vi.mock("~/state/use-atom-command", () => ({
   useAtomCommand: (command: { label: string }) =>
-    command.label.includes("direct-open") ? mocks.directOpen : mocks.directClose,
+    command.label.includes("direct-open")
+      ? mocks.directOpen
+      : command.label.includes("element-screenshot")
+        ? mocks.elementScreenshot
+        : mocks.directClose,
+}));
+vi.mock("~/state/use-orchestration-command", () => ({
+  useOrchestrationCommand: () => mocks.startTurn,
+}));
+vi.mock("~/state/entities", () => ({
+  useQuietThreadShell: () => ({ runtimeMode: "full-access", interactionMode: "default" }),
 }));
 
-const available = (): PreviewDirectOpenResult => ({
+const available = (origin = FRAME_ORIGIN): PreviewDirectOpenResult => ({
   _tag: "available",
-  origin: FRAME_ORIGIN,
+  origin,
   listenerPort: 10151,
   ticket: Redacted.make("ticket-1"),
   expiresAt: DateTime.makeUnsafe(0),
@@ -100,4 +121,173 @@ it("keeps the video view and says why when the listener is unavailable", async (
 
   await expect.element(page.getByLabelText("Fallback")).not.toHaveTextContent("");
   expect(page.getByTitle("Fast view").query()).toBeNull();
+});
+
+const threadRef = {
+  environmentId: EnvironmentId.make("env-1"),
+  threadId: ThreadId.make("thread-1"),
+};
+
+/** The fast view's frame drives Annotate, as PreviewView wires it. */
+function AnnotateHarness() {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const screenshot = usePreviewElementScreenshot(threadRef);
+  const fast = usePreviewFastView({
+    threadRef,
+    runtimeTabId: "tab-1",
+    tabUrl: "http://localhost:5173/list",
+    enabled: true,
+    baseUrl: "http://127.0.0.1:3773/",
+    onFollow: () => {},
+  });
+  const annotate = useServerElementPick({
+    threadRef,
+    surfaceKey: "tab-1",
+    surface: () =>
+      fast.picker && {
+        ...fast.picker,
+        screenshot: (pick) => screenshot(PreviewTabId.make("tab-1"), pick),
+      },
+    containerRef,
+  });
+  return (
+    <div>
+      <button type="button" aria-pressed={annotate.active} onClick={annotate.toggle}>
+        Annotate
+      </button>
+      <div ref={containerRef} style={{ position: "relative", width: 400, height: 300 }}>
+        {fast.frame}
+        {annotate.overlay}
+      </div>
+    </div>
+  );
+}
+
+const listPick = (overrides: Record<string, unknown> = {}) => ({
+  pageUrl: "http://localhost:5173/list",
+  pageTitle: "List",
+  tagName: "li",
+  label: "li.card",
+  location: "main > ul.list > li.card",
+  selector: "html > body > main > ul > li:nth-of-type(2)",
+  text: "Item",
+  html: '<li class="card">Item</li>',
+  rect: { x: 8, y: 96, width: 384, height: 80 },
+  viewport: { width: 400, height: 300 },
+  ...overrides,
+});
+
+it("annotates the framed page: picks only from that frame, crops on the server tab, sends the app's URL", async () => {
+  // The frame shares this origin so the test can hear what the T3 page posts into it.
+  using _fetch = setup(available(window.location.origin));
+  mocks.startTurn.mockClear();
+  mocks.elementScreenshot.mockReset();
+  mocks.elementScreenshot.mockResolvedValue({
+    _tag: "Success",
+    value: { dataUrl: "data:image/png;base64,iVBORw0KGgo=" },
+  });
+  await using _screen = await render(<AnnotateHarness />, { router: false });
+  const element = (await vi.waitFor(() => {
+    const frame = document.querySelector("iframe");
+    if (frame?.contentDocument?.readyState !== "complete") throw new Error("frame loading");
+    return frame;
+  })) as HTMLIFrameElement;
+  const frameWindow = element.contentWindow!;
+  const heard: unknown[] = [];
+  frameWindow.addEventListener("message", (event) => heard.push(event.data));
+  const box = page.getByRole("textbox", { name: "Comment on this element" });
+  const annotate = page.getByRole("button", { name: "Annotate" });
+
+  await annotate.click();
+  await vi.waitFor(() => expect(heard).toEqual([{ type: "t3-preview:pick-start" }]));
+  // Escape must reach the picker inside the frame.
+  expect(document.activeElement).toBe(element);
+
+  // Another origin, another window, or a malformed pick never opens the box.
+  await post({ type: "t3-preview:pick", result: listPick() }, "http://127.0.0.1:9999", frameWindow);
+  await post({ type: "t3-preview:pick", result: listPick() }, window.location.origin, window);
+  await post(
+    { type: "t3-preview:pick", result: listPick({ rect: "nope" }) },
+    window.location.origin,
+    frameWindow,
+  );
+  expect(box.query()).toBeNull();
+
+  await post({ type: "t3-preview:pick", result: listPick() }, window.location.origin, frameWindow);
+  await expect.element(box).toBeVisible();
+  await expect.element(page.getByText("li.card")).toBeVisible();
+  expect(mocks.elementScreenshot).toHaveBeenCalledWith({
+    environmentId: "env-1",
+    input: {
+      threadId: "thread-1",
+      tabId: "tab-1",
+      pageUrl: "http://localhost:5173/list",
+      selector: "html > body > main > ul > li:nth-of-type(2)",
+    },
+  });
+  // Pick mode stays on for the next element, as on video.
+  await vi.waitFor(() => expect(heard).toHaveLength(2));
+  await userEvent.type(box, "Make the second card blue{Enter}");
+
+  expect(mocks.startTurn).toHaveBeenCalledTimes(1);
+  const message = (
+    mocks.startTurn.mock.calls[0]![0] as {
+      input: {
+        message: {
+          attachments: ReadonlyArray<{ type: string; dataUrl: string }>;
+          context: { records: Array<{ kind: string }> };
+        };
+      };
+    }
+  ).input.message;
+  expect(message.attachments).toMatchObject([
+    { type: "image", dataUrl: "data:image/png;base64,iVBORw0KGgo=" },
+  ]);
+  expect(
+    message.context.records.filter((record) => record.kind === "preview-annotation"),
+  ).toMatchObject([
+    {
+      comment: "Make the second card blue",
+      pageUrl: "http://localhost:5173/list",
+      elements: [{ pageUrl: "http://localhost:5173/list" }],
+    },
+  ]);
+
+  // Escape in the frame ends pick mode; the button disarms a pick it started.
+  await post({ type: "t3-preview:pick-cancelled" }, window.location.origin, frameWindow);
+  await expect.element(annotate).toHaveAttribute("aria-pressed", "false");
+  await annotate.click();
+  await annotate.click();
+  await vi.waitFor(() =>
+    expect(heard.slice(-2)).toEqual([
+      { type: "t3-preview:pick-start" },
+      { type: "t3-preview:pick-cancel" },
+    ]),
+  );
+});
+
+it("sends a fast-view comment without an image when the server tab cannot crop it", async () => {
+  using _fetch = setup(available(window.location.origin));
+  mocks.startTurn.mockClear();
+  mocks.elementScreenshot.mockReset();
+  mocks.elementScreenshot.mockResolvedValue({ _tag: "Success", value: null });
+  await using _screen = await render(<AnnotateHarness />, { router: false });
+  const element = (await vi.waitFor(() => {
+    const frame = document.querySelector("iframe");
+    if (frame?.contentDocument?.readyState !== "complete") throw new Error("frame loading");
+    return frame;
+  })) as HTMLIFrameElement;
+
+  await page.getByRole("button", { name: "Annotate" }).click();
+  await post(
+    { type: "t3-preview:pick", result: listPick() },
+    window.location.origin,
+    element.contentWindow,
+  );
+  await userEvent.type(page.getByRole("textbox", { name: "Comment on this element" }), "Hi{Enter}");
+
+  expect(mocks.startTurn).toHaveBeenCalledTimes(1);
+  expect(mocks.startTurn.mock.calls[0]![0]).toMatchObject({
+    input: { message: { attachments: [] } },
+  });
 });

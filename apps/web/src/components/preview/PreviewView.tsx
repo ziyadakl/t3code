@@ -106,7 +106,8 @@ import { ServerBrowserSurface, type ServerBrowserHandle } from "~/browser/Server
 import { cn } from "~/lib/utils";
 import { useBrowserSurfaceStore } from "~/browser/browserSurfaceStore";
 import { usePreviewSession } from "./usePreviewSession";
-import { useServerElementPick } from "./serverElementPick/useServerElementPick";
+import { usePreviewElementScreenshot } from "./serverElementPick/usePreviewElementScreenshot";
+import { streamPickSurface, useServerElementPick } from "./serverElementPick/useServerElementPick";
 import { PreviewCommentsButton } from "./commentThreads/PreviewCommentsButton";
 import { ZoomIndicator } from "./ZoomIndicator";
 import { AgentBrowserCursor } from "./AgentBrowserCursor";
@@ -242,12 +243,7 @@ export function PreviewView({
   const serverOwnsRendering = snapshot?.runtime === "server";
   const serverSurfaceRef = useRef<ServerBrowserHandle | null>(null);
   const serverSurfaceBoxRef = useRef<HTMLDivElement | null>(null);
-  const serverPick = useServerElementPick({
-    threadRef,
-    runtimeTabId: isServerTab && canSendAnnotation ? runtimeTabId : null,
-    surfaceRef: serverSurfaceRef,
-    containerRef: serverSurfaceBoxRef,
-  });
+  const fastBoxRef = useRef<HTMLDivElement | null>(null);
   const [serverAspectRatio, setServerAspectRatio] = useState<number | null>(null);
   const [serverToolbarWidth, setServerToolbarWidth] = useState(0);
   const serverToolbarShown =
@@ -286,6 +282,25 @@ export function PreviewView({
     onFollow: followFastView,
   });
   const fastShowing = fastView.showing;
+  const elementScreenshot = usePreviewElementScreenshot(threadRef);
+  // The fast view's frame cannot be read here, so its crop comes from the server tab.
+  const serverPick = useServerElementPick({
+    threadRef,
+    surfaceKey:
+      isServerTab && canSendAnnotation && runtimeTabId
+        ? `${runtimeTabId}${fastShowing ? ":fast" : ""}`
+        : null,
+    surface: () =>
+      !fastShowing
+        ? streamPickSurface(serverSurfaceRef.current)
+        : fastView.picker && snapshot
+          ? {
+              ...fastView.picker,
+              screenshot: (pick) => elementScreenshot(snapshot.tabId, pick),
+            }
+          : null,
+    containerRef: fastShowing ? fastBoxRef : serverSurfaceBoxRef,
+  });
   const url = fastShowing ? (fastView.location?.url ?? tabUrl) : tabUrl;
   const loading = fastShowing
     ? fastView.location === null
@@ -1082,22 +1097,28 @@ export function PreviewView({
               : undefined
         }
         pickActive={pickActive || serverPick.active}
+        // The fast view is this viewer's own copy of the page, so it needs no control.
         pickDisabled={
-          !tabId || isUnreachable || fastShowing || (serverInputDisabled && !serverPick.active)
+          !tabId || isUnreachable || (!fastShowing && serverInputDisabled && !serverPick.active)
         }
         pickDisabledReason={
           isUnreachable
             ? gt`Page didn't load. Pick is unavailable until the page renders`
-            : fastShowing
-              ? gt`Switch to video to annotate this page`
-              : serverInputDisabled
-                ? gt`Take control of the page to annotate it`
-                : undefined
+            : !fastShowing && serverInputDisabled
+              ? gt`Take control of the page to annotate it`
+              : undefined
         }
         leadingActions={
           <>
             {fastView.available ? (
-              <PreviewFastViewToggle fast={fastView.fast} onToggle={fastView.toggle} />
+              <PreviewFastViewToggle
+                fast={fastView.fast}
+                onToggle={() => {
+                  // A pick armed in one view cannot finish in the other.
+                  if (serverPick.active) serverPick.toggle();
+                  fastView.toggle();
+                }}
+              />
             ) : null}
             {activeProfileId !== browserDefaults.profileId ? (
               <SharedTooltipTrigger
@@ -1197,10 +1218,13 @@ export function PreviewView({
                 // Stays connected under the empty state so a URL picked there reaches the page.
                 className="absolute inset-0 h-full w-full"
               />
-              {serverPick.overlay}
+              {fastShowing ? null : serverPick.overlay}
             </div>
             {fastView.frame && !showEmptyState && !isUnreachable ? (
-              <div className="absolute inset-0 z-30 bg-background">{fastView.frame}</div>
+              <div ref={fastBoxRef} className="absolute inset-0 z-30 bg-background">
+                {fastView.frame}
+                {fastShowing ? serverPick.overlay : null}
+              </div>
             ) : null}
           </>
         ) : runtimeTabId && snapshot && !showEmptyState ? (

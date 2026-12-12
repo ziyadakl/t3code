@@ -12,6 +12,8 @@ export interface PreviewElementPick {
   readonly label: string;
   /** The element-selector trail, such as `main > section.pricing > div.card`. */
   readonly location: string;
+  /** A CSS selector only this element matches; null from a picker that sends none. */
+  readonly selector: string | null;
   readonly text: string;
   /** Trimmed and pretty-printed; deep subtrees become `<!-- N more children -->`. */
   readonly html: string;
@@ -36,7 +38,7 @@ const isFiniteNumber = (value: unknown): value is number =>
 const asPick = (value: unknown): PreviewElementPick | null | undefined => {
   if (value === null) return null;
   if (typeof value !== "object") return undefined;
-  const { pageUrl, pageTitle, tagName, label, location, text, html, rect, viewport } =
+  const { pageUrl, pageTitle, tagName, label, location, selector, text, html, rect, viewport } =
     value as Record<string, unknown>;
   if (typeof pageUrl !== "string" || typeof tagName !== "string") return undefined;
   if (typeof label !== "string" || typeof location !== "string") return undefined;
@@ -55,12 +57,17 @@ const asPick = (value: unknown): PreviewElementPick | null | undefined => {
     tagName,
     label,
     location,
+    selector: typeof selector === "string" && selector !== "" ? selector : null,
     text,
     html,
     rect: { x, y, width, height },
     viewport: { width: viewportWidth, height: viewportHeight },
   };
 };
+
+/** A picked element from an untrusted sender, or null when it is not one. */
+export const asPreviewElementPick = (value: unknown): PreviewElementPick | null =>
+  asPick(value) ?? null;
 
 const decodePreviewElementPick = (
   message: Record<string, unknown>,

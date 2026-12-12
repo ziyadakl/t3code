@@ -28,6 +28,7 @@ import * as NodeWS from "@effect/platform-node/NodeWS";
 import * as SessionStore from "../auth/SessionStore.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
 import * as PreviewDirect from "./PreviewDirect.ts";
+import { captureElement } from "./ServerBrowserPage.ts";
 
 const PAGE_ORIGIN = "http://localhost:3773";
 
@@ -618,6 +619,7 @@ it.live("picks an element in the framed page for the T3 page only, with the app'
         tagName: "div",
         label: "div.card",
         location: "main > section.pricing > div.card",
+        selector: "html > body > main > section > div",
         text: "Pro plan Choose",
         html: `<div class="card" style="padding:24px">\n  <h3>Pro plan</h3>\n  <button id="choose">Choose</button>\n</div>`,
         rect,
@@ -643,5 +645,108 @@ it.live("picks an element in the framed page for the T3 page only, with the app'
     yield* Effect.promise(() => pickUi.first().waitFor({ state: "attached" }));
     yield* send({ type: "t3-preview:pick-cancel" });
     yield* Effect.promise(() => pickUi.first().waitFor({ state: "detached" }));
+  }),
+);
+
+it.live("gives identical list cards their own selectors, so the server tab crops the second", () =>
+  Effect.gen(function* () {
+    const app = yield* upstream((_request, response) => {
+      response.setHeader("content-type", "text/html");
+      response.setHeader("x-frame-options", "DENY");
+      response.end(`<!doctype html><html><head><title>List</title>
+<style>li { height: 80px; margin: 8px; } li:nth-child(1) { background: #00f } li:nth-child(2) { background: #f00 }</style>
+</head><body style="margin:0"><main><ul class="list" style="margin:0;padding:0;list-style:none">
+  <li class="card">Item</li>
+  <li class="card">Item</li>
+</ul></main></body></html>`);
+    });
+    const { service } = yield* startService();
+    let frameSrc = "";
+    const t3Page = yield* upstream((_request, response) => {
+      response.setHeader("content-type", "text/html");
+      response.end(`<!doctype html><body style="margin:0">
+          <iframe src="${frameSrc}" style="border:0;width:800px;height:600px;display:block"></iframe>
+          <script>
+          window.received = [];
+          addEventListener("message", (event) => window.received.push(event.data));
+        </script>`);
+    });
+    const pageOrigin = `http://localhost:${t3Page.port}`;
+    const opened = yield* service.open({ port: app.port, baseUrl: pageOrigin, session: operator });
+    if (opened._tag !== "available") return yield* Effect.die("unavailable");
+    const enterUrl = new URL(PREVIEW_DIRECT_ENTER_PATH, opened.origin);
+    enterUrl.searchParams.set("ticket", Redacted.value(opened.ticket));
+    enterUrl.searchParams.set("to", "/list");
+    enterUrl.searchParams.set("parent", pageOrigin);
+    frameSrc = enterUrl.href;
+
+    const browser = yield* Effect.acquireRelease(
+      Effect.promise(() => chromium.launch({ headless: true })),
+      (browser) => Effect.promise(() => browser.close()),
+    );
+    const page = yield* Effect.promise(() => browser.newPage());
+    yield* Effect.promise(() => page.goto(`${pageOrigin}/`));
+    const cards = page.frameLocator("iframe").first().locator("li.card");
+    yield* Effect.promise(() => cards.nth(1).waitFor());
+    const pickCard = Effect.fn(function* (index: number) {
+      const before = (yield* Effect.promise(() =>
+        page.evaluate(`window.received.filter((m) => m.type === "t3-preview:pick").length`),
+      )) as number;
+      yield* Effect.promise(() =>
+        page.evaluate(
+          `document.querySelector("iframe").contentWindow.postMessage({ type: "t3-preview:pick-start" }, "*")`,
+        ),
+      );
+      yield* Effect.promise(() =>
+        page
+          .frameLocator("iframe")
+          .first()
+          .locator("[data-t3-element-pick-ui]")
+          .first()
+          .waitFor({ state: "attached" }),
+      );
+      const box = (yield* Effect.promise(() => cards.nth(index).boundingBox()))!;
+      yield* Effect.promise(() => page.mouse.move(box.x + 4, box.y + 4));
+      yield* Effect.promise(() => page.mouse.click(box.x + 4, box.y + 4));
+      const handle = yield* Effect.promise(() =>
+        page.waitForFunction(
+          `window.received.filter((m) => m.type === "t3-preview:pick")[${before}]`,
+        ),
+      );
+      return (
+        (yield* Effect.promise(() => handle.jsonValue())) as {
+          result: { location: string; html: string; selector: string };
+        }
+      ).result;
+    });
+
+    const first = yield* pickCard(0);
+    const second = yield* pickCard(1);
+    // The trail and HTML cannot tell the cards apart; the selector can.
+    expect(second.location).toBe(first.location);
+    expect(second.html).toBe(first.html);
+    expect(first.selector).toBe("html > body > main > ul > li:nth-of-type(1)");
+    expect(second.selector).toBe("html > body > main > ul > li:nth-of-type(2)");
+
+    // The server tab shows the same page without the frame's bootstrap; the selector finds the
+    // second card there, which the trail cannot.
+    const tab = yield* Effect.promise(() => browser.newPage());
+    yield* Effect.promise(() => tab.goto(`http://127.0.0.1:${app.port}/list`));
+    const cdp = yield* Effect.promise(() => tab.context().newCDPSession(tab));
+    expect(yield* Effect.promise(() => captureElement(cdp, second.location))).toBe(null);
+    const png = yield* Effect.promise(() => captureElement(cdp, second.selector));
+    expect(png).not.toBe(null);
+    const center = yield* Effect.promise(() =>
+      tab.evaluate(`(async () => {
+        const image = new Image();
+        image.src = "data:image/png;base64,${png}";
+        await image.decode();
+        const canvas = new OffscreenCanvas(image.width, image.height);
+        const draw = canvas.getContext("2d");
+        draw.drawImage(image, 0, 0);
+        return [...draw.getImageData(image.width / 2, image.height / 2, 1, 1).data.slice(0, 3)];
+      })()`),
+    );
+    expect(center).toEqual([255, 0, 0]);
   }),
 );
