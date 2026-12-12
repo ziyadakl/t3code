@@ -159,19 +159,20 @@ export function cropStreamScreenshot(
  */
 export function pickedElementBox(input: {
   readonly pick: PreviewElementPick;
-  readonly canvas: { readonly rect: Box; readonly width: number; readonly height: number };
+  /** The video canvas or the fast view's iframe. */
+  readonly frame: { readonly rect: Box; readonly width: number; readonly height: number };
   readonly container: Box;
 }): Box | null {
-  const { pick, canvas, container } = input;
-  if (canvas.width < 1 || canvas.height < 1) return null;
+  const { pick, frame, container } = input;
+  if (frame.width < 1 || frame.height < 1) return null;
   if (pick.viewport.width <= 0 || pick.viewport.height <= 0) return null;
-  const fit = Math.min(canvas.rect.width / canvas.width, canvas.rect.height / canvas.height);
-  const frameWidth = canvas.width * fit;
-  const frameHeight = canvas.height * fit;
-  const scaleX = frameWidth / pick.viewport.width;
-  const scaleY = frameHeight / pick.viewport.height;
-  const originX = canvas.rect.left - container.left + (canvas.rect.width - frameWidth) / 2;
-  const originY = canvas.rect.top - container.top + (canvas.rect.height - frameHeight) / 2;
+  const fit = Math.min(frame.rect.width / frame.width, frame.rect.height / frame.height);
+  const shownWidth = frame.width * fit;
+  const shownHeight = frame.height * fit;
+  const scaleX = shownWidth / pick.viewport.width;
+  const scaleY = shownHeight / pick.viewport.height;
+  const originX = frame.rect.left - container.left + (frame.rect.width - shownWidth) / 2;
+  const originY = frame.rect.top - container.top + (frame.rect.height - shownHeight) / 2;
   return {
     left: originX + pick.rect.x * scaleX,
     top: originY + pick.rect.y * scaleY,

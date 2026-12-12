@@ -190,7 +190,7 @@ export function useServerElementPick(input: {
     const container = containerRef.current;
     const box =
       frame && container
-        ? pickedElementBox({ pick, canvas: frame, container: container.getBoundingClientRect() })
+        ? pickedElementBox({ pick, frame, container: container.getBoundingClientRect() })
         : null;
     if (box && container && current) {
       // A click on the next element keeps the comment being written instead of dropping it.

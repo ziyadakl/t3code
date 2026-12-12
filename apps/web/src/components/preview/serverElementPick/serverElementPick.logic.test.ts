@@ -36,7 +36,7 @@ describe("pickedElementBox", () => {
     expect(
       pickedElementBox({
         pick: pick(),
-        canvas: { rect: rect(20, 140, 1000, 600), width: 1600, height: 1200 },
+        frame: { rect: rect(20, 140, 1000, 600), width: 1600, height: 1200 },
         container: rect(20, 100, 1000, 640),
       }),
     ).toEqual({ left: 200, top: 90, width: 200, height: 80 });
