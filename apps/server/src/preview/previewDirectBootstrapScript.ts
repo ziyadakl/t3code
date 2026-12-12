@@ -1,7 +1,9 @@
+import { ELEMENT_PICKER_SOURCE } from "./elementPickScript.ts";
+
 // Served at /__t3/bootstrap.js by a direct preview listener and loaded first in every framed page.
-// It reports where the page is to the T3 page that frames it, and takes navigation orders back.
+// It talks only to the framing T3 page; URLs it reports are http://localhost:<port>/…, never the listener's.
+// The picker runs in the page's own world; its answer is untrusted comment text the T3 page validates.
 // A string, not Function#toString: the minified server build renames and wraps functions.
-// `url` is the app's own address (http://localhost:<port>/…), never the listener's.
 export const previewDirectBootstrapScript = (input: {
   /** The T3 page origin that framed this listener; the only origin messages go to or come from. */
   readonly parentOrigin: string;
@@ -17,11 +19,27 @@ export const previewDirectBootstrapScript = (input: {
     typeof navigation === "object" && navigation && "canGoBack" in navigation
       ? { canGoBack: navigation.canGoBack }
       : {};
+  const post = (message) => window.parent.postMessage(message, PARENT_ORIGIN);
   const report = () =>
-    window.parent.postMessage(
-      { type: "t3-preview:location", url: appUrl(), title: document.title, ...canGoBack() },
-      PARENT_ORIGIN,
-    );
+    post({ type: "t3-preview:location", url: appUrl(), title: document.title, ...canGoBack() });
+${ELEMENT_PICKER_SOURCE}
+  let picking = null;
+  const startPick = () => {
+    if (picking) picking.replaced = true;
+    const run = { replaced: false };
+    picking = run;
+    // The T3 page cannot style a cross-origin frame, so the crosshair it shows on video lives here.
+    const cursor = document.createElement("style");
+    cursor.setAttribute("data-t3-element-pick-ui", "");
+    cursor.textContent = "*{cursor:crosshair!important}";
+    document.documentElement.append(cursor);
+    startElementPick().then((pick) => {
+      cursor.remove();
+      if (picking === run) picking = null;
+      if (pick) post({ type: "t3-preview:pick", result: { ...pick, pageUrl: appUrl() } });
+      else if (!run.replaced) post({ type: "t3-preview:pick-cancelled" });
+    });
+  };
   for (const method of ["pushState", "replaceState"]) {
     const original = history[method];
     history[method] = function (...args) {
@@ -63,6 +81,15 @@ export const previewDirectBootstrapScript = (input: {
         return;
       case "t3-preview:reload":
         location.reload();
+        return;
+      case "t3-preview:pick-start":
+        startPick();
+        return;
+      case "t3-preview:pick-cancel":
+        if (picking) {
+          picking.replaced = true;
+          globalThis.__t3ElementPick?.cancel();
+        }
         return;
     }
   });

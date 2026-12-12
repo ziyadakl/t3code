@@ -445,7 +445,7 @@ it.effect("serves a bootstrap script that reports only to the framing T3 page", 
     expect(script.status).toBe(200);
     expect(source).toContain(`const PARENT_ORIGIN = "${PAGE_ORIGIN}";`);
     expect(source).toContain(`const APP_ORIGIN = "http://localhost:${app.port}";`);
-    expect(source).not.toContain('"*"');
+    expect(source).not.toMatch(/postMessage\([^)]*"\*"/u);
   }),
 );
 
@@ -514,4 +514,133 @@ it.live(
       );
       expect(yield* reportOf("/other")).toMatchObject({ title: "Page /other" });
     }),
+);
+
+it.live("picks an element in the framed page for the T3 page only, with the app's own URL", () =>
+  Effect.gen(function* () {
+    const app = yield* upstream((_request, response) => {
+      response.setHeader("content-type", "text/html");
+      response.setHeader("x-frame-options", "DENY");
+      response.end(`<!doctype html><html><head><title>Pricing</title></head><body>
+<main><section class="pricing"><div class="card" style="padding:24px">
+  <h3>Pro plan</h3><button id="choose">Choose</button>
+</div></section></main>
+<script>window.pageClicks = 0; addEventListener("click", () => window.pageClicks++);</script>
+</body></html>`);
+    });
+    const { service } = yield* startService();
+    let frameSrc = "";
+    let pageOrigin = "";
+    // Serves the T3 page at / and, on the other loopback name, a foreign page beside it.
+    const t3Page = yield* upstream((request, response) => {
+      response.setHeader("content-type", "text/html");
+      if (request.url === "/foreign") {
+        response.end(`<!doctype html><script>
+            parent.frames[0].postMessage({ type: "t3-preview:pick-start" }, "*");
+          </script>`);
+        return;
+      }
+      response.end(`<!doctype html><body style="margin:0">
+          <iframe src="${frameSrc}" style="border:0;width:800px;height:600px;display:block"></iframe>
+          <iframe id="foreign"></iframe><script>
+          window.received = [];
+          addEventListener("message", (event) => window.received.push(event.data));
+        </script>`);
+    });
+    pageOrigin = `http://localhost:${t3Page.port}`;
+    const opened = yield* service.open({ port: app.port, baseUrl: pageOrigin, session: operator });
+    if (opened._tag !== "available") return yield* Effect.die("unavailable");
+    const enterUrl = new URL(PREVIEW_DIRECT_ENTER_PATH, opened.origin);
+    enterUrl.searchParams.set("ticket", Redacted.value(opened.ticket));
+    enterUrl.searchParams.set("to", "/pricing?plan=pro");
+    enterUrl.searchParams.set("parent", pageOrigin);
+    frameSrc = enterUrl.href;
+
+    const browser = yield* Effect.acquireRelease(
+      Effect.promise(() => chromium.launch({ headless: true })),
+      (browser) => Effect.promise(() => browser.close()),
+    );
+    const page = yield* Effect.promise(() => browser.newPage());
+    yield* Effect.promise(() => page.goto(`${pageOrigin}/`));
+    const preview = page.frameLocator("iframe").first();
+    const card = preview.locator("div.card");
+    yield* Effect.promise(() => card.waitFor());
+    const frame = page.frames().find((candidate) => candidate.url().startsWith(opened.origin))!;
+    const pickUi = preview.locator("[data-t3-element-pick-ui]");
+    const send = (message: unknown) =>
+      Effect.promise(() =>
+        page.evaluate(
+          `document.querySelector("iframe").contentWindow.postMessage(${JSON.stringify(message)}, "*")`,
+        ),
+      );
+    const nextMessage = (type: string) =>
+      Effect.promise(() =>
+        page.waitForFunction(
+          `window.received.find((message) => message.type === ${JSON.stringify(type)})`,
+        ),
+      ).pipe(Effect.flatMap((handle) => Effect.promise(() => handle.jsonValue())));
+
+    // A frame on another origin asks first; the page logs it, and no picker appears.
+    yield* Effect.promise(() =>
+      frame.evaluate(
+        `window.seen = []; addEventListener("message", (event) => window.seen.push(event.origin));`,
+      ),
+    );
+    const foreignOrigin = `http://127.0.0.1:${t3Page.port}`;
+    yield* Effect.promise(() =>
+      page.evaluate(
+        `document.getElementById("foreign").src = ${JSON.stringify(`${foreignOrigin}/foreign`)}`,
+      ),
+    );
+    yield* Effect.promise(() =>
+      frame.waitForFunction(`window.seen.includes(${JSON.stringify(foreignOrigin)})`),
+    );
+    expect(yield* Effect.promise(() => pickUi.count())).toBe(0);
+
+    yield* send({ type: "t3-preview:pick-start" });
+    yield* Effect.promise(() => pickUi.first().waitFor({ state: "attached" }));
+    const box = (yield* Effect.promise(() => card.boundingBox()))!;
+    yield* Effect.promise(() => page.mouse.move(box.x + 4, box.y + 4));
+    yield* Effect.promise(() => page.mouse.click(box.x + 4, box.y + 4));
+    const picked = yield* nextMessage("t3-preview:pick");
+    const rect = yield* Effect.promise(() =>
+      frame.evaluate(`(() => {
+          const { x, y, width, height } = document.querySelector("div.card").getBoundingClientRect();
+          return { x, y, width, height };
+        })()`),
+    );
+    expect(picked).toEqual({
+      type: "t3-preview:pick",
+      result: {
+        pageUrl: `http://localhost:${app.port}/pricing?plan=pro`,
+        pageTitle: "Pricing",
+        tagName: "div",
+        label: "div.card",
+        location: "main > section.pricing > div.card",
+        text: "Pro plan Choose",
+        html: `<div class="card" style="padding:24px">\n  <h3>Pro plan</h3>\n  <button id="choose">Choose</button>\n</div>`,
+        rect,
+        viewport: { width: 800, height: 600 },
+      },
+    });
+    expect(yield* Effect.promise(() => frame.evaluate("window.pageClicks"))).toBe(0);
+    expect(yield* Effect.promise(() => pickUi.count())).toBe(0);
+
+    // Escape inside the frame ends the next pick, and the T3 page hears it. The picker swallows
+    // presses, so a click never focuses the frame; the T3 page focuses it, as it does the video.
+    yield* send({ type: "t3-preview:pick-start" });
+    yield* Effect.promise(() => pickUi.first().waitFor({ state: "attached" }));
+    yield* Effect.promise(() => page.evaluate(`document.querySelector("iframe").focus()`));
+    yield* Effect.promise(() => page.keyboard.press("Escape"));
+    expect(yield* nextMessage("t3-preview:pick-cancelled")).toEqual({
+      type: "t3-preview:pick-cancelled",
+    });
+    expect(yield* Effect.promise(() => pickUi.count())).toBe(0);
+
+    // The T3 page can disarm a pick it started.
+    yield* send({ type: "t3-preview:pick-start" });
+    yield* Effect.promise(() => pickUi.first().waitFor({ state: "attached" }));
+    yield* send({ type: "t3-preview:pick-cancel" });
+    yield* Effect.promise(() => pickUi.first().waitFor({ state: "detached" }));
+  }),
 );
