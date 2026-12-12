@@ -190,6 +190,10 @@ it.effect("serves a page that forbids framing so a browser can frame it", () =>
         "content-security-policy",
         "default-src 'self'; frame-ancestors 'self'; img-src *",
       );
+      response.setHeader(
+        "content-security-policy-report-only",
+        "frame-ancestors 'self'; img-src 'self'; report-uri /csp",
+      );
       response.end("<!doctype html><html><head><title>Dash</title></head><body>hi</body></html>");
     });
     const { service } = yield* startService();
@@ -203,6 +207,9 @@ it.effect("serves a page that forbids framing so a browser can frame it", () =>
     const policies = page.headers.get("content-security-policy") ?? "";
     expect(policies).toContain("default-src 'self'; img-src *");
     expect(policies).not.toContain("frame-ancestors 'self'");
+    expect(page.headers.get("content-security-policy-report-only")).toBe(
+      "img-src 'self'; report-uri /csp",
+    );
     expect(yield* Effect.promise(() => page.text())).toBe(
       '<!doctype html><html><head><script src="/__t3/bootstrap.js"></script><title>Dash</title></head><body>hi</body></html>',
     );
@@ -625,16 +632,27 @@ it.effect("serves a bootstrap script that reports only to the framing T3 page", 
 );
 
 it.live(
-  "renders the proxied page in a real browser's iframe and reports its location to the T3 page",
+  "renders the proxied page in a real browser's iframe, connects its HMR socket, and reports its location",
   () =>
     Effect.gen(function* () {
-      const app = yield* upstream((request, response) => {
-        response.setHeader("content-type", "text/html");
-        response.setHeader("x-frame-options", "DENY");
-        response.end(
-          `<!doctype html><html><head><title>Page ${request.url}</title></head><body><h1>Rendered ${request.url}</h1></body></html>`,
-        );
-      });
+      const sockets = new NodeWS.WebSocketServer({ noServer: true });
+      const app = yield* upstream(
+        (request, response) => {
+          response.setHeader("content-type", "text/html");
+          response.setHeader("x-frame-options", "DENY");
+          response.end(
+            `<!doctype html><html><head><title>Page ${request.url}</title></head><body><h1>Rendered ${request.url}</h1><p id="hmr"></p><script>
+              const hmr = new WebSocket(location.origin.replace("http", "ws") + "/hmr");
+              hmr.onopen = () => hmr.send("ping");
+              hmr.onmessage = (event) => { document.getElementById("hmr").textContent = event.data; };
+            </script></body></html>`,
+          );
+        },
+        (request, socket, head) =>
+          sockets.handleUpgrade(request, socket, head, (client) =>
+            client.on("message", (data) => client.send(`echo:${String(data)}`)),
+          ),
+      );
       const { service } = yield* startService();
       // The T3 page: same machine, another port, so it is another origin of the same site.
       let frameSrc = "";
@@ -666,6 +684,8 @@ it.live(
       yield* Effect.promise(() => page.goto(`${pageOrigin}/`));
       const heading = page.frameLocator("iframe").locator("h1");
       expect(yield* Effect.promise(() => heading.textContent())).toBe("Rendered /dashboard?tab=1");
+      const hmrReply = page.frameLocator("iframe").locator("#hmr", { hasText: "echo:" });
+      expect(yield* Effect.promise(() => hmrReply.textContent())).toBe("echo:ping");
       const appUrl = `http://localhost:${app.port}`;
       const reportOf = (path: string) =>
         Effect.promise(() =>
