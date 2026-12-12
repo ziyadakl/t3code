@@ -15,13 +15,13 @@ export const previewDirectBootstrapScript = (input: {
   const PARENT_ORIGIN = ${JSON.stringify(input.parentOrigin)};
   const APP_ORIGIN = ${JSON.stringify(input.appOrigin)};
   const appUrl = () => APP_ORIGIN + location.pathname + location.search + location.hash;
-  const canGoBack = () =>
+  const historyState = () =>
     typeof navigation === "object" && navigation && "canGoBack" in navigation
-      ? { canGoBack: navigation.canGoBack }
+      ? { canGoBack: navigation.canGoBack, canGoForward: navigation.canGoForward }
       : {};
   const post = (message) => window.parent.postMessage(message, PARENT_ORIGIN);
   const report = () =>
-    post({ type: "t3-preview:location", url: appUrl(), title: document.title, ...canGoBack() });
+    post({ type: "t3-preview:location", url: appUrl(), title: document.title, ...historyState() });
 ${ELEMENT_PICKER_SOURCE}
   let picking = null;
   const startPick = () => {
