@@ -3781,8 +3781,35 @@ const make = Effect.gen(function* () {
     let settleTimer: ReturnType<typeof setTimeout> | null = null;
     let viewerClosed = false;
     let liveFrameGeneration = 0;
-    let maxWidth = Math.max(1, Math.round(input.maxWidth));
-    let maxHeight = Math.max(1, Math.round(input.maxHeight));
+    let requestedWidth = Math.max(1, Math.round(input.maxWidth));
+    let requestedHeight = Math.max(1, Math.round(input.maxHeight));
+    // The page renders at scale 1, so frames larger than its viewport only add bytes.
+    const fitFrameCap = () => {
+      const page = tab.desktop ? tab.desktopViewport : tab.page.viewportSize();
+      return {
+        width: Math.min(requestedWidth, page?.width ?? requestedWidth),
+        height: Math.min(requestedHeight, page?.height ?? requestedHeight),
+      };
+    };
+    let { width: maxWidth, height: maxHeight } = fitFrameCap();
+    const refitFrameCap = async () => {
+      const next = fitFrameCap();
+      if (viewerClosed || (next.width === maxWidth && next.height === maxHeight)) return;
+      maxWidth = next.width;
+      maxHeight = next.height;
+      if (streamPaused) return;
+      const currentStreamGeneration = streamGeneration;
+      const generationBeforeStart = liveFrameGeneration;
+      await startScreencast();
+      if (
+        !viewerClosed &&
+        !streamPaused &&
+        streamGeneration === currentStreamGeneration &&
+        liveFrameGeneration === generationBeforeStart
+      ) {
+        void pushStill(false);
+      }
+    };
     const startScreencast = () => {
       screencastParams = screencastParams.then(async () => {
         if (tab.capturing > 0 || streamPaused || viewerClosed) return;
@@ -3868,6 +3895,7 @@ const make = Effect.gen(function* () {
       selectPress: null,
       selectMenu: null,
       push: (next) => {
+        if (next._tag === "viewport") void refitFrameCap();
         // Dropped frames must still release Chromium.
         if (Queue.offerUnsafe(output, next)) return;
         if (next._tag === "frame") {
@@ -4039,24 +4067,10 @@ const make = Effect.gen(function* () {
     );
     const setFrameCap: ServerBrowserViewer["setFrameCap"] = Effect.fn("ServerBrowser.setFrameCap")(
       (nextWidth: number, nextHeight: number) =>
-        Effect.promise(async () => {
-          nextWidth = Math.max(1, Math.round(nextWidth));
-          nextHeight = Math.max(1, Math.round(nextHeight));
-          if (viewerClosed || (nextWidth === maxWidth && nextHeight === maxHeight)) return;
-          maxWidth = nextWidth;
-          maxHeight = nextHeight;
-          if (streamPaused) return;
-          const currentStreamGeneration = streamGeneration;
-          const generationBeforeStart = liveFrameGeneration;
-          await startScreencast();
-          if (
-            !viewerClosed &&
-            !streamPaused &&
-            streamGeneration === currentStreamGeneration &&
-            liveFrameGeneration === generationBeforeStart
-          ) {
-            void pushStill(false);
-          }
+        Effect.promise(() => {
+          requestedWidth = Math.max(1, Math.round(nextWidth));
+          requestedHeight = Math.max(1, Math.round(nextHeight));
+          return refitFrameCap();
         }),
     );
     return {

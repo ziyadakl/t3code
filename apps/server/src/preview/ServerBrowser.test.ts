@@ -1333,6 +1333,51 @@ it.effect("caps oversized viewer stills to the viewer's negotiated bounds withou
   ).pipe(Effect.provide(layer)),
 );
 
+it.effect("caps screencast frames at the page's viewport size", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { browser, tabId } = yield* ready;
+      yield* browser.attachViewer({
+        ...viewerInput(tabId, false),
+        maxWidth: 2560,
+        maxHeight: 1600,
+      });
+      const session = contexts[0]!.sessions.at(-1)!;
+      expect(session.send).toHaveBeenCalledWith(
+        "Page.startScreencast",
+        expect.objectContaining({ maxWidth: 1280, maxHeight: 800 }),
+      );
+    }),
+  ).pipe(Effect.provide(layer)),
+);
+
+it.effect("restarts the screencast only when the frame size it allows changes", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { browser, tabId } = yield* ready;
+      const viewer = yield* browser.attachViewer({
+        ...viewerInput(tabId, true),
+        maxWidth: 2560,
+        maxHeight: 1600,
+      });
+      yield* viewer.input({ type: "takeControl" });
+      const session = contexts[0]!.sessions.at(-1)!;
+      const starts = () =>
+        session.send.mock.calls
+          .filter(([method]) => method === "Page.startScreencast")
+          .map(([, params]) => params);
+      session.send.mockClear();
+
+      yield* viewer.setFrameCap(2800, 1800);
+      expect(starts()).toEqual([]);
+
+      yield* viewer.input({ type: "resize", width: 1000, height: 700 });
+      yield* Effect.promise(() => vi.waitFor(() => expect(starts()).toHaveLength(1)));
+      expect(starts()[0]).toMatchObject({ maxWidth: 1000, maxHeight: 700 });
+    }),
+  ).pipe(Effect.provide(layer)),
+);
+
 it.effect("keeps one screencast running through sustained motion", () =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -1794,10 +1839,10 @@ it.effect("a new frame cap restarts the screencast for the same viewer, which ke
       yield* Queue.clear(viewer.output);
       viewerCdp.send.mockClear();
 
-      yield* viewer.setFrameCap(1920, 1200);
+      yield* viewer.setFrameCap(960, 600);
       expect(viewerCdp.send).toHaveBeenCalledWith(
         "Page.startScreencast",
-        expect.objectContaining({ maxWidth: 1920, maxHeight: 1200 }),
+        expect.objectContaining({ maxWidth: 960, maxHeight: 600 }),
       );
       expect(
         (yield* Queue.clear(viewer.output)).filter(
