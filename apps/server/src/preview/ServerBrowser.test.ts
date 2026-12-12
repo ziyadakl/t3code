@@ -3195,6 +3195,76 @@ it.live("a click on a native select offers its options to the viewer and takes i
   ).pipe(Effect.provide(layer)),
 );
 
+it.live("screenshots a picked element only while the server tab shows the picked page", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const chromiumBrowser = yield* Effect.acquireRelease(
+        Effect.promise(() => chromium.launch({ headless: true })),
+        (launched) => Effect.promise(() => launched.close()),
+      );
+      const context = yield* Effect.promise(() => chromiumBrowser.newContext());
+      yield* Effect.promise(() =>
+        context.route("http://127.0.0.1:4321/**", (route) =>
+          route.fulfill({
+            contentType: "text/html",
+            body: `<body style="margin:0;height:3000px">
+              <main><section class="pricing">
+                <div class="card" style="position:absolute;left:50px;top:700px;width:200px;height:100px;background:#f00"></div>
+              </section></main>
+              <ul><li>a</li><li>b</li></ul>
+            </body>`,
+          }),
+        ),
+      );
+      realContextOverride = context;
+      const { browser, tabId } = yield* ready;
+      const page = context.pages()[0]!;
+      yield* Effect.promise(() => page.goto("http://127.0.0.1:4321/pricing?plan=pro"));
+      yield* Effect.promise(() => page.evaluate("scrollTo(0, 600)"));
+      const shoot = (pageUrl: string, selector: string) =>
+        browser.elementScreenshot({
+          threadId: scope.thread.threadId,
+          tabId,
+          pageUrl,
+          selector,
+        });
+
+      // The fast view reports the app as localhost; the tab may have opened it as 127.0.0.1.
+      const shot = yield* shoot(
+        "http://localhost:4321/pricing?plan=pro",
+        "main > section.pricing > div.card",
+      );
+      expect(shot?.dataUrl.startsWith("data:image/png;base64,")).toBe(true);
+      const decoded = yield* Effect.promise(() =>
+        chromiumBrowser.newPage().then((viewer) =>
+          viewer.evaluate(`(async () => {
+            const image = new Image();
+            image.src = ${JSON.stringify(shot!.dataUrl)};
+            await image.decode();
+            const canvas = new OffscreenCanvas(image.width, image.height);
+            const draw = canvas.getContext("2d");
+            draw.drawImage(image, 0, 0);
+            const [r, g, b] = draw.getImageData(image.width / 2, image.height / 2, 1, 1).data;
+            return { width: image.width, height: image.height, center: [r, g, b] };
+          })()`),
+        ),
+      );
+      // The card plus 8px on each side, as the video view crops it, at the page's pixel ratio.
+      const ratio = (yield* Effect.promise(() => page.evaluate("devicePixelRatio"))) as number;
+      expect(decoded).toEqual({ width: 216 * ratio, height: 116 * ratio, center: [255, 0, 0] });
+
+      expect(yield* shoot("http://localhost:4321/other", "main > section.pricing > div.card")).toBe(
+        null,
+      );
+      expect(
+        yield* shoot("http://localhost:4322/pricing?plan=pro", "main > section.pricing > div.card"),
+      ).toBe(null);
+      // Two matches could be the wrong element, so none is sent.
+      expect(yield* shoot("http://localhost:4321/pricing?plan=pro", "li")).toBe(null);
+    }),
+  ).pipe(Effect.provide(layer)),
+);
+
 it.effect("a desktop tab reports the size the desktop draws after a resize", () =>
   Effect.scoped(
     Effect.gen(function* () {

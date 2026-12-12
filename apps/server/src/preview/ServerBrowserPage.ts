@@ -607,6 +607,13 @@ export const captureViewport = async (
     readonly maxWidth?: number;
     readonly maxHeight?: number;
     readonly timeoutMs?: number;
+    /** Document CSS px. */
+    readonly clip?: {
+      readonly x: number;
+      readonly y: number;
+      readonly width: number;
+      readonly height: number;
+    };
   },
 ) => {
   const timeoutMs = options.timeoutMs ?? SCREENSHOT_TIMEOUT_MS;
@@ -614,6 +621,7 @@ export const captureViewport = async (
   const capture = cdp.send("Page.captureScreenshot", {
     format: options.format,
     ...(options.quality === undefined ? {} : { quality: options.quality }),
+    ...(options.clip === undefined ? {} : { clip: { ...options.clip, scale: 1 } }),
   });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const expired = new Promise<never>((_, reject) => {
@@ -709,6 +717,47 @@ const shrinkPng = (cdp: CDPSession, png: string, scale: number) => {
     Math.round(size.width * scale),
     Math.round(size.height * scale),
   );
+};
+
+const ELEMENT_SCREENSHOT_PADDING_PX = 8;
+const ELEMENT_SCREENSHOT_MAX_SIDE = 1200;
+
+/** The one element `selector` matches, with a margin, within the viewport, in document px. */
+const ELEMENT_CLIP = `function (selector, padding) {
+  let matches;
+  try {
+    matches = document.querySelectorAll(selector);
+  } catch {
+    return null;
+  }
+  if (matches.length !== 1) return null;
+  const rect = matches[0].getBoundingClientRect();
+  const left = Math.max(0, rect.left - padding);
+  const top = Math.max(0, rect.top - padding);
+  const right = Math.min(innerWidth, rect.right + padding);
+  const bottom = Math.min(innerHeight, rect.bottom + padding);
+  if (right - left < 1 || bottom - top < 1) return null;
+  return { x: left + visualViewport.pageLeft, y: top + visualViewport.pageTop, width: right - left, height: bottom - top };
+}`;
+
+/** A PNG of the element, cropped as the video view crops a pick, or null when it is not on screen. */
+export const captureElement = async (cdp: CDPSession, selector: string) => {
+  const { frameTree } = await cdp.send("Page.getFrameTree");
+  const { executionContextId } = await cdp.send("Page.createIsolatedWorld", {
+    frameId: frameTree.frame.id,
+    worldName: "t3-preview-screenshot",
+  });
+  const { result, exceptionDetails } = await cdp.send("Runtime.callFunctionOn", {
+    functionDeclaration: ELEMENT_CLIP,
+    executionContextId,
+    arguments: [{ value: selector }, { value: ELEMENT_SCREENSHOT_PADDING_PX }],
+    returnByValue: true,
+  });
+  if (exceptionDetails || !result.value) return null;
+  const png = await captureViewport(cdp, { format: "png", clip: result.value });
+  const size = pngSize(png);
+  const scale = ELEMENT_SCREENSHOT_MAX_SIDE / Math.max(size.width, size.height);
+  return scale < 1 ? shrinkPng(cdp, png, scale) : png;
 };
 
 type SnapshotInput = {
