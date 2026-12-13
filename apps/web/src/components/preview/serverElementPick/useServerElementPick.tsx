@@ -104,8 +104,8 @@ const commentFrom = (target: PickTarget, comment: string): PendingComment => ({
 
 /**
  * Annotate on a streamed tab: the button arms a picker inside the page, each click there opens
- * a comment box here, and pick mode re-arms until a send, a closed box, Escape in the page or
- * the button again.
+ * a comment box here, and pick mode re-arms until a send, Escape in the page or the button
+ * again. Closing the box keeps pick mode on.
  * Added comments wait in a tray and go out as one message with the next send.
  */
 export function useServerElementPick(input: {
@@ -225,14 +225,14 @@ export function useServerElementPick(input: {
     answerRef.current = answerPick;
   });
 
-  /** Add: the box goes, and pick mode stays for the next element. */
-  const clearBox = () => {
+  /** Add or a closed box: the box goes, and pick mode stays for the next element. */
+  const closeBox = () => {
     setDraft(null);
     setSession((current) => (current?.armed ? { ...current, target: null } : null));
     surface()?.focusPage();
   };
 
-  /** A send or a closed box ends pick mode; Annotate starts the next one. */
+  /** A send ends pick mode; Annotate starts the next one. */
   const endPicking = () => {
     setDraft(null);
     setSession(null);
@@ -277,7 +277,7 @@ export function useServerElementPick(input: {
 
   const addFromBox = (target: PickTarget, comment: string) => {
     addToWaiting(threadKey, commentFrom(target, comment));
-    clearBox();
+    closeBox();
   };
 
   const target = live?.target ?? null;
@@ -307,7 +307,7 @@ export function useServerElementPick(input: {
               onAdd={(comment) => addFromBox(target, comment)}
               comment={draft?.targetId === target.id ? draft.text : ""}
               onCommentChange={(text) => setDraft({ targetId: target.id, threadKey, text })}
-              onClose={endPicking}
+              onClose={closeBox}
             />
           </>
         ) : null}

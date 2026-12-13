@@ -153,7 +153,7 @@ it("arms the page, sends comments as annotation chips with mode auto, and batche
   await pickNext("h3", { x: 10, y: 300, width: 40, height: 20 });
   await userEvent.type(box(), "draft{Escape}");
   expect(box().query()).toBeNull();
-  await page.getByRole("button", { name: "Annotate" }).click();
+  // Closing the box keeps pick mode on; the next element opens a new box.
   await pickNext("p.price", { x: 10, y: 400, width: 40, height: 20 });
   await expect.element(page.getByRole("button", { name: "Send all (2)" })).toBeVisible();
   await userEvent.type(box(), "Bigger price{Enter}");
@@ -214,7 +214,6 @@ it("keeps a half-written comment when another element is picked, and waiting com
     harness({ environmentId: EnvironmentId.make("env-1"), threadId: ThreadId.make("thread-2") }),
   );
   expect(page.getByText("1 comment ready").query()).toBeNull();
-  await page.getByRole("button", { name: "Annotate" }).click();
   await pickNext("button#choose");
   await userEvent.type(box(), "Other thread{Enter}");
   expect(mocks.startTurn).toHaveBeenCalledTimes(1);
@@ -266,7 +265,7 @@ it("keeps a half-written comment waiting when the view switches", async () => {
   expect(mocks.startTurn).toHaveBeenCalledTimes(1);
 });
 
-it("ends pick mode once a comment is sent or its box closes, and Annotate starts a new pick", async () => {
+it("ends pick mode once a comment is sent, keeps it when the box closes, and Annotate starts a new pick", async () => {
   mocks.startTurn.mockClear();
   const elementPick = vi.fn<ServerBrowserHandle["elementPick"]>();
   const surface = {
@@ -303,13 +302,15 @@ it("ends pick mode once a comment is sent or its box closes, and Annotate starts
   expect(elementPick).toHaveBeenLastCalledWith({ type: "cancelPick" });
   await expect.element(annotate).toHaveAttribute("aria-pressed", "false");
 
-  // Annotate again is a fresh pick; closing its box ends that one too.
+  // Annotate again is a fresh pick; closing its box keeps that one armed for the next element.
   await annotate.click();
   await expect.element(annotate).toHaveAttribute("aria-pressed", "true");
   await pickNext("p.price");
   await userEvent.type(box, "never mind{Escape}");
   expect(box.query()).toBeNull();
-  expect(elementPick).toHaveBeenLastCalledWith({ type: "cancelPick" });
-  await expect.element(annotate).toHaveAttribute("aria-pressed", "false");
+  expect(elementPick).not.toHaveBeenLastCalledWith({ type: "cancelPick" });
+  await expect.element(annotate).toHaveAttribute("aria-pressed", "true");
+  await pickNext("h3");
+  await expect.element(box).toBeVisible();
   expect(mocks.startTurn).toHaveBeenCalledTimes(1);
 });
