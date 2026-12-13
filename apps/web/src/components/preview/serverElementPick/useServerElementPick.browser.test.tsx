@@ -10,7 +10,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 import type { ServerBrowserHandle } from "~/browser/ServerBrowserSurface";
 import { act, render } from "../../../../test/render";
-import { useServerElementPick } from "./useServerElementPick";
+import { streamPickSurface, useServerElementPick } from "./useServerElementPick";
 
 const mocks = vi.hoisted(() => ({
   startTurn: vi.fn(async (_input: unknown) => ({ _tag: "Success" as const, value: undefined })),
@@ -32,6 +32,7 @@ const pick = (label: string, rect: PreviewElementPick["rect"]): PreviewElementPi
   tagName: label.split(/[.#]/)[0]!,
   label,
   location: `main > ${label}`,
+  selector: null,
   text: "Pro",
   html: `<${label.split(/[.#]/)[0]}>Pro</${label.split(/[.#]/)[0]}>`,
   rect,
@@ -46,12 +47,11 @@ function Harness(props: {
   readonly onPageKey: () => void;
   readonly onAppKey: (key: string) => void;
 }) {
-  const surfaceRef = useRef(props.surface);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const pick = useServerElementPick({
     threadRef: props.threadRef ?? threadRef,
-    runtimeTabId: props.tabId ?? "tab-1",
-    surfaceRef,
+    surfaceKey: props.tabId ?? "tab-1",
+    surface: () => streamPickSurface(props.surface),
     containerRef,
   });
   props.onPick(pick.onPick);
@@ -59,6 +59,9 @@ function Harness(props: {
     <div onKeyDown={(event) => props.onAppKey(`${event.shiftKey ? "Shift+" : ""}${event.key}`)}>
       <button type="button" onClick={pick.toggle}>
         Annotate
+      </button>
+      <button type="button" onClick={pick.stop}>
+        Switch view
       </button>
       <div ref={containerRef} style={{ position: "relative", width: 800, height: 600 }}>
         {/* Stands in for the stream's own key field, which alone forwards keys to the page. */}
@@ -220,4 +223,39 @@ it("keeps a half-written comment when another element is picked, and waiting com
 
   await screen.rerender(harness(threadRef));
   await expect.element(page.getByText("1 comment ready")).toBeVisible();
+});
+
+it("keeps a half-written comment waiting when the view switches", async () => {
+  mocks.startTurn.mockClear();
+  const elementPick = vi.fn<ServerBrowserHandle["elementPick"]>();
+  const surface = {
+    elementPick,
+    focusPage: vi.fn(),
+    canvas: () => document.querySelector("canvas"),
+  } as unknown as ServerBrowserHandle;
+  let deliver: (result: PreviewElementPickResult) => void = () => {};
+  await using _screen = await render(
+    <Harness
+      surface={surface}
+      onPick={(handler) => (deliver = handler)}
+      onPageKey={vi.fn()}
+      onAppKey={vi.fn()}
+    />,
+    { router: false },
+  );
+  const box = page.getByRole("textbox", { name: "Comment on this element" });
+
+  await page.getByRole("button", { name: "Annotate" }).click();
+  const request = elementPick.mock.calls.at(-1)![0] as { id: string };
+  await act(() =>
+    deliver({ id: request.id, pick: pick("h3", { x: 10, y: 10, width: 40, height: 20 }) }),
+  );
+  await userEvent.type(box, "Half written");
+  await page.getByRole("button", { name: "Switch view" }).click();
+
+  expect(box.query()).toBeNull();
+  await expect.element(page.getByText("1 comment ready")).toBeVisible();
+  expect(elementPick).toHaveBeenLastCalledWith({ type: "cancelPick" });
+  await page.getByRole("button", { name: "Send all" }).click();
+  expect(mocks.startTurn).toHaveBeenCalledTimes(1);
 });

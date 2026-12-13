@@ -134,12 +134,15 @@ describe("ServerBrowserContexts", () => {
     expect(a).toBe(reused);
     expect(new Set([a, b, privateContext]).size).toBe(3);
     expect(launches.launch).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ executablePath: "/test/chromium-launcher" }),
+      expect.objectContaining({
+        executablePath: "/test/chromium-launcher",
+        args: expect.arrayContaining(["--force-device-scale-factor=1"]),
+      }),
     );
     expect(launches.persistent).not.toHaveBeenCalled();
     expect(browser.newContext).toHaveBeenCalledWith({
       viewport: { width: 1280, height: 800 },
-      deviceScaleFactor: 2,
+      deviceScaleFactor: 1,
     });
     await pool.close();
     expect(browser.close).toHaveBeenCalledTimes(1);

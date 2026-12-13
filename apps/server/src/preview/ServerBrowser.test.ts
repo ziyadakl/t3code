@@ -45,6 +45,7 @@ import * as PreviewBrowser from "./PreviewBrowser.ts";
 import { SessionControl } from "./SessionControl.ts";
 
 vi.mock("./ServerBrowserContexts.ts", () => ({
+  RENDER_SCALE: 1,
   presentAsChrome: async () => {},
   ServerBrowserContexts: class {
     private readonly onClose: ((context: BrowserContext) => void) | undefined;
@@ -1333,58 +1334,52 @@ it.effect("caps oversized viewer stills to the viewer's negotiated bounds withou
   ).pipe(Effect.provide(layer)),
 );
 
-it.effect(
-  "downscales sustained non-scroll high-FPS motion and restores crisp quality on settle",
-  () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const { browser, tabId } = yield* ready;
-        const viewer = yield* browser.attachViewer(viewerInput(tabId, false));
-        const session = contexts[0]!.sessions.at(-1)!;
-        yield* Stream.fromQueue(viewer.output).pipe(
-          Stream.filter((item) => item._tag === "frame"),
-          Stream.runHead,
-        );
-        session.send.mockClear();
-        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-        yield* Effect.addFinalizer(() => Effect.sync(() => vi.useRealTimers()));
-
-        for (const sessionId of [1, 2, 3, 4]) {
-          session.emit("Page.screencastFrame", {
-            data: Buffer.from(`anim-${sessionId}`).toString("base64"),
-            sessionId,
-            metadata: {},
-          });
-          yield* Effect.promise(() => vi.advanceTimersByTimeAsync(33));
-        }
-
-        const screencastCalls = () =>
-          session.send.mock.calls
-            .filter(([method]) => method === "Page.startScreencast")
-            .map(([, params]) => params);
-        expect(screencastCalls()).toContainEqual({
-          format: "jpeg",
-          quality: 50,
-          maxWidth: 640,
-          maxHeight: 400,
-        });
-
-        yield* Effect.promise(() => vi.advanceTimersByTimeAsync(205));
-        yield* Effect.promise(() => vi.advanceTimersByTimeAsync(1));
-        expect(screencastCalls().at(-1)).toEqual({
-          format: "jpeg",
-          quality: 70,
-          maxWidth: 1280,
-          maxHeight: 800,
-        });
-        expect(
-          session.send.mock.calls.some(([method]) => method === "Page.captureScreenshot"),
-        ).toBe(true);
-      }),
-    ).pipe(Effect.provide(layer)),
+it.effect("caps screencast frames at the page's viewport size", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { browser, tabId } = yield* ready;
+      yield* browser.attachViewer({
+        ...viewerInput(tabId, false),
+        maxWidth: 2560,
+        maxHeight: 1600,
+      });
+      const session = contexts[0]!.sessions.at(-1)!;
+      expect(session.send).toHaveBeenCalledWith(
+        "Page.startScreencast",
+        expect.objectContaining({ maxWidth: 1280, maxHeight: 800 }),
+      );
+    }),
+  ).pipe(Effect.provide(layer)),
 );
 
-it.effect("pushes a crisp still when motion exits on slowdown and the page goes idle", () =>
+it.effect("restarts the screencast only when the frame size it allows changes", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { browser, tabId } = yield* ready;
+      const viewer = yield* browser.attachViewer({
+        ...viewerInput(tabId, true),
+        maxWidth: 2560,
+        maxHeight: 1600,
+      });
+      yield* viewer.input({ type: "takeControl" });
+      const session = contexts[0]!.sessions.at(-1)!;
+      const starts = () =>
+        session.send.mock.calls
+          .filter(([method]) => method === "Page.startScreencast")
+          .map(([, params]) => params);
+      session.send.mockClear();
+
+      yield* viewer.setFrameCap(2800, 1800);
+      expect(starts()).toEqual([]);
+
+      yield* viewer.input({ type: "resize", width: 1000, height: 700 });
+      yield* Effect.promise(() => vi.waitFor(() => expect(starts()).toHaveLength(1)));
+      expect(starts()[0]).toMatchObject({ maxWidth: 1000, maxHeight: 700 });
+    }),
+  ).pipe(Effect.provide(layer)),
+);
+
+it.effect("keeps one screencast running through sustained motion", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const { browser, tabId } = yield* ready;
@@ -1394,58 +1389,24 @@ it.effect("pushes a crisp still when motion exits on slowdown and the page goes 
         Stream.filter((item) => item._tag === "frame"),
         Stream.runHead,
       );
-      yield* Queue.clear(viewer.output);
       session.send.mockClear();
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
       yield* Effect.addFinalizer(() => Effect.sync(() => vi.useRealTimers()));
 
-      const emitAndAck = Effect.fnUntraced(function* (sessionId: number, advanceMs: number) {
+      for (const sessionId of [1, 2, 3, 4, 5, 6, 7, 8]) {
         session.emit("Page.screencastFrame", {
-          data: Buffer.from(`slowdown-${sessionId}`).toString("base64"),
+          data: Buffer.from(`anim-${sessionId}`).toString("base64"),
           sessionId,
           metadata: {},
         });
-        const item = yield* Stream.fromQueue(viewer.output).pipe(
-          Stream.filter((entry) => entry._tag === "frame"),
-          Stream.runHead,
-        );
-        if (Option.isSome(item)) yield* Effect.forkScoped(item.value.ack);
-        yield* Effect.promise(() => vi.advanceTimersByTimeAsync(advanceMs));
-      });
+        yield* Effect.promise(() => vi.advanceTimersByTimeAsync(33));
+      }
+      yield* Effect.promise(() => vi.advanceTimersByTimeAsync(400));
 
-      // Enter downscaled motion with zero frames in flight so mayHaveDropped stays false.
-      yield* emitAndAck(1, 35);
-      yield* emitAndAck(2, 35);
-      yield* emitAndAck(3, 190);
-      yield* emitAndAck(4, 190);
-      const screencastCalls = () =>
-        session.send.mock.calls
-          .filter(([method]) => method === "Page.startScreencast")
-          .map(([, params]) => params);
-      expect(screencastCalls()).toContainEqual({
-        format: "jpeg",
-        quality: 50,
-        maxWidth: 640,
-        maxHeight: 400,
-      });
-
-      // Frame 5 arrives as motion slows (<= 2 frames in window), restoring scale=1 while still delivering a 0.5x frame.
-      yield* emitAndAck(5, 1);
-      expect(screencastCalls().at(-1)).toEqual({
-        format: "jpeg",
-        quality: 70,
-        maxWidth: 1280,
-        maxHeight: 800,
-      });
-      expect(session.send.mock.calls.some(([method]) => method === "Page.captureScreenshot")).toBe(
-        false,
+      const restarts = session.send.mock.calls.filter(
+        ([method]) => method === "Page.startScreencast" || method === "Page.stopScreencast",
       );
-
-      // Page goes idle after frame 5: settle must still capture a crisp still.
-      yield* Effect.promise(() => vi.advanceTimersByTimeAsync(205));
-      expect(session.send.mock.calls.some(([method]) => method === "Page.captureScreenshot")).toBe(
-        true,
-      );
+      expect(restarts).toEqual([]);
     }),
   ).pipe(Effect.provide(layer)),
 );
@@ -1879,10 +1840,10 @@ it.effect("a new frame cap restarts the screencast for the same viewer, which ke
       yield* Queue.clear(viewer.output);
       viewerCdp.send.mockClear();
 
-      yield* viewer.setFrameCap(1920, 1200);
+      yield* viewer.setFrameCap(960, 600);
       expect(viewerCdp.send).toHaveBeenCalledWith(
         "Page.startScreencast",
-        expect.objectContaining({ maxWidth: 1920, maxHeight: 1200 }),
+        expect.objectContaining({ maxWidth: 960, maxHeight: 600 }),
       );
       expect(
         (yield* Queue.clear(viewer.output)).filter(
@@ -2098,12 +2059,14 @@ it.effect.each(["before-settle", "after-settle"] as const)(
         vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date", "performance"] });
         yield* Effect.addFinalizer(() => Effect.sync(() => vi.useRealTimers()));
 
-        const emitAndAck = Effect.fnUntraced(function* (id: number, label: string) {
+        const emit = (id: number, label: string) =>
           viewerCdp!.emit("Page.screencastFrame", {
             data: Buffer.from(label).toString("base64"),
             sessionId: id,
             metadata: {},
           });
+        const emitAndAck = Effect.fnUntraced(function* (id: number, label: string) {
+          emit(id, label);
           const item = yield* Stream.fromQueue(viewer.output).pipe(
             Stream.filter((entry) => entry._tag === "frame"),
             Stream.runHead,
@@ -2113,9 +2076,11 @@ it.effect.each(["before-settle", "after-settle"] as const)(
           return item;
         });
 
-        // 4 rapid frames enter motion mode so settle will capture a crisp still.
-        for (let id = 1; id <= 4; id += 1) {
-          yield* emitAndAck(id, `motion-${id}`);
+        // A frame that arrives while another is unacked may hide a dropped one, so settle recaptures.
+        emit(1, "overlap-1");
+        emit(2, "overlap-2");
+        for (const item of yield* Queue.takeAll(viewer.output)) {
+          if (item._tag === "frame") yield* Effect.forkScoped(item.ack);
         }
         // Settle timer fires and begins the first crisp-recovery capture (blocked in shrink).
         yield* Effect.promise(() => vi.advanceTimersByTimeAsync(205));
@@ -3226,6 +3191,92 @@ it.live("a click on a native select offers its options to the viewer and takes i
       expect(yield* chosen()).toEqual({ value: "Three", events: "" });
       yield* viewer.input({ type: "selectMenu", id: offers[0]!.id, index: 0 });
       expect(yield* chosen()).toEqual({ value: "One", events: "input change " });
+    }),
+  ).pipe(Effect.provide(layer)),
+);
+
+it.live("screenshots a picked element only while the server tab shows the picked page", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const chromiumBrowser = yield* Effect.acquireRelease(
+        Effect.promise(() => chromium.launch({ headless: true })),
+        (launched) => Effect.promise(() => launched.close()),
+      );
+      const context = yield* Effect.promise(() => chromiumBrowser.newContext());
+      yield* Effect.promise(() =>
+        context.route("http://127.0.0.1:4321/**", (route) =>
+          route.fulfill({
+            contentType: "text/html",
+            body: `<body style="margin:0;height:3000px">
+              <main><section class="pricing">
+                <div class="card" style="position:absolute;left:50px;top:700px;width:200px;height:100px;background:#f00;font-size:8px;text-transform:uppercase">Pro
+                  plan</div>
+              </section></main>
+              <ul><li>a</li><li>b</li></ul>
+            </body>`,
+          }),
+        ),
+      );
+      realContextOverride = context;
+      const { browser, tabId } = yield* ready;
+      const page = context.pages()[0]!;
+      yield* Effect.promise(() => page.goto("http://127.0.0.1:4321/pricing?plan=pro"));
+      yield* Effect.promise(() => page.evaluate("scrollTo(0, 600)"));
+      const shoot = (
+        pageUrl: string,
+        selector: string,
+        element: { readonly tagName: string; readonly text: string } = {
+          tagName: "div",
+          text: "Pro plan",
+        },
+      ) =>
+        browser.elementScreenshot({
+          threadId: scope.thread.threadId,
+          tabId,
+          pageUrl,
+          selector,
+          ...element,
+        });
+
+      // The fast view reports the app as localhost; the tab may have opened it as 127.0.0.1.
+      const shot = yield* shoot(
+        "http://localhost:4321/pricing?plan=pro",
+        "main > section.pricing > div.card",
+      );
+      expect(shot?.dataUrl.startsWith("data:image/png;base64,")).toBe(true);
+      const decoded = yield* Effect.promise(() =>
+        chromiumBrowser.newPage().then((viewer) =>
+          viewer.evaluate(`(async () => {
+            const image = new Image();
+            image.src = ${JSON.stringify(shot!.dataUrl)};
+            await image.decode();
+            const canvas = new OffscreenCanvas(image.width, image.height);
+            const draw = canvas.getContext("2d");
+            draw.drawImage(image, 0, 0);
+            const [r, g, b] = draw.getImageData(image.width / 2, image.height / 2, 1, 1).data;
+            return { width: image.width, height: image.height, center: [r, g, b] };
+          })()`),
+        ),
+      );
+      // The card plus 8px on each side, as the video view crops it, at the page's pixel ratio.
+      const ratio = (yield* Effect.promise(() => page.evaluate("devicePixelRatio"))) as number;
+      expect(decoded).toEqual({ width: 216 * ratio, height: 116 * ratio, center: [255, 0, 0] });
+
+      expect(yield* shoot("http://localhost:4321/other", "main > section.pricing > div.card")).toBe(
+        null,
+      );
+      expect(
+        yield* shoot("http://localhost:4322/pricing?plan=pro", "main > section.pricing > div.card"),
+      ).toBe(null);
+      // Two matches could be the wrong element, so none is sent.
+      expect(yield* shoot("http://localhost:4321/pricing?plan=pro", "li")).toBe(null);
+      // The server tab is its own copy of the page; one match that is not the picked element is
+      // not sent either.
+      const card = "main > section.pricing > div.card";
+      const proPage = "http://localhost:4321/pricing?plan=pro";
+      expect(yield* shoot(proPage, card, { tagName: "section", text: "Pro plan" })).toBe(null);
+      expect(yield* shoot(proPage, card, { tagName: "div", text: "Basic plan" })).toBe(null);
+      expect(yield* shoot(proPage, card, { tagName: "div", text: "" })).not.toBe(null);
     }),
   ).pipe(Effect.provide(layer)),
 );

@@ -1,8 +1,8 @@
-// Runs in an isolated world of a streamed tab's page, so page script can neither see nor break it.
 // Location, text and trimmed HTML are byte-for-byte github.com/ziyadakl/element-selector (lib/*.js).
 // A string, not Function#toString: the minified server build renames and wraps functions.
-// Resolves to one pick (those parts, page, label, rect, viewport), or null on cancel.
-export const ELEMENT_PICK_SCRIPT = String.raw`(() => {
+// Statements that define `startElementPick()`, which resolves to one pick (those parts, page,
+// label, rect, viewport), or null on cancel. Streamed tabs and the direct preview share it.
+export const ELEMENT_PICKER_SOURCE = String.raw`
   const UI_ATTR = "data-t3-element-pick-ui";
   const GENERATED_CLASS_RE = /^(ng-|_ng|css-[a-z0-9]{4,}$|sc-[A-Za-z0-9]+$)/;
   const GENERATED_ID_RE = /^(base-ui-|radix-|headlessui-|mui-|react-aria-|:r|_r_)|^[a-f0-9]{12,}$/i;
@@ -139,6 +139,25 @@ export const ELEMENT_PICK_SCRIPT = String.raw`(() => {
       current = current.parentElement;
     }
     return segments.reverse().join(" > ");
+  };
+
+  // Matches only this element, where the trail matches every repeated card. The server tab
+  // finds the element with it to crop a fast-view comment; the picker's own UI is not counted.
+  const uniqueSelector = (element) => {
+    const steps = [];
+    for (let el = element; el; el = el.parentElement) {
+      const name = CSS.escape(el.localName);
+      const parent = el.parentElement;
+      if (!parent) {
+        steps.push(name);
+        break;
+      }
+      const same = [...parent.children].filter(
+        (child) => child.localName === el.localName && !child.hasAttribute(UI_ATTR),
+      );
+      steps.push(same.length > 1 ? name + ":nth-of-type(" + (same.indexOf(el) + 1) + ")" : name);
+    }
+    return steps.reverse().join(" > ");
   };
 
   const isHiddenInline = (el) => {
@@ -294,118 +313,126 @@ export const ELEMENT_PICK_SCRIPT = String.raw`(() => {
     return { location, text, html: serializeNode(clone, "  ", "", 400) ?? "" };
   };
 
-  const previous = globalThis.__t3ElementPick;
-  if (previous) previous.cancel();
+  const startElementPick = () => {
+    const previous = globalThis.__t3ElementPick;
+    if (previous) previous.cancel();
 
-  return new Promise((resolve) => {
-    let done = false;
-    let current = null;
-    let trail = [];
-    const outline = document.createElement("div");
-    const label = document.createElement("div");
-    outline.setAttribute(UI_ATTR, "");
-    label.setAttribute(UI_ATTR, "");
-    outline.style.cssText =
-      "position:fixed;box-sizing:border-box;border:2px solid #4f46e5;background:rgba(79,70,229,0.1);pointer-events:none;z-index:2147483646;display:none";
-    label.style.cssText =
-      "position:fixed;font:bold 11px/20px ui-monospace,monospace;color:#fff;background:#4f46e5;padding:1px 5px;border-radius:3px;white-space:nowrap;pointer-events:none;z-index:2147483647;display:none;max-width:300px;overflow:hidden;text-overflow:ellipsis";
+    return new Promise((resolve) => {
+      let done = false;
+      let current = null;
+      let trail = [];
+      const outline = document.createElement("div");
+      const label = document.createElement("div");
+      outline.setAttribute(UI_ATTR, "");
+      label.setAttribute(UI_ATTR, "");
+      outline.style.cssText =
+        "position:fixed;box-sizing:border-box;border:2px solid #4f46e5;background:rgba(79,70,229,0.1);pointer-events:none;z-index:2147483646;display:none";
+      label.style.cssText =
+        "position:fixed;font:bold 11px/20px ui-monospace,monospace;color:#fff;background:#4f46e5;padding:1px 5px;border-radius:3px;white-space:nowrap;pointer-events:none;z-index:2147483647;display:none;max-width:300px;overflow:hidden;text-overflow:ellipsis";
 
-    const reposition = () => {
-      if (!current || !current.isConnected) return;
-      const rect = current.getBoundingClientRect();
-      outline.style.top = rect.top + "px";
-      outline.style.left = rect.left + "px";
-      outline.style.width = rect.width + "px";
-      outline.style.height = rect.height + "px";
-      outline.style.display = "block";
-      label.textContent = elementLabel(current, { maxClasses: 3 });
-      label.style.top = (rect.top >= 26 ? rect.top - 24 : rect.bottom + 2) + "px";
-      label.style.left = rect.left + "px";
-      label.style.display = "block";
-    };
-    const show = (el) => {
-      current = el;
-      reposition();
-    };
-    const targetAt = (x, y) => {
-      const el = document.elementFromPoint(x, y);
-      return el && !el.hasAttribute(UI_ATTR) ? el : null;
-    };
-    const swallow = (event) => {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    };
-    const onMove = (event) => {
-      const el = targetAt(event.clientX, event.clientY);
-      if (el && el !== current) {
-        trail = [];
-        show(el);
-      }
-    };
-    const onKey = (event) => {
-      if (event.key === "Escape") {
-        swallow(event);
-        finish(null);
-        return;
-      }
-      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-      swallow(event);
-      if (!current) return;
-      if (event.key === "ArrowUp") {
-        const parent = current.parentElement;
-        if (parent && parent.tagName !== "HTML") {
-          trail = [...trail, current];
-          show(parent);
+      const reposition = () => {
+        if (!current || !current.isConnected) return;
+        const rect = current.getBoundingClientRect();
+        outline.style.top = rect.top + "px";
+        outline.style.left = rect.left + "px";
+        outline.style.width = rect.width + "px";
+        outline.style.height = rect.height + "px";
+        outline.style.display = "block";
+        label.textContent = elementLabel(current, { maxClasses: 3 });
+        label.style.top = (rect.top >= 26 ? rect.top - 24 : rect.bottom + 2) + "px";
+        label.style.left = rect.left + "px";
+        label.style.display = "block";
+      };
+      const show = (el) => {
+        current = el;
+        reposition();
+      };
+      const targetAt = (x, y) => {
+        const el = document.elementFromPoint(x, y);
+        return el && !el.hasAttribute(UI_ATTR) ? el : null;
+      };
+      const swallow = (event) => {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      };
+      const onMove = (event) => {
+        const el = targetAt(event.clientX, event.clientY);
+        if (el && el !== current) {
+          trail = [];
+          show(el);
         }
-        return;
-      }
-      const cameFrom = trail[trail.length - 1];
-      if (cameFrom && cameFrom.parentElement === current) {
-        trail = trail.slice(0, -1);
-        show(cameFrom);
-      } else if (current.firstElementChild) {
-        show(current.firstElementChild);
-      }
-    };
-    const onClick = (event) => {
-      swallow(event);
-      if (event.button !== 0) return;
-      const el = current ?? targetAt(event.clientX, event.clientY);
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      finish({
-        ...describe(el),
-        pageUrl: location.href,
-        pageTitle: document.title || null,
-        tagName: el.tagName.toLowerCase(),
-        label: elementLabel(el, { maxClasses: 3 }),
-        rect: { x: rect.left, y: rect.top, width: rect.width, height: rect.height },
-        viewport: { width: innerWidth, height: innerHeight },
-      });
-    };
-    // The page must not act on a press, so every half of a click stops here.
-    const pressEvents = ["pointerdown", "pointerup", "mousedown", "mouseup", "dblclick", "auxclick", "contextmenu"];
-    const listeners = [
-      ["mousemove", onMove],
-      ["keydown", onKey],
-      ["click", onClick],
-      ["scroll", reposition],
-      ...pressEvents.map((type) => [type, swallow]),
-    ];
-    const finish = (value) => {
-      if (done) return;
-      done = true;
-      for (const [type, listener] of listeners) window.removeEventListener(type, listener, true);
-      outline.remove();
-      label.remove();
-      if (globalThis.__t3ElementPick === handle) globalThis.__t3ElementPick = undefined;
-      resolve(value);
-    };
-    const handle = { cancel: () => finish(null) };
-    globalThis.__t3ElementPick = handle;
-    for (const [type, listener] of listeners) window.addEventListener(type, listener, true);
-    document.documentElement.append(outline, label);
-  });
+      };
+      const onKey = (event) => {
+        if (event.key === "Escape") {
+          swallow(event);
+          finish(null);
+          return;
+        }
+        if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+        swallow(event);
+        if (!current) return;
+        if (event.key === "ArrowUp") {
+          const parent = current.parentElement;
+          if (parent && parent.tagName !== "HTML") {
+            trail = [...trail, current];
+            show(parent);
+          }
+          return;
+        }
+        const cameFrom = trail[trail.length - 1];
+        if (cameFrom && cameFrom.parentElement === current) {
+          trail = trail.slice(0, -1);
+          show(cameFrom);
+        } else if (current.firstElementChild) {
+          show(current.firstElementChild);
+        }
+      };
+      const onClick = (event) => {
+        swallow(event);
+        if (event.button !== 0) return;
+        const el = current ?? targetAt(event.clientX, event.clientY);
+        if (!el) return;
+        const rect = el.getBoundingClientRect();
+        finish({
+          ...describe(el),
+          selector: uniqueSelector(el),
+          pageUrl: location.href,
+          pageTitle: document.title || null,
+          tagName: el.tagName.toLowerCase(),
+          label: elementLabel(el, { maxClasses: 3 }),
+          rect: { x: rect.left, y: rect.top, width: rect.width, height: rect.height },
+          viewport: { width: innerWidth, height: innerHeight },
+        });
+      };
+      // The page must not act on a press, so every half of a click stops here.
+      const pressEvents = ["pointerdown", "pointerup", "mousedown", "mouseup", "dblclick", "auxclick", "contextmenu"];
+      const listeners = [
+        ["mousemove", onMove],
+        ["keydown", onKey],
+        ["click", onClick],
+        ["scroll", reposition],
+        ...pressEvents.map((type) => [type, swallow]),
+      ];
+      const finish = (value) => {
+        if (done) return;
+        done = true;
+        for (const [type, listener] of listeners) window.removeEventListener(type, listener, true);
+        outline.remove();
+        label.remove();
+        if (globalThis.__t3ElementPick === handle) globalThis.__t3ElementPick = undefined;
+        resolve(value);
+      };
+      const handle = { cancel: () => finish(null) };
+      globalThis.__t3ElementPick = handle;
+      for (const [type, listener] of listeners) window.addEventListener(type, listener, true);
+      document.documentElement.append(outline, label);
+    });
+  };
+`;
+
+// Runs in an isolated world of a streamed tab's page, so page script can neither see nor break it.
+export const ELEMENT_PICK_SCRIPT = `(() => {${ELEMENT_PICKER_SOURCE}
+  return startElementPick();
 })()`;
 
 export const CANCEL_ELEMENT_PICK_SCRIPT = "globalThis.__t3ElementPick?.cancel()";

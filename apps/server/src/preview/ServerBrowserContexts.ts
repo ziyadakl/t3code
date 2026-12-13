@@ -9,6 +9,10 @@ import type { Browser, BrowserContext, CDPSession } from "playwright-core";
 
 import { sandboxDisabled } from "./PreviewBrowserHost.ts";
 
+// Screencasts ignore emulated device scale, so the browser renders at this real scale.
+// 1x keeps the live video fast; 2x frames cost about four times the bytes and raster.
+export const RENDER_SCALE = 1;
+
 // Playwright needs its files on disk. createRequire also resolves it from a Node SEA executable.
 const requirePlaywright = NodeModule.createRequire(import.meta.url);
 const loadPlaywright = () =>
@@ -156,7 +160,7 @@ export class ServerBrowserContexts {
       env,
       args: [
         "--disable-gpu",
-        "--force-device-scale-factor=2",
+        `--force-device-scale-factor=${RENDER_SCALE}`,
         "--disable-blink-features=AutomationControlled",
         ...(userAgent ? [`--user-agent=${userAgent}`] : []),
       ],
@@ -263,7 +267,10 @@ export class ServerBrowserContexts {
   }
 
   private async createContext(profileId: string, isolationKey?: string) {
-    const contextOptions = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 };
+    const contextOptions = {
+      viewport: { width: 1280, height: 800 },
+      deviceScaleFactor: RENDER_SCALE,
+    };
     if (isolationKey !== undefined || profileId === INCOGNITO_BROWSER_PROFILE_ID) {
       return this.sharedContext(contextOptions);
     }

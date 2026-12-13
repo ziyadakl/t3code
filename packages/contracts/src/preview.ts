@@ -241,6 +241,28 @@ export const PreviewCloseInput = Schema.Struct({
 });
 export type PreviewCloseInput = typeof PreviewCloseInput.Type;
 
+/**
+ * A crop of one element in a server tab, for a comment made in the direct preview, whose
+ * cross-origin frame the client cannot read. `selector` is the pick's unique selector; the tab
+ * is a separate copy of the page, so `tagName` and `text` confirm it found the picked element.
+ */
+export const PreviewElementScreenshotInput = Schema.Struct({
+  threadId: ThreadId,
+  tabId: PreviewTabId,
+  pageUrl: TrimmedNonEmptyString,
+  selector: TrimmedNonEmptyString,
+  tagName: TrimmedNonEmptyString,
+  /** The start of the pick's visible text; may be empty. */
+  text: Schema.String,
+});
+export type PreviewElementScreenshotInput = typeof PreviewElementScreenshotInput.Type;
+
+/** Null unless the tab shows `pageUrl` and `selector` matches exactly one visible, matching element. */
+export const PreviewElementScreenshotResult = Schema.NullOr(
+  Schema.Struct({ dataUrl: TrimmedNonEmptyString }),
+);
+export type PreviewElementScreenshotResult = typeof PreviewElementScreenshotResult.Type;
+
 export const BROWSER_RECORDING_FRAME_RATES = [30, 60] as const;
 export const BrowserRecordingFrameRate = Schema.Literals(BROWSER_RECORDING_FRAME_RATES);
 export type BrowserRecordingFrameRate = typeof BrowserRecordingFrameRate.Type;
@@ -374,6 +396,62 @@ export class PreviewStopLocalServerError extends Schema.TaggedError<PreviewStopL
         return "Stopping servers is not supported on this environment's platform.";
       case "signal-failed":
         return "The server's processes could not be signaled.";
+    }
+  }
+}
+
+/** Paths a direct preview listener answers itself; it never forwards anything under `/__t3/`. */
+export const PREVIEW_DIRECT_ENTER_PATH = "/__t3/enter";
+export const PREVIEW_DIRECT_PING_PATH = "/__t3/ping";
+
+/**
+ * Opens (or reuses) this server's pass-through listener for a loopback port, so a browser can
+ * frame the real page. `baseUrl` is the environment URL the client already uses; the server only
+ * derives the listener's origin from it and never trusts it for anything else.
+ */
+export const PreviewDirectOpenInput = Schema.Struct({
+  port: LocalServerPort,
+  baseUrl: TrimmedNonEmptyString,
+});
+export type PreviewDirectOpenInput = typeof PreviewDirectOpenInput.Type;
+
+export const PreviewDirectUnavailableReason = Schema.Literals([
+  /** The preview tunnel setting or a managed policy turns loopback access off. */
+  "disabled",
+  /** An https environment URL other than this machine's Tailscale name, such as T3 Connect. */
+  "https-not-published",
+  /** `tailscale serve` refused to publish the listener. */
+  "publish-failed",
+  "invalid-base-url",
+]);
+export type PreviewDirectUnavailableReason = typeof PreviewDirectUnavailableReason.Type;
+
+export const PreviewDirectOpenResult = Schema.Union([
+  Schema.TaggedStruct("available", {
+    /** Load `${origin}${PREVIEW_DIRECT_ENTER_PATH}?ticket=…&to=/path&parent=<page origin>`. */
+    origin: TrimmedNonEmptyString,
+    listenerPort: LocalServerPort,
+    ticket: Schema.RedactedFromValue(TrimmedNonEmptyString),
+    expiresAt: Schema.DateTimeUtc,
+  }),
+  Schema.TaggedStruct("unavailable", { reason: PreviewDirectUnavailableReason }),
+]);
+export type PreviewDirectOpenResult = typeof PreviewDirectOpenResult.Type;
+
+export class PreviewDirectError extends Schema.TaggedError<PreviewDirectError>()(
+  "PreviewDirectError",
+  {
+    reason: Schema.Literals(["port-refused", "listen-failed"]),
+    port: Schema.Number,
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {
+  override get message() {
+    switch (this.reason) {
+      case "port-refused":
+        return `Port ${this.port} belongs to this T3 Code server.`;
+      case "listen-failed":
+        return `A preview listener for port ${this.port} could not be opened.`;
     }
   }
 }

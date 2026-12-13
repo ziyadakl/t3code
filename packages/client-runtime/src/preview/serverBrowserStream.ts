@@ -14,6 +14,7 @@ import {
   type PreviewElementPickResult,
 } from "./elementPick.ts";
 
+export { asPreviewElementPick } from "./elementPick.ts";
 export type {
   PreviewElementPick,
   PreviewElementPickInput,

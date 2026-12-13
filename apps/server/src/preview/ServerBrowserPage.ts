@@ -607,6 +607,15 @@ export const captureViewport = async (
     readonly maxWidth?: number;
     readonly maxHeight?: number;
     readonly timeoutMs?: number;
+    /** Document CSS px. */
+    readonly clip?: {
+      readonly x: number;
+      readonly y: number;
+      readonly width: number;
+      readonly height: number;
+    };
+    /** Paints a clip outside the viewport without scrolling the page. */
+    readonly beyondViewport?: boolean;
   },
 ) => {
   const timeoutMs = options.timeoutMs ?? SCREENSHOT_TIMEOUT_MS;
@@ -614,6 +623,8 @@ export const captureViewport = async (
   const capture = cdp.send("Page.captureScreenshot", {
     format: options.format,
     ...(options.quality === undefined ? {} : { quality: options.quality }),
+    ...(options.clip === undefined ? {} : { clip: { ...options.clip, scale: 1 } }),
+    ...(options.beyondViewport ? { captureBeyondViewport: true } : {}),
   });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const expired = new Promise<never>((_, reject) => {
@@ -709,6 +720,71 @@ const shrinkPng = (cdp: CDPSession, png: string, scale: number) => {
     Math.round(size.width * scale),
     Math.round(size.height * scale),
   );
+};
+
+const ELEMENT_SCREENSHOT_PADDING_PX = 8;
+const ELEMENT_SCREENSHOT_MAX_SIDE = 1200;
+
+/** The one element `selector` matches, with a margin, within the document, in document px. */
+// Text compares without whitespace or case: layout and text-transform change innerText.
+// The server tab follows the fast view's URL, not its scroll, so the pick may sit off its screen.
+const ELEMENT_CLIP = `function (selector, padding, tagName, text) {
+  let matches;
+  try {
+    matches = document.querySelectorAll(selector);
+  } catch {
+    return null;
+  }
+  if (matches.length !== 1) return null;
+  const element = matches[0];
+  if (element.tagName.toLowerCase() !== tagName) return null;
+  const squash = (value) => value.replace(/\\s+/g, "").toLowerCase();
+  const wanted = squash(text);
+  const shown = [element.innerText ?? "", element.textContent ?? ""].map(squash);
+  if (!shown.some((value) => value.startsWith(wanted))) return null;
+  const rect = element.getBoundingClientRect();
+  const root = document.documentElement;
+  const left = Math.max(0, rect.left + scrollX - padding);
+  const top = Math.max(0, rect.top + scrollY - padding);
+  const right = Math.min(root.scrollWidth, rect.right + scrollX + padding);
+  const bottom = Math.min(root.scrollHeight, rect.bottom + scrollY + padding);
+  if (right - left < 1 || bottom - top < 1) return null;
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}`;
+
+/**
+ * A PNG of the element, cropped as the video view crops a pick, or null when it is not on screen
+ * or is not the picked element.
+ */
+export const captureElement = async (
+  cdp: CDPSession,
+  element: { readonly selector: string; readonly tagName: string; readonly text: string },
+) => {
+  const { frameTree } = await cdp.send("Page.getFrameTree");
+  const { executionContextId } = await cdp.send("Page.createIsolatedWorld", {
+    frameId: frameTree.frame.id,
+    worldName: "t3-preview-screenshot",
+  });
+  const { result, exceptionDetails } = await cdp.send("Runtime.callFunctionOn", {
+    functionDeclaration: ELEMENT_CLIP,
+    executionContextId,
+    arguments: [
+      { value: element.selector },
+      { value: ELEMENT_SCREENSHOT_PADDING_PX },
+      { value: element.tagName },
+      { value: element.text },
+    ],
+    returnByValue: true,
+  });
+  if (exceptionDetails || !result.value) return null;
+  const png = await captureViewport(cdp, {
+    format: "png",
+    clip: result.value,
+    beyondViewport: true,
+  });
+  const size = pngSize(png);
+  const scale = ELEMENT_SCREENSHOT_MAX_SIDE / Math.max(size.width, size.height);
+  return scale < 1 ? shrinkPng(cdp, png, scale) : png;
 };
 
 type SnapshotInput = {

@@ -15,6 +15,7 @@ const pick = (overrides: Partial<PreviewElementPick> = {}): PreviewElementPick =
   tagName: "div",
   label: "div.card.featured",
   location: "main > section.pricing > div.card.featured",
+  selector: null,
   text: "Pro plan $29/mo Choose",
   html: '<div class="card featured">\n  <h3>Pro plan</h3>\n  <!-- 2 more children -->\n</div>',
   rect: { x: 100, y: 50, width: 200, height: 80 },
@@ -35,7 +36,7 @@ describe("pickedElementBox", () => {
     expect(
       pickedElementBox({
         pick: pick(),
-        canvas: { rect: rect(20, 140, 1000, 600), width: 1600, height: 1200 },
+        frame: { rect: rect(20, 140, 1000, 600), width: 1600, height: 1200 },
         container: rect(20, 100, 1000, 640),
       }),
     ).toEqual({ left: 200, top: 90, width: 200, height: 80 });

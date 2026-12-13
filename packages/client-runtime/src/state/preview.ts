@@ -104,6 +104,14 @@ export function createPreviewEnvironmentAtoms<R, E>(
       label: "environment-data:preview:stop-local-server",
       tag: WS_METHODS.previewStopLocalServer,
     }),
+    directOpen: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:preview:direct-open",
+      tag: WS_METHODS.previewDirectOpen,
+    }),
+    elementScreenshot: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:preview:element-screenshot",
+      tag: WS_METHODS.previewElementScreenshot,
+    }),
     reportStatus: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:preview:report-status",
       tag: WS_METHODS.previewReportStatus,

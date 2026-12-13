@@ -1,5 +1,4 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off - Playwright callbacks run outside the Effect runtime.
-// Screencasts ignore emulated device scale; real 2x keeps captures sharp.
 // --disable-gpu uses cheaper software compositing while preserving SwiftShader WebGL.
 import {
   BrowserProfile,
@@ -40,6 +39,8 @@ import {
   type PreviewAutomationUploadInput,
   type PreviewAutomationWaitForInput,
   PreviewClearProfileError,
+  type PreviewElementScreenshotInput,
+  type PreviewElementScreenshotResult,
   type PreviewEvent,
   type PreviewNavStatus,
   type PreviewSessionSnapshot,
@@ -54,7 +55,7 @@ import { AgentScope, agentScopeLauncherScript } from "@t3tools/shared/AgentScope
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { appLinkUrl } from "@t3tools/shared/appLinks";
-import { normalizePreviewUrl } from "@t3tools/shared/preview";
+import { isLoopbackHost, normalizePreviewUrl } from "@t3tools/shared/preview";
 import { resolvePreviewViewport } from "@t3tools/shared/previewViewport";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
@@ -95,7 +96,7 @@ import * as PreviewManager from "./Manager.ts";
 import * as ServerBrowserPage from "./ServerBrowserPage.ts";
 import * as PreviewBrowser from "./PreviewBrowser.ts";
 import * as PreviewBrowserHost from "./PreviewBrowserHost.ts";
-import { presentAsChrome, ServerBrowserContexts } from "./ServerBrowserContexts.ts";
+import { presentAsChrome, RENDER_SCALE, ServerBrowserContexts } from "./ServerBrowserContexts.ts";
 import { BrowserControlInterrupted, SessionControl } from "./SessionControl.ts";
 import { installPdfDocumentNavigation, isPdfAssetUrl } from "./PdfDocumentNavigation.ts";
 import {
@@ -111,14 +112,10 @@ const SavedProfilesJson = Schema.fromJsonString(
 );
 const decodeSavedProfiles = Schema.decodeUnknownEffect(SavedProfilesJson);
 const encodeSavedProfiles = Schema.encodeSync(SavedProfilesJson);
-const RENDER_SCALE = 2;
 // Chromium sends its next frame once one is acked, so the spacing of acks caps viewers near
 // 30 fps however many unacked frames the host allows (headless Chromium three, desktop one).
 const SCREENCAST_ACK_INTERVAL_MS = 33;
 const SCREENCAST_SETTLE_MS = 200;
-const SCREENCAST_MOTION_FRAMES = 4;
-const SCREENCAST_MOTION_WINDOW_MS = 300;
-const SCREENCAST_MOTION_QUALITY = 50;
 const HOST_RECONNECT_DELAY = "1 second";
 const DESKTOP_ATTACH_TIMEOUT = "10 seconds";
 // A viewer still is best-effort; a capture Chromium never answers must not hold the capture lock.
@@ -428,6 +425,10 @@ export class ServerBrowser extends Context.Service<
 
     readonly clearProfile: (profileId: string) => Effect.Effect<void, PreviewClearProfileError>;
 
+    readonly elementScreenshot: (
+      input: PreviewElementScreenshotInput,
+    ) => Effect.Effect<PreviewElementScreenshotResult>;
+
     readonly profileReporter: Effect.Effect<ProfileReporter, never, Scope.Scope>;
   }
 >()("t3/preview/ServerBrowser") {}
@@ -449,8 +450,6 @@ interface ViewerState {
   readonly pause: () => Promise<void>;
   readonly resume: () => Promise<void>;
   paused: boolean;
-  scrolledAt: number;
-
   requestedSize: { width: number; height: number; order: number } | null;
 }
 
@@ -1952,6 +1951,17 @@ const make = Effect.gen(function* () {
         ? Option.none()
         : Option.some({ path: download.path, fileName: download.fileName });
     });
+
+  const elementScreenshot: ServerBrowser["Service"]["elementScreenshot"] = Effect.fn(
+    "ServerBrowser.elementScreenshot",
+  )(function* (input) {
+    const tab = tabs.get(tabKey(input.threadId, input.tabId));
+    if (!tab || tab.closing || !showsPage(tab.page.url(), input.pageUrl)) return null;
+    const png = yield* Effect.promise(() =>
+      ServerBrowserPage.captureElement(tab.cdp, input).catch(() => null),
+    );
+    return png === null ? null : { dataUrl: `data:image/png;base64,${png}` };
+  });
 
   const preparedContexts = new WeakSet<BrowserContext>();
   const prepareContext = async (context: BrowserContext) => {
@@ -3580,7 +3590,6 @@ const make = Effect.gen(function* () {
         return;
       }
       case "wheel":
-        viewer.scrolledAt = Date.now();
         // The offered options sit where the select was; a scroll moves it away from them.
         withdrawSelectMenu(viewer);
         await session.send("Input.dispatchMouseEvent", {
@@ -3778,22 +3787,45 @@ const make = Effect.gen(function* () {
       return sleepUntil(ackAt);
     };
     let mayHaveDropped = false;
-    let motion = false;
-    const recentFrames: Array<number> = [];
     let lastFrameData: Buffer | null = null;
     const isDuplicateFrame = (data: Buffer) =>
       data.byteLength > 0 && lastFrameData !== null && data.equals(lastFrameData);
     let screencastParams = Promise.resolve();
-    let screencastScale = 1;
     let streamPaused = input.paused === true;
     let streamGeneration = 0;
     let settleTimer: ReturnType<typeof setTimeout> | null = null;
     let viewerClosed = false;
     let liveFrameGeneration = 0;
-    let maxWidth = Math.max(1, Math.round(input.maxWidth));
-    let maxHeight = Math.max(1, Math.round(input.maxHeight));
-    const startScreencast = (scale: number) => {
-      screencastScale = scale;
+    let requestedWidth = Math.max(1, Math.round(input.maxWidth));
+    let requestedHeight = Math.max(1, Math.round(input.maxHeight));
+    // The page renders at scale 1, so frames larger than its viewport only add bytes.
+    const fitFrameCap = () => {
+      const page = tab.desktop ? tab.desktopViewport : tab.page.viewportSize();
+      return {
+        width: Math.min(requestedWidth, page?.width ?? requestedWidth),
+        height: Math.min(requestedHeight, page?.height ?? requestedHeight),
+      };
+    };
+    let { width: maxWidth, height: maxHeight } = fitFrameCap();
+    const refitFrameCap = async () => {
+      const next = fitFrameCap();
+      if (viewerClosed || (next.width === maxWidth && next.height === maxHeight)) return;
+      maxWidth = next.width;
+      maxHeight = next.height;
+      if (streamPaused) return;
+      const currentStreamGeneration = streamGeneration;
+      const generationBeforeStart = liveFrameGeneration;
+      await startScreencast();
+      if (
+        !viewerClosed &&
+        !streamPaused &&
+        streamGeneration === currentStreamGeneration &&
+        liveFrameGeneration === generationBeforeStart
+      ) {
+        void pushStill(false);
+      }
+    };
+    const startScreencast = () => {
       screencastParams = screencastParams.then(async () => {
         if (tab.capturing > 0 || streamPaused || viewerClosed) return;
         await session.send("Page.stopScreencast").catch(constVoid);
@@ -3801,9 +3833,9 @@ const make = Effect.gen(function* () {
         await session
           .send("Page.startScreencast", {
             format: "jpeg",
-            quality: screencastScale < 1 ? Math.min(quality, SCREENCAST_MOTION_QUALITY) : quality,
-            maxWidth: Math.max(1, Math.round(maxWidth * screencastScale)),
-            maxHeight: Math.max(1, Math.round(maxHeight * screencastScale)),
+            quality,
+            maxWidth,
+            maxHeight,
           })
           .catch(constVoid);
       });
@@ -3826,13 +3858,8 @@ const make = Effect.gen(function* () {
       if (settleTimer !== null) clearTimeout(settleTimer);
       settleTimer = setTimeout(() => {
         settleTimer = null;
-        if (viewerClosed || streamPaused || (!motion && !mayHaveDropped)) return;
+        if (viewerClosed || streamPaused || !mayHaveDropped) return;
         mayHaveDropped = false;
-        if (motion) {
-          motion = false;
-          recentFrames.length = 0;
-          void startScreencast(1);
-        }
         void pushStill(true);
       }, SCREENCAST_SETTLE_MS);
     };
@@ -3883,6 +3910,7 @@ const make = Effect.gen(function* () {
       selectPress: null,
       selectMenu: null,
       push: (next) => {
+        if (next._tag === "viewport") void refitFrameCap();
         // Dropped frames must still release Chromium.
         if (Queue.offerUnsafe(output, next)) return;
         if (next._tag === "frame") {
@@ -3939,9 +3967,8 @@ const make = Effect.gen(function* () {
         );
         return screencastParams;
       },
-      resume: () => startScreencast(screencastScale),
+      resume: startScreencast,
       paused: streamPaused,
-      scrolledAt: 0,
       requestedSize: null,
     };
     yield* Effect.acquireRelease(
@@ -3999,25 +4026,8 @@ const make = Effect.gen(function* () {
       if (hadInFlight) mayHaveDropped = true;
       if (isDuplicateFrame(data)) {
         runFork(ack);
-        if (!motion || settleTimer === null) scheduleSettle();
+        scheduleSettle();
         return;
-      }
-      const arrivedAt = Date.now();
-      recentFrames.push(arrivedAt);
-      while (recentFrames[0]! < arrivedAt - SCREENCAST_MOTION_WINDOW_MS) recentFrames.shift();
-      if (!motion && recentFrames.length >= SCREENCAST_MOTION_FRAMES) {
-        motion = true;
-        void startScreencast(0.5);
-      } else if (
-        motion &&
-        recentFrames.length <= 2 &&
-        arrivedAt - viewer.scrolledAt > SCREENCAST_SETTLE_MS
-      ) {
-        motion = false;
-        // The arriving frame is still downscaled; ensure settle sends a crisp still if idle.
-        mayHaveDropped = true;
-        recentFrames.length = 0;
-        void startScreencast(1);
       }
       if (pushFrame(data, ack) === "dropped") mayHaveDropped = true;
       scheduleSettle();
@@ -4025,7 +4035,7 @@ const make = Effect.gen(function* () {
     void broadcastViewport(tab).catch(constVoid);
     if (!streamPaused) {
       const generationBeforeStart = liveFrameGeneration;
-      yield* Effect.promise(() => startScreencast(1));
+      yield* Effect.promise(() => startScreencast());
       // An idle page does not repaint for a new screencast, so the viewer
       // starts from a still unless a live frame beat it.
       if (!viewerClosed && !streamPaused && liveFrameGeneration === generationBeforeStart) {
@@ -4045,10 +4055,7 @@ const make = Effect.gen(function* () {
               clearTimeout(settleTimer);
               settleTimer = null;
             }
-            motion = false;
             mayHaveDropped = false;
-            recentFrames.length = 0;
-            screencastScale = 1;
             lastFrameData = null;
             const stopping = viewer.pause();
             const releasing =
@@ -4062,7 +4069,7 @@ const make = Effect.gen(function* () {
           }
           lastFrameData = null;
           const generationBeforeStart = liveFrameGeneration;
-          await startScreencast(1);
+          await startScreencast();
           if (
             !viewerClosed &&
             !streamPaused &&
@@ -4075,24 +4082,10 @@ const make = Effect.gen(function* () {
     );
     const setFrameCap: ServerBrowserViewer["setFrameCap"] = Effect.fn("ServerBrowser.setFrameCap")(
       (nextWidth: number, nextHeight: number) =>
-        Effect.promise(async () => {
-          nextWidth = Math.max(1, Math.round(nextWidth));
-          nextHeight = Math.max(1, Math.round(nextHeight));
-          if (viewerClosed || (nextWidth === maxWidth && nextHeight === maxHeight)) return;
-          maxWidth = nextWidth;
-          maxHeight = nextHeight;
-          if (streamPaused) return;
-          const currentStreamGeneration = streamGeneration;
-          const generationBeforeStart = liveFrameGeneration;
-          await startScreencast(screencastScale);
-          if (
-            !viewerClosed &&
-            !streamPaused &&
-            streamGeneration === currentStreamGeneration &&
-            liveFrameGeneration === generationBeforeStart
-          ) {
-            void pushStill(false);
-          }
+        Effect.promise(() => {
+          requestedWidth = Math.max(1, Math.round(nextWidth));
+          requestedHeight = Math.max(1, Math.round(nextHeight));
+          return refitFrameCap();
         }),
     );
     return {
@@ -4274,10 +4267,25 @@ const make = Effect.gen(function* () {
   return ServerBrowser.of({
     attachViewer,
     clearProfile,
+    elementScreenshot,
     profileReporter,
     openDownload,
     answerFileChooser,
   });
 });
+
+/** Whether a tab at `tabUrl` shows `pageUrl`, any loopback name for the same port and either hash. */
+const showsPage = (tabUrl: string, pageUrl: string) => {
+  const [tab, page] = [URL.parse(tabUrl), URL.parse(pageUrl)];
+  if (!tab || !page) return false;
+  const host = (url: URL) => (isLoopbackHost(url.hostname) ? "localhost" : url.hostname);
+  return (
+    tab.protocol === page.protocol &&
+    host(tab) === host(page) &&
+    tab.port === page.port &&
+    tab.pathname === page.pathname &&
+    tab.search === page.search
+  );
+};
 
 export const layer = Layer.effect(ServerBrowser, make);

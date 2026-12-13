@@ -422,7 +422,7 @@ describe("server browser snapshot screenshot", () => {
     // ServerBrowserContexts launches with these, and the capture scale depends on them.
     browser = await chromium.launch({
       headless: true,
-      args: ["--disable-gpu", "--force-device-scale-factor=2"],
+      args: ["--disable-gpu", "--force-device-scale-factor=1"],
     });
   });
   afterAll(async () => {
@@ -431,7 +431,7 @@ describe("server browser snapshot screenshot", () => {
   beforeEach(async () => {
     context = await browser.newContext({
       viewport: { width: 1280, height: 800 },
-      deviceScaleFactor: 2,
+      deviceScaleFactor: 1,
     });
   });
   afterEach(async () => {
@@ -455,7 +455,7 @@ describe("server browser snapshot screenshot", () => {
     const input = {
       page,
       cdp: await context.newCDPSession(page),
-      renderScale: 2,
+      renderScale: 1,
       fullScreenshot: true,
       consoleEntries: [],
       networkEntries: [],
@@ -494,7 +494,7 @@ describe("server browser snapshot screenshot", () => {
     }).toEqual({ size: [1280, 800], colors: ["blue", "red", "red"] });
   });
 
-  it("captures a plain page at the shrunk size with its content in place", async () => {
+  it("captures a plain page at its viewport size with its content in place", async () => {
     const { screenshot, fullScreenshot, pixels, input } = await screenshotOf(halves(""));
     const metadata = await ServerBrowserPage.snapshotMetadata(input);
 
@@ -505,9 +505,49 @@ describe("server browser snapshot screenshot", () => {
       colors: pixels.map(colorOf),
     }).toEqual({
       size: [1280, 800],
-      fullSize: [2560, 1600],
+      fullSize: [undefined, undefined],
       metadataSize: { width: 1280, height: 800 },
       colors: ["blue", "red", "red"],
+    });
+  });
+
+  it("crops a fast-view pick below the fold without scrolling the agent's tab", async () => {
+    const page = await context.newPage();
+    await page.setContent(`
+      <body style="margin: 0; background: white; height: 3000px">
+        <div style="position: absolute; top: 2000px; left: 100px; width: 200px; height: 100px; background: #ef4444">Below</div>
+      </body>`);
+    const cdp = await context.newCDPSession(page);
+
+    const png = await ServerBrowserPage.captureElement(cdp, {
+      selector: "html > body > div",
+      tagName: "div",
+      text: "Below",
+    });
+
+    expect(png).not.toBe(null);
+    const crop = (await page.evaluate(`(async () => {
+      const bytes = Uint8Array.from(atob(${JSON.stringify(png)}), (char) => char.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+      const canvas = document.createElement("canvas");
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const context = canvas.getContext("2d");
+      context.drawImage(bitmap, 0, 0);
+      return {
+        size: [bitmap.width, bitmap.height],
+        center: Array.from(context.getImageData(bitmap.width / 2, bitmap.height / 2, 1, 1).data),
+        scrollY,
+      };
+    })()`)) as {
+      size: [number, number];
+      center: [number, number, number, number];
+      scrollY: number;
+    };
+    expect({ size: crop.size, center: colorOf(crop.center), scrollY: crop.scrollY }).toEqual({
+      size: [216, 116],
+      center: "red",
+      scrollY: 0,
     });
   });
 });
