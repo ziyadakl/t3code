@@ -30,7 +30,8 @@ const SAMPLE_PAGE = `<!doctype html><html><head><title>Pricing</title></head><bo
   </section>
 </main>
 <script>window.pageClicks = 0; addEventListener("click", () => window.pageClicks++);
-window.pageKeys = []; addEventListener("keydown", (event) => window.pageKeys.push(event.key));</script>
+window.pageKeys = []; addEventListener("keydown", (event) => window.pageKeys.push(event.key));
+addEventListener("keyup", (event) => window.pageKeys.push("up:" + event.key));</script>
 </body></html>`;
 
 // The extension's trimmed HTML: grandchildren deeper than two levels collapse to a comment.
@@ -148,9 +149,11 @@ describe("streamed tab element pick", () => {
     await page.keyboard.press("Escape");
     await answered;
     expect(outputs[1]).toEqual({ _tag: "elementPick", id: "pick-2", pick: null });
+    // Neither half of the arrow or Escape presses reached the page.
+    expect(await page.evaluate<string[]>("window.pageKeys")).toEqual([]);
   });
 
-  it("picks the highlighted element on Enter, after ArrowUp twice, and keeps Enter from the page", async () => {
+  it("picks the highlighted element on Enter, after ArrowUp twice, and keeps Enter and its keyup from the page", async () => {
     const { answered } = await arm("pick-1");
     const price = (await page.locator("p.price").boundingBox())!;
     await page.mouse.move(price.x + 2, price.y + 2);

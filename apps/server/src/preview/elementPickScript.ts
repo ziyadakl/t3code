@@ -413,16 +413,35 @@ export const ELEMENT_PICKER_SOURCE = String.raw`
           show(el);
         }
       };
+      // A key the picker answers stops at both halves; the page hears neither its keydown nor
+      // its keyup. A key that ends the pick lets go of its keyup after the listeners are gone,
+      // so that keyup gets a one-shot catch of its own.
+      const PICK_KEYS = ["Escape", "Enter", "ArrowUp", "ArrowDown"];
+      const onKeyUp = (event) => {
+        if (PICK_KEYS.includes(event.key)) swallow(event);
+      };
+      const swallowNextKeyUp = (key) => {
+        const once = (event) => {
+          if (event.key !== key) return;
+          swallow(event);
+          window.removeEventListener("keyup", once, true);
+        };
+        window.addEventListener("keyup", once, true);
+      };
       const onKey = (event) => {
         if (event.key === "Escape") {
           swallow(event);
+          swallowNextKeyUp(event.key);
           finish(null);
           return;
         }
         // The extension's Enter: picks the highlighted element, the one the arrows reached too.
         if (event.key === "Enter") {
           swallow(event);
-          if (current) pick(current);
+          if (current) {
+            swallowNextKeyUp(event.key);
+            pick(current);
+          }
           return;
         }
         if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
@@ -472,6 +491,7 @@ export const ELEMENT_PICKER_SOURCE = String.raw`
       const listeners = [
         ["mousemove", onMove],
         ["keydown", onKey],
+        ["keyup", onKeyUp],
         ["click", onClick],
         ["scroll", reposition],
         ...pressEvents.map((type) => [type, swallow]),

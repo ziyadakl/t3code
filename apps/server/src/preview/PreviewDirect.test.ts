@@ -938,7 +938,7 @@ it.live("picks an element in the framed page for the T3 page only, with the app'
     // Enter picks the highlighted element, here the card ArrowUp reached from its heading.
     yield* Effect.promise(() =>
       frame.evaluate(
-        `window.pageKeys = []; addEventListener("keydown", (event) => window.pageKeys.push(event.key));`,
+        `window.pageKeys = []; addEventListener("keydown", (event) => window.pageKeys.push(event.key)); addEventListener("keyup", (event) => window.pageKeys.push("up:" + event.key));`,
       ),
     );
     yield* send({ type: "t3-preview:pick-start" });
