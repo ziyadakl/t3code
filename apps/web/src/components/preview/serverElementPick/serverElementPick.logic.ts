@@ -112,6 +112,19 @@ export function previewCommentsMessage(
   };
 }
 
+/** A page address without its scheme, e.g. `localhost:4151/tracker?view=personal`. */
+export function compactPageUrl(pageUrl: string): string {
+  let url: URL;
+  try {
+    url = new URL(pageUrl);
+  } catch {
+    return pageUrl;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return pageUrl;
+  const path = url.pathname === "/" ? "" : url.pathname;
+  return url.host + path + url.search + url.hash;
+}
+
 /** The server checks this against the decoded payload, so base64 padding must not count. */
 export function dataUrlByteLength(dataUrl: string): number {
   const base64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
@@ -182,7 +195,7 @@ export function pickedElementBox(input: {
 }
 
 export const COMMENT_BOX_WIDTH = 320;
-const COMMENT_BOX_HEIGHT = 136;
+const COMMENT_BOX_HEIGHT = 158;
 const GAP = 8;
 
 /** Below the element when it fits, else above, else pinned to the container's bottom edge. */

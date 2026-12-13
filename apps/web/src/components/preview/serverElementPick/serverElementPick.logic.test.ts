@@ -4,6 +4,7 @@ import type { PreviewElementPick } from "@t3tools/client-runtime/preview/server-
 
 import {
   commentBoxPlacement,
+  compactPageUrl,
   dataUrlByteLength,
   pickedElementBox,
   previewCommentsMessage,
@@ -123,5 +124,22 @@ describe("dataUrlByteLength", () => {
     expect(dataUrlByteLength(`data:image/png;base64,${btoa("a")}`)).toBe(1);
     expect(dataUrlByteLength(`data:image/png;base64,${btoa("ab")}`)).toBe(2);
     expect(dataUrlByteLength(`data:image/png;base64,${btoa("abc")}`)).toBe(3);
+  });
+});
+
+describe("compactPageUrl", () => {
+  it("drops only the scheme, so the host, path and query stay readable", () => {
+    expect(compactPageUrl("http://localhost:4151/tracker?view=personal&variant=E")).toBe(
+      "localhost:4151/tracker?view=personal&variant=E",
+    );
+    expect(compactPageUrl("http://localhost:5173/docs#install")).toBe(
+      "localhost:5173/docs#install",
+    );
+    expect(compactPageUrl("https://example.com/")).toBe("example.com");
+  });
+
+  it("shows text that is not a web address as it came", () => {
+    expect(compactPageUrl("about:blank")).toBe("about:blank");
+    expect(compactPageUrl("not a url")).toBe("not a url");
   });
 });

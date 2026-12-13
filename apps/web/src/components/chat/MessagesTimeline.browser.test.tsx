@@ -1510,6 +1510,25 @@ describe("MessagesTimeline attachments", () => {
     }
   });
 
+  it("shows the page a preview comment was made on, besides its title", async () => {
+    const record = {
+      ...annotation,
+      pageUrl: "http://localhost:4151/tracker?view=personal&variant=E",
+      pageTitle: "Affinity OS",
+    };
+    await using screen = await renderTimeline([
+      message(formatComposerContextReference(record), {
+        context: { version: 1, records: [record] },
+      }),
+    ]);
+    await click(screen.button(/^Preview annotation,/));
+    const dialog = page.getByRole("dialog");
+    await expect.element(dialog.getByText("Affinity OS")).toBeVisible();
+    await expect
+      .element(dialog.getByText("localhost:4151/tracker?view=personal&variant=E", { exact: true }))
+      .toBeVisible();
+  });
+
   it.each(["loadedmetadata"])(
     "plays audio with unknown duration after %s and updates the total later",
     async (readyEvent) => {

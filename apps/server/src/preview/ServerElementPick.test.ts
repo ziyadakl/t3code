@@ -22,7 +22,8 @@ const SAMPLE_PAGE = `<!doctype html><html><head><title>Pricing</title></head><bo
     </div>
   </section>
 </main>
-<script>window.pageClicks = 0; addEventListener("click", () => window.pageClicks++);</script>
+<script>window.pageClicks = 0; addEventListener("click", () => window.pageClicks++);
+window.pageKeys = []; addEventListener("keydown", (event) => window.pageKeys.push(event.key));</script>
 </body></html>`;
 
 // The extension's trimmed HTML: grandchildren deeper than two levels collapse to a comment.
@@ -136,6 +137,22 @@ describe("streamed tab element pick", () => {
     await page.keyboard.press("Escape");
     await answered;
     expect(outputs[1]).toEqual({ _tag: "elementPick", id: "pick-2", pick: null });
+  });
+
+  it("picks the highlighted element on Enter, after ArrowUp twice, and keeps Enter from the page", async () => {
+    const { answered } = await arm("pick-1");
+    const price = (await page.locator("p.price").boundingBox())!;
+    await page.mouse.move(price.x + 2, price.y + 2);
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("Enter");
+    await answered;
+
+    expect(outputs).toHaveLength(1);
+    expect(outputs[0]!.pick!.label).toBe("section.pricing");
+    expect(outputs[0]!.pick!.location).toBe("main > section.pricing");
+    expect(await page.evaluate<string[]>("window.pageKeys")).toEqual([]);
+    expect(await page.locator("[data-t3-element-pick-ui]").count()).toBe(0);
   });
 
   it("gives clicks back to the page once cancelled", async () => {

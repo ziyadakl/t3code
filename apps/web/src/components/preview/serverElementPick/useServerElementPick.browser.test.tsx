@@ -57,7 +57,7 @@ function Harness(props: {
   props.onPick(pick.onPick);
   return (
     <div onKeyDown={(event) => props.onAppKey(`${event.shiftKey ? "Shift+" : ""}${event.key}`)}>
-      <button type="button" onClick={pick.toggle}>
+      <button type="button" aria-pressed={pick.active} onClick={pick.toggle}>
         Annotate
       </button>
       <button type="button" onClick={pick.stop}>
@@ -114,6 +114,8 @@ it("arms the page, sends comments as annotation chips with mode auto, and batche
   await page.getByRole("button", { name: "Annotate" }).click();
   await pickNext("div.card.featured", { x: 100, y: 50, width: 200, height: 80 });
   await expect.element(page.getByText("div.card.featured")).toBeVisible();
+  // The box names the page, so a comment is never about an unknown screen.
+  await expect.element(page.getByText("localhost:5173/pricing", { exact: true })).toBeVisible();
   await userEvent.type(box(), "Make this bigger{Shift>}{Enter}{/Shift}please{Enter}");
 
   expect(mocks.startTurn).toHaveBeenCalledTimes(1);
@@ -138,7 +140,8 @@ it("arms the page, sends comments as annotation chips with mode auto, and batche
   await expect.element(page.getByRole("status")).toHaveTextContent("Sent");
   expect(box().query()).toBeNull();
 
-  // Add keeps a comment waiting; the next send takes it along.
+  // Add keeps a comment waiting, and pick mode with it; the next send takes it along.
+  await page.getByRole("button", { name: "Annotate" }).click();
   await pickNext("button#choose", { x: 10, y: 10, width: 40, height: 20 });
   await userEvent.type(box(), "Rename it");
   await page.getByRole("button", { name: "Add" }).click();
@@ -146,6 +149,7 @@ it("arms the page, sends comments as annotation chips with mode auto, and batche
   await pickNext("h3", { x: 10, y: 300, width: 40, height: 20 });
   await userEvent.type(box(), "draft{Escape}");
   expect(box().query()).toBeNull();
+  await page.getByRole("button", { name: "Annotate" }).click();
   await pickNext("p.price", { x: 10, y: 400, width: 40, height: 20 });
   await expect.element(page.getByRole("button", { name: "Send all (2)" })).toBeVisible();
   await userEvent.type(box(), "Bigger price{Enter}");
@@ -153,15 +157,12 @@ it("arms the page, sends comments as annotation chips with mode auto, and batche
   expect(mocks.startTurn).toHaveBeenCalledTimes(2);
   expect(sentComments(1)).toMatchObject([{ comment: "Rename it" }, { comment: "Bigger price" }]);
   expect(page.getByText("1 comment ready").query()).toBeNull();
-  expect(elementPick).not.toHaveBeenCalledWith({ type: "cancelPick" });
+  expect(elementPick).toHaveBeenLastCalledWith({ type: "cancelPick" });
 
   // Typing in the box never reached the page's key field; sending Enter and Escape stayed in the box.
   expect(onPageKey).not.toHaveBeenCalled();
   expect(appKeys).not.toContain("Enter");
   expect(appKeys).not.toContain("Escape");
-
-  await page.getByRole("button", { name: "Annotate" }).click();
-  expect(elementPick).toHaveBeenLastCalledWith({ type: "cancelPick" });
 });
 
 it("keeps a half-written comment when another element is picked, and waiting comments in their own thread", async () => {
@@ -209,6 +210,7 @@ it("keeps a half-written comment when another element is picked, and waiting com
     harness({ environmentId: EnvironmentId.make("env-1"), threadId: ThreadId.make("thread-2") }),
   );
   expect(page.getByText("1 comment ready").query()).toBeNull();
+  await page.getByRole("button", { name: "Annotate" }).click();
   await pickNext("button#choose");
   await userEvent.type(box(), "Other thread{Enter}");
   expect(mocks.startTurn).toHaveBeenCalledTimes(1);
@@ -257,5 +259,53 @@ it("keeps a half-written comment waiting when the view switches", async () => {
   await expect.element(page.getByText("1 comment ready")).toBeVisible();
   expect(elementPick).toHaveBeenLastCalledWith({ type: "cancelPick" });
   await page.getByRole("button", { name: "Send all" }).click();
+  expect(mocks.startTurn).toHaveBeenCalledTimes(1);
+});
+
+it("ends pick mode once a comment is sent or its box closes, and Annotate starts a new pick", async () => {
+  mocks.startTurn.mockClear();
+  const elementPick = vi.fn<ServerBrowserHandle["elementPick"]>();
+  const surface = {
+    elementPick,
+    focusPage: vi.fn(),
+    canvas: () => document.querySelector("canvas"),
+  } as unknown as ServerBrowserHandle;
+  let deliver: (result: PreviewElementPickResult) => void = () => {};
+  await using _screen = await render(
+    <Harness
+      surface={surface}
+      onPick={(handler) => (deliver = handler)}
+      onPageKey={vi.fn()}
+      onAppKey={vi.fn()}
+    />,
+    { router: false },
+  );
+  const annotate = page.getByRole("button", { name: "Annotate" });
+  const box = page.getByRole("textbox", { name: "Comment on this element" });
+  const pickNext = (label: string) => {
+    const request = elementPick.mock.calls.at(-1)![0] as { id: string };
+    expect(request).toEqual({ type: "pickElement", id: expect.any(String) });
+    return act(() =>
+      deliver({ id: request.id, pick: pick(label, { x: 10, y: 10, width: 40, height: 20 }) }),
+    );
+  };
+
+  await annotate.click();
+  await expect.element(annotate).toHaveAttribute("aria-pressed", "true");
+  await pickNext("h3");
+  await userEvent.type(box, "Bigger{Enter}");
+  expect(mocks.startTurn).toHaveBeenCalledTimes(1);
+  // The page's picker is told to stop, so it no longer highlights what the mouse is over.
+  expect(elementPick).toHaveBeenLastCalledWith({ type: "cancelPick" });
+  await expect.element(annotate).toHaveAttribute("aria-pressed", "false");
+
+  // Annotate again is a fresh pick; closing its box ends that one too.
+  await annotate.click();
+  await expect.element(annotate).toHaveAttribute("aria-pressed", "true");
+  await pickNext("p.price");
+  await userEvent.type(box, "never mind{Escape}");
+  expect(box.query()).toBeNull();
+  expect(elementPick).toHaveBeenLastCalledWith({ type: "cancelPick" });
+  await expect.element(annotate).toHaveAttribute("aria-pressed", "false");
   expect(mocks.startTurn).toHaveBeenCalledTimes(1);
 });

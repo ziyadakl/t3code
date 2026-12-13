@@ -368,6 +368,12 @@ export const ELEMENT_PICKER_SOURCE = String.raw`
           finish(null);
           return;
         }
+        // The extension's Enter: picks the highlighted element, the one the arrows reached too.
+        if (event.key === "Enter") {
+          swallow(event);
+          if (current) pick(current);
+          return;
+        }
         if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
         swallow(event);
         if (!current) return;
@@ -387,11 +393,7 @@ export const ELEMENT_PICKER_SOURCE = String.raw`
           show(current.firstElementChild);
         }
       };
-      const onClick = (event) => {
-        swallow(event);
-        if (event.button !== 0) return;
-        const el = current ?? targetAt(event.clientX, event.clientY);
-        if (!el) return;
+      const pick = (el) => {
         const rect = el.getBoundingClientRect();
         finish({
           ...describe(el),
@@ -403,6 +405,13 @@ export const ELEMENT_PICKER_SOURCE = String.raw`
           rect: { x: rect.left, y: rect.top, width: rect.width, height: rect.height },
           viewport: { width: innerWidth, height: innerHeight },
         });
+      };
+      // The highlight wins over the point, so a click after the arrows picks what they reached.
+      const onClick = (event) => {
+        swallow(event);
+        if (event.button !== 0) return;
+        const el = current ?? targetAt(event.clientX, event.clientY);
+        if (el) pick(el);
       };
       // The page must not act on a press, so every half of a click stops here.
       const pressEvents = ["pointerdown", "pointerup", "mousedown", "mouseup", "dblclick", "auxclick", "contextmenu"];

@@ -11,6 +11,8 @@ import { COMMENT_BOX_WIDTH } from "./serverElementPick.logic";
  * only hears keys typed into its surface's own hidden field.
  */
 export function PreviewCommentBox(props: {
+  /** The page the element is on, as `compactPageUrl` writes it. */
+  readonly page: string;
   readonly label: string;
   readonly style: CSSProperties;
   /** Comments already added and waiting; Send takes them along with this one. */
@@ -44,6 +46,7 @@ export function PreviewCommentBox(props: {
       style={{ width: COMMENT_BOX_WIDTH, maxWidth: "calc(100% - 16px)", ...props.style }}
       data-preview-comment-box
     >
+      <div className="truncate font-mono text-xs text-muted-foreground">{props.page}</div>
       <div className="truncate font-mono text-xs text-muted-foreground">{props.label}</div>
       <Textarea
         autoFocus

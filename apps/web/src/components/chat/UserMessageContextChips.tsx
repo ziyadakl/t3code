@@ -57,6 +57,7 @@ import {
   PreviewCommentChipIcon,
   PreviewCommentThreadSection,
 } from "../preview/commentThreads/PreviewCommentThreadSection";
+import { compactPageUrl } from "../preview/serverElementPick/serverElementPick.logic";
 
 const loadUserMessageReviewCommentCard = () => import("./UserMessageReviewCommentCard");
 
@@ -162,6 +163,8 @@ function UserMessagePreviewAnnotationDetails(props: {
   const messages = useMessages();
   const visibleElements = props.record.elements ?? [];
   const targetText = previewAnnotationTargetText(props.record, messages);
+  const pageTitle = props.record.pageTitle?.trim();
+  const pageAddress = props.record.pageUrl ? compactPageUrl(props.record.pageUrl) : "";
   return (
     <div className="max-w-full overflow-hidden rounded-lg border border-border/70 bg-background/70">
       {props.image?.previewUrl ? (
@@ -188,8 +191,11 @@ function UserMessagePreviewAnnotationDetails(props: {
       )}
       <div className="min-w-0 px-3 py-2.5">
         <div className="text-message-foreground text-xs font-medium">
-          {props.record.pageTitle?.trim() || props.record.pageUrl || gt`Preview annotation`}
+          {pageTitle || pageAddress || gt`Preview annotation`}
         </div>
+        {pageTitle && pageAddress ? (
+          <div className="truncate font-mono text-secondary-label text-3xs">{pageAddress}</div>
+        ) : null}
         {props.record.comment ? (
           <div className="mt-1 whitespace-pre-wrap wrap-break-word text-sm">
             {props.record.comment}

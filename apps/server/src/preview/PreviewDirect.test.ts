@@ -926,6 +926,31 @@ it.live("picks an element in the framed page for the T3 page only, with the app'
     });
     expect(yield* Effect.promise(() => pickUi.count())).toBe(0);
 
+    // Enter picks the highlighted element, here the card ArrowUp reached from its heading.
+    yield* Effect.promise(() =>
+      frame.evaluate(
+        `window.pageKeys = []; addEventListener("keydown", (event) => window.pageKeys.push(event.key));`,
+      ),
+    );
+    yield* send({ type: "t3-preview:pick-start" });
+    yield* Effect.promise(() => pickUi.first().waitFor({ state: "attached" }));
+    const heading = (yield* Effect.promise(() => preview.locator("h3").boundingBox()))!;
+    yield* Effect.promise(() => page.mouse.move(heading.x + 2, heading.y + 2));
+    yield* Effect.promise(() => page.evaluate(`document.querySelector("iframe").focus()`));
+    yield* Effect.promise(() => page.keyboard.press("ArrowUp"));
+    yield* Effect.promise(() => page.keyboard.press("Enter"));
+    yield* Effect.promise(() =>
+      page.waitForFunction(
+        `window.received.filter((message) => message.type === "t3-preview:pick").length === 2`,
+      ),
+    );
+    const entered = yield* Effect.promise(() =>
+      page.evaluate(`window.received.filter((message) => message.type === "t3-preview:pick")[1]`),
+    );
+    expect((entered as { result: { label: string } }).result.label).toBe("div.card");
+    expect(yield* Effect.promise(() => frame.evaluate("window.pageKeys"))).toEqual([]);
+    expect(yield* Effect.promise(() => pickUi.count())).toBe(0);
+
     // The T3 page can disarm a pick it started.
     yield* send({ type: "t3-preview:pick-start" });
     yield* Effect.promise(() => pickUi.first().waitFor({ state: "attached" }));
