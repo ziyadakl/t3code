@@ -11,7 +11,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
-import { act, render } from "../../../../test/render";
+import { act, fakeTimers, render } from "../../../../test/render";
 import { usePreviewElementScreenshot } from "../serverElementPick/usePreviewElementScreenshot";
 import { useServerElementPick } from "../serverElementPick/useServerElementPick";
 import { usePreviewFastView } from "./usePreviewFastView";
@@ -175,6 +175,57 @@ it("switching to video sends nothing, so the listener stays open for other viewe
   await expect.element(page.getByTitle("Fast view")).not.toBeInTheDocument();
   expect(mocks.otherCommand).not.toHaveBeenCalled();
   await page.getByRole("button", { name: "Switch view" }).click();
+});
+
+it("keeps an idle page's listener open while it shows, and reopens it when a ping fails", async () => {
+  using fetch = setup(available());
+  let visibility: DocumentVisibilityState = "visible";
+  using _visibility = vi
+    .spyOn(document, "visibilityState", "get")
+    .mockImplementation(() => visibility);
+  using _timers = fakeTimers();
+  await using screen = await render(<Harness onFollow={vi.fn()} />, { router: false });
+  const frame = page.getByTitle("Fast view");
+  await expect.element(frame).toBeInTheDocument();
+  const report = { type: "t3-preview:location", url: "http://localhost:5173/settings", title: "S" };
+  await post(report, FRAME_ORIGIN, (frame.element() as HTMLIFrameElement).contentWindow);
+  const pings = () =>
+    fetch.mock.calls.filter(([url]) => url === `${FRAME_ORIGIN}/__t3/ping`).length;
+  expect(pings()).toBe(1);
+
+  // Reading one page for ten minutes, with no request from it, keeps pinging the listener.
+  await act(() => vi.advanceTimersByTimeAsync(10 * 60_000));
+  expect(pings()).toBe(4);
+  expect(fetch).toHaveBeenLastCalledWith(
+    `${FRAME_ORIGIN}/__t3/ping`,
+    expect.objectContaining({ credentials: "omit", cache: "no-store" }),
+  );
+
+  // A hidden tab lets the listener go idle.
+  visibility = "hidden";
+  await act(() => document.dispatchEvent(new Event("visibilitychange")));
+  await act(() => vi.advanceTimersByTimeAsync(20 * 60_000));
+  expect(pings()).toBe(4);
+
+  // Back on the tab, the closed listener fails its ping and the frame enters a fresh one.
+  fetch.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  mocks.directOpen.mockResolvedValueOnce({
+    _tag: "Success",
+    value: { ...available(), ticket: Redacted.make("ticket-2") },
+  });
+  visibility = "visible";
+  await act(() => document.dispatchEvent(new Event("visibilitychange")));
+  await vi.waitFor(() =>
+    expect(
+      Object.fromEntries(new URL((frame.element() as HTMLIFrameElement).src).searchParams),
+    ).toEqual({ ticket: "ticket-2", to: "/settings", parent: window.location.origin }),
+  );
+  expect(mocks.directOpen).toHaveBeenCalledTimes(2);
+
+  await screen.unmount();
+  const afterUnmount = pings();
+  await act(() => vi.advanceTimersByTimeAsync(10 * 60_000));
+  expect(pings()).toBe(afterUnmount);
 });
 
 const threadRef = {

@@ -24,6 +24,8 @@ import {
 } from "./previewFastView.logic";
 
 const PING_TIMEOUT_MS = 3_000;
+// Well inside the listener's idle window: a page left open sends no requests of its own.
+const KEEPALIVE_MS = 3 * 60_000;
 // Measured from the frame's load event; the bootstrap reports by DOMContentLoaded.
 const REPORT_TIMEOUT_MS = 5_000;
 
@@ -39,6 +41,17 @@ type FastResult =
   | { readonly _tag: "fallback"; readonly reason: FallbackReason };
 /** `key` names the tab, port and attempt the result belongs to. */
 type FastState = FastResult & { readonly key: string };
+
+/** Whether this browser reaches the listener at `origin`; the ping also keeps it from going idle. */
+const pingListener = (origin: string, signal: AbortSignal) =>
+  fetch(`${origin}${PREVIEW_DIRECT_PING_PATH}`, {
+    credentials: "omit",
+    cache: "no-store",
+    signal: AbortSignal.any([signal, AbortSignal.timeout(PING_TIMEOUT_MS)]),
+  }).then(
+    (response) => response.ok,
+    () => false,
+  );
 
 /** Tabs a viewer switched to video. A per-viewer choice: another device may still get fast. */
 const useFastViewModeStore = create<{ readonly videoTabIds: Readonly<Record<string, true>> }>(
@@ -136,15 +149,7 @@ export function usePreviewFastView(input: {
       if (fastViewBlockedByMixedContent(window.location.protocol, opened.origin)) {
         return fallback("mixed-content");
       }
-      const reachable = await fetch(`${opened.origin}${PREVIEW_DIRECT_PING_PATH}`, {
-        credentials: "omit",
-        cache: "no-store",
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(PING_TIMEOUT_MS)]),
-      }).then(
-        (response) => response.ok,
-        () => false,
-      );
-      if (!reachable) return fallback("unreachable");
+      if (!(await pingListener(opened.origin, controller.signal))) return fallback("unreachable");
       settle({
         _tag: "ready",
         origin: opened.origin,
@@ -158,6 +163,34 @@ export function usePreviewFastView(input: {
     })();
     return () => controller.abort();
   }, [baseUrl, directOpen, key, port, threadRef.environmentId, wanted]);
+
+  const readyOrigin = ready?.origin ?? null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the listener closes after minutes without a request, so a showing frame pings it, and enters a fresh one once it is gone
+  useEffect(() => {
+    if (readyOrigin === null) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const ping = () =>
+      void pingListener(readyOrigin, controller.signal).then((alive) => {
+        if (!alive && !controller.signal.aborted) setGeneration((value) => value + 1);
+      });
+    const keepAlive = () => {
+      clearInterval(timer);
+      if (document.visibilityState === "visible") timer = setInterval(ping, KEEPALIVE_MS);
+    };
+    // A tab hidden past the idle window comes back to a closed listener.
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") ping();
+      keepAlive();
+    };
+    keepAlive();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [readyOrigin]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a frame that never reports (blocked cookie, no bootstrap) falls back to video after a timeout
   useEffect(() => {

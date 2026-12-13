@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalFetchInEffect:off - A plain HTTP server stands in for the dev server, and fetch for the browser.
+// @effect-diagnostics nodeBuiltinImport:off globalFetchInEffect:off globalFetch:off - A plain HTTP server stands in for the dev server, and fetch for the browser.
 import * as NodeHttp from "node:http";
 import * as NodeOS from "node:os";
 import type * as NodeNet from "node:net";
@@ -6,6 +6,7 @@ import type * as NodeStream from "node:stream";
 import * as NodeZlib from "node:zlib";
 
 import { expect, it } from "@effect/vitest";
+import { vi } from "vite-plus/test";
 import { chromium } from "playwright-core";
 import {
   AuthOrchestrationReadScope,
@@ -32,6 +33,7 @@ import * as NodeWS from "@effect/platform-node/NodeWS";
 import * as SessionStore from "../auth/SessionStore.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
 import * as PreviewDirect from "./PreviewDirect.ts";
+import { startPreviewListener } from "./previewDirectListener.ts";
 import { captureElement } from "./ServerBrowserPage.ts";
 
 const PAGE_ORIGIN = "http://localhost:3773";
@@ -431,6 +433,34 @@ const fakeTailscale = (
     } satisfies PreviewDirect.PreviewDirectTailscale,
   };
 };
+
+it("stays open while the fast view pings it, and goes idle once the pings stop", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const onIdle = vi.fn();
+  const listener = await startPreviewListener({
+    bindHost: "127.0.0.1",
+    targetPort: 1,
+    secure: () => false,
+    reservedCookieNames: [],
+    enter: async () => undefined,
+    verify: async () => undefined,
+    watchInvalidation: () => () => {},
+    idleTimeoutMs: 10 * 60_000,
+    onIdle,
+  });
+  try {
+    await vi.advanceTimersByTimeAsync(9 * 60_000);
+    const ping = await fetch(`http://127.0.0.1:${listener.port}/__t3/ping`);
+    expect(ping.status).toBe(204);
+    await vi.advanceTimersByTimeAsync(9 * 60_000);
+    expect(onIdle).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(onIdle).toHaveBeenCalledOnce();
+  } finally {
+    await listener.close();
+    vi.useRealTimers();
+  }
+});
 
 it.effect("publishes on this machine's Tailscale name and removes only that route on close", () =>
   Effect.gen(function* () {
