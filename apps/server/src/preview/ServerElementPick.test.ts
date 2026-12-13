@@ -135,6 +135,18 @@ describe("streamed tab element pick", () => {
     expect(await page.locator("[data-t3-element-pick-ui]").count()).toBe(0);
   });
 
+  it("leaves a page without React as it was", async () => {
+    const { answered } = await arm("pick-1");
+    const corner = await cardCorner();
+    await page.mouse.move(corner.x, corner.y);
+    await pressAt(corner);
+    await answered;
+
+    expect(outputs[0]!.pick!.components).toEqual([]);
+    expect(await page.evaluate("typeof window.__REACT_DEVTOOLS_GLOBAL_HOOK__")).toBe("undefined");
+    expect(await page.evaluate(`Object.hasOwn(window, "hasOwnProperty")`)).toBe(false);
+  });
+
   it("walks to the parent with ArrowUp and ends with null on Escape", async () => {
     let { answered } = await arm("pick-1");
     const price = (await page.locator("p.price").boundingBox())!;
@@ -231,7 +243,7 @@ describe("streamed tab element pick in a React app", () => {
     return `http://127.0.0.1:${(server.address() as NodeNet.AddressInfo).port}/tracker`;
   };
 
-  const pickFirstTile = async (fixture: ReactPageFixture) => {
+  const openTracker = async (fixture: ReactPageFixture) => {
     fixtures.push(fixture);
     const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
     await page.goto(await serve(fixture));
@@ -239,14 +251,24 @@ describe("streamed tab element pick in a React app", () => {
     await tile.waitFor();
     const cdp = await page.context().newCDPSession(page);
     const outputs: ElementPickOutput[] = [];
-    const answered = startElementPick({}, cdp, "pick-1", (output) => void outputs.push(output));
-    await page.waitForSelector("[data-t3-element-pick-ui]", { state: "attached" });
-    const box = (await tile.boundingBox())!;
-    await page.mouse.move(box.x + 2, box.y + 2);
-    await page.mouse.click(box.x + 2, box.y + 2);
-    await answered;
+    const pickTile = async () => {
+      const id = `pick-${outputs.length + 1}`;
+      const answered = startElementPick({}, cdp, id, (output) => void outputs.push(output));
+      await page.waitForSelector("[data-t3-element-pick-ui]", { state: "attached" });
+      const box = (await tile.boundingBox())!;
+      await page.mouse.move(box.x + 2, box.y + 2);
+      await page.mouse.click(box.x + 2, box.y + 2);
+      await answered;
+      return outputs.at(-1)!.pick!;
+    };
+    return { page, pickTile };
+  };
+
+  const pickFirstTile = async (fixture: ReactPageFixture) => {
+    const { page, pickTile } = await openTracker(fixture);
+    const pick = await pickTile();
     await page.context().close();
-    return outputs[0]!.pick!;
+    return pick;
   };
 
   beforeAll(async () => {
@@ -271,6 +293,30 @@ describe("streamed tab element pick in a React app", () => {
     });
     expect(pick.theme).toBe("dark");
     expect(pick.selector).toBe("section.tiles > div:nth-of-type(1)");
+  });
+
+  it("hooks into React once per page, however many picks", async () => {
+    const { page, pickTile } = await openTracker(await buildReactPageFixture("development"));
+    // Counts every time something replaces the hook's commit callback.
+    await page.evaluate(`(() => {
+      const hook = window.__REACT_DEVTOOLS_GLOBAL_HOOK__;
+      let commit = hook.onCommitFiberRoot;
+      window.commitHookSets = 0;
+      Object.defineProperty(hook, "onCommitFiberRoot", {
+        configurable: true,
+        get: () => commit,
+        set: (value) => { window.commitHookSets++; commit = value; },
+      });
+    })()`);
+    for (let i = 0; i < 3; i++) {
+      expect((await pickTile()).components).toEqual([
+        "ClosedVolumeTile",
+        "TileGrid",
+        "TrackerPage",
+      ]);
+    }
+    expect(await page.evaluate<number>("window.commitHookSets")).toBeLessThanOrEqual(1);
+    await page.context().close();
   });
 
   it("leaves components and source out of a production build", async () => {

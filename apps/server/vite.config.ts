@@ -75,7 +75,8 @@ const PAGE_REACT_INSPECTOR_MODULE = /[\\/]src[\\/]preview[\\/]pageReactInspector
 
 /**
  * Pickers run pageWorld/reactInspector.ts inside the previewed page, as text: Runtime.callFunctionOn on a
- * streamed tab, the bootstrap script in the fast view. Bundle it and react-grab into one function.
+ * streamed tab, the bootstrap script in the fast view. Bundle it and react-grab into one function
+ * that loads them on its first call in a page and reuses them after.
  */
 const pageReactInspectorScript = (): Rolldown.Plugin => ({
   name: "t3code:page-react-inspector",
@@ -90,7 +91,20 @@ const pageReactInspectorScript = (): Rolldown.Plugin => ({
         minify: true,
       });
       for (const file of await bundle.watchFiles) this.addWatchFile(file);
-      const inspector = `(async (element) => {\n${output[0].code}\nreturn pageReactInspector.inspectReact(element);\n})`;
+      // react-grab hooks into React as its module loads, so the bundle runs once per page and
+      // the function is kept on the page's global. A page with no React hook never loads it,
+      // since loading would leave a hook of react-grab's own behind.
+      const inspector = `(async (element) => {
+const key = Symbol.for("t3.reactInspector");
+let inspect = globalThis[key];
+if (!inspect) {
+if (!globalThis.__REACT_DEVTOOLS_GLOBAL_HOOK__) return { components: [], source: null };
+${output[0].code}
+inspect = pageReactInspector.inspectReact;
+Object.defineProperty(globalThis, key, { value: inspect, configurable: true });
+}
+return inspect(element);
+})`;
       return `export const PAGE_REACT_INSPECTOR = ${JSON.stringify(inspector)};\n`;
     } finally {
       await bundle.close();
