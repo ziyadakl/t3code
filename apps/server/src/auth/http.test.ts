@@ -208,6 +208,22 @@ it.effect("sets the selected browser session cookies through the HTTP route", ()
           expect(restrictedCookies).toHaveLength(1);
           expect(restrictedCookies[0]).toMatch(/^t3_session_/);
           expect(restrictedCookies[0]).not.toContain("t3_dev_session_");
+
+          // Reading the session re-sends the cookie with the session's expiry, which moves
+          // forward while a paired browser is used.
+          const sessionResponse = await environmentA.handler(
+            new Request("http://127.0.0.1/api/auth/session", {
+              headers: { cookie: restrictedCookies[0]?.split(";", 1)[0] ?? "" },
+            }),
+            requestContext,
+          );
+          const sessionState = (await sessionResponse.json()) as { expiresAt: string };
+          const resent = sessionResponse.headers.getSetCookie();
+          expect(resent).toHaveLength(1);
+          expect(resent[0]?.split(";", 1)[0]).toBe(restrictedCookies[0]?.split(";", 1)[0]);
+          expect(resent[0]).toContain(
+            `Expires=${DateTime.toDate(DateTime.makeUnsafe(sessionState.expiresAt)).toUTCString()}`,
+          );
         }),
       ([environmentA, environmentB]) =>
         Effect.promise(() => Promise.all([environmentA.dispose(), environmentB.dispose()])),

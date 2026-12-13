@@ -88,8 +88,8 @@ export interface IssuedBearerSession {
 // MCP client tokens are restricted to /mcp; HTTP API and WebSocket RPC would bypass their access cap.
 const MCP_CLIENT_SUBJECT = "mcp-client";
 const MCP_CLIENT_SESSION_TTL = Duration.days(30);
-// A peer link's session moves back out to its full lifetime when a call finds it this far
-// short, so a used link never expires and a busy one writes at most once per step.
+// A peer link's or paired browser's session moves back out to its full lifetime when a call
+// finds it this far short, so a used one never expires and a busy one writes at most once per step.
 const PEER_LINK_RENEWAL_STEP = Duration.days(1);
 
 // A device pairing with its DPoP key renews the session itself, so the token can be short and
@@ -1000,6 +1000,25 @@ export const make = Effect.gen(function* () {
 
   const getSessionState: EnvironmentAuth["Service"]["getSessionState"] = (request) =>
     authenticateRequest(request).pipe(
+      // The web client reads its session on every load and the session route re-sends the cookie
+      // with this expiry, so a browser paired by a plain pairing link stays signed in while used.
+      Effect.flatMap(
+        Effect.fnUntraced(function* (session) {
+          if (
+            session.method !== "browser-session-cookie" ||
+            session.subject !== PAIRING_LINK_SUBJECT ||
+            session.expiresAt === undefined
+          ) {
+            return session;
+          }
+          const expiresAt = yield* renewSessionWhileUsed(
+            session.sessionId,
+            session.expiresAt,
+            RENEWABLE_SESSION_WINDOW,
+          );
+          return { ...session, expiresAt };
+        }),
+      ),
       Effect.map(
         (session) =>
           ({
@@ -1783,15 +1802,14 @@ export const make = Effect.gen(function* () {
       return yield* authenticateRequest(request);
     });
 
-  /** The expiry of a verified peer link session, moved out when this use finds it a step short. */
-  const renewPeerLinkSession = Effect.fnUntraced(function* (
+  /** The expiry of a verified session, moved out to `lifetime` when this use finds it a step short. */
+  const renewSessionWhileUsed = Effect.fnUntraced(function* (
     sessionId: AuthSessionId,
     expiresAt: DateTime.DateTime,
+    lifetime: Duration.Duration,
   ) {
     const now = yield* DateTime.now;
-    const renewed = DateTime.add(now, {
-      milliseconds: Duration.toMillis(MCP_CLIENT_SESSION_TTL),
-    });
+    const renewed = DateTime.add(now, { milliseconds: Duration.toMillis(lifetime) });
     if (DateTime.distance(expiresAt, renewed).pipe(Duration.isLessThan(PEER_LINK_RENEWAL_STEP))) {
       return DateTime.toUtc(expiresAt);
     }
@@ -1801,7 +1819,7 @@ export const make = Effect.gen(function* () {
     // A revoke can land between the verification and the update.
     if (Option.isNone(current)) {
       return yield* new ServerAuthInvalidCredentialError({
-        diagnostic: "The peer link session ended before it could be renewed.",
+        diagnostic: "The session ended before it could be renewed.",
       });
     }
     return current.value;
@@ -1830,7 +1848,11 @@ export const make = Effect.gen(function* () {
           if (session.peerLink !== true || session.expiresAt === undefined) return client;
           return {
             ...client,
-            linkExpiresAt: yield* renewPeerLinkSession(session.sessionId, session.expiresAt),
+            linkExpiresAt: yield* renewSessionWhileUsed(
+              session.sessionId,
+              session.expiresAt,
+              MCP_CLIENT_SESSION_TTL,
+            ),
           } satisfies McpClientSession;
         }),
       ),
