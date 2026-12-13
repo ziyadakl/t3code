@@ -24,7 +24,7 @@ model.
   DPoP binds tokens to a client proof key; an invalid proof must fail rather than fall back to
   bearer auth. Plain paired DPoP and browser-cookie sessions renew in place while used so live
   sockets and Sharing & access rows stay stable (a browser's session read re-sends its cookie with
-  the new expiry); trusted-device, T3 Connect, CLI, and desktop sessions never self-renew so
+  the new expiry; the web app reads it on load and twice a day); trusted-device, T3 Connect, CLI, and desktop sessions never self-renew so
   revoking/unlinking cuts them off.
 - **WebSocket tickets and per-RPC authorization.** Bearer and DPoP clients mint short-lived tickets
   over authenticated HTTP so long-lived tokens never appear in socket URLs. DPoP RPC tickets stay
