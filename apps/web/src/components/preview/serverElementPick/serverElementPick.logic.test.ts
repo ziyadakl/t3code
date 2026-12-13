@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type { PreviewElementPick } from "@t3tools/client-runtime/preview/server-browser-stream";
+import { PreviewAnnotationContextRecord } from "@t3tools/contracts";
+import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
+import * as Schema from "effect/Schema";
 
 import {
   commentBoxPlacement,
@@ -21,6 +24,9 @@ const pick = (overrides: Partial<PreviewElementPick> = {}): PreviewElementPick =
   html: '<div class="card featured">\n  <h3>Pro plan</h3>\n  <!-- 2 more children -->\n</div>',
   rect: { x: 100, y: 50, width: 200, height: 80 },
   viewport: { width: 800, height: 600 },
+  theme: null,
+  components: [],
+  source: null,
   ...overrides,
 });
 
@@ -116,6 +122,72 @@ describe("previewCommentsMessage", () => {
         dataUrl: "data:image/png;base64,AAAA",
       },
     ]);
+  });
+});
+
+const decodeAnnotationRecord = Schema.decodeUnknownSync(PreviewAnnotationContextRecord);
+
+describe("previewCommentsMessage for the agent", () => {
+  // What the agent reads, after the record crosses the server's schema.
+  const agentText = (message: ReturnType<typeof previewCommentsMessage>) =>
+    projectComposerContextForProvider({
+      text: message.text,
+      records: message.context.records.map((record) =>
+        record.kind === "preview-annotation" ? decodeAnnotationRecord(record) : record,
+      ),
+    });
+
+  it("names the component stack, the source line, a unique selector, theme and viewport", () => {
+    const message = previewCommentsMessage(
+      [
+        {
+          id: "c1",
+          pick: pick({
+            pageUrl: "http://localhost:4152/tracker",
+            pageTitle: "Affinity OS",
+            label: "div.border",
+            location: "div > div > div > div.border",
+            selector: "section.tiles > div:nth-of-type(1)",
+            theme: "dark",
+            viewport: { width: 1280, height: 800 },
+            components: ["ClosedVolumeTile", "TileGrid", "TrackerPage"],
+            source: { file: "/home/me/affinity-os/app/tracker/Tile.tsx", line: 42, column: 7 },
+          }),
+          comment: "Redesign these tiles",
+          screenshot: null,
+        },
+      ],
+      "2026-12-13T20:00:00.000Z",
+      { sourceRoots: ["/home/me/other", "/home/me/affinity-os/"] },
+    );
+    const lines = agentText(message).split("\n");
+    const page = lines.indexOf("page: Affinity OS");
+    expect(lines.slice(page, page + 5)).toEqual([
+      "page: Affinity OS",
+      "url: http://localhost:4152/tracker",
+      "theme: dark",
+      "viewport: 1280x800",
+      "comment: Redesign these tiles",
+    ]);
+    expect(lines).toEqual(
+      expect.arrayContaining([
+        "  selector: section.tiles > div:nth-of-type(1)",
+        "  path: div > div > div > div.border",
+        "  components: ClosedVolumeTile < TileGrid < TrackerPage",
+        "  source: app/tracker/Tile.tsx:42:7",
+      ]),
+    );
+  });
+
+  it("leaves out what a production build cannot tell, and a path equal to the selector", () => {
+    const message = previewCommentsMessage(
+      [{ id: "c1", pick: pick({ selector: pick().location }), comment: "x", screenshot: null }],
+      "2026-12-13T20:00:00.000Z",
+    );
+    const text = agentText(message);
+    expect(text).toContain("  selector: main > section.pricing > div.card.featured");
+    expect(text).not.toMatch(/^\s*(path|components?|source|theme):/m);
+    expect(text).toContain("viewport: 800x600");
   });
 });
 

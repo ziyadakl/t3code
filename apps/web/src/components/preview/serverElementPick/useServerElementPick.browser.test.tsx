@@ -20,6 +20,7 @@ vi.mock("~/state/use-orchestration-command", () => ({
 }));
 vi.mock("~/state/entities", () => ({
   useQuietThreadShell: () => ({ runtimeMode: "full-access", interactionMode: "default" }),
+  useProject: () => null,
 }));
 
 const threadRef: ScopedThreadRef = {
@@ -37,6 +38,9 @@ const pick = (label: string, rect: PreviewElementPick["rect"]): PreviewElementPi
   html: `<${label.split(/[.#]/)[0]}>Pro</${label.split(/[.#]/)[0]}>`,
   rect,
   viewport: { width: 1600, height: 1200 },
+  theme: null,
+  components: [],
+  source: null,
 });
 
 function Harness(props: {

@@ -50,6 +50,7 @@ export const COMPOSER_CONTEXT_PAGE_TITLE_MAX_CHARS = 2_048;
 export const COMPOSER_CONTEXT_SHORT_STRING_MAX_CHARS = 2_048;
 export const COMPOSER_CONTEXT_TAG_NAME_MAX_CHARS = 255;
 export const COMPOSER_CONTEXT_PREVIEW_ELEMENTS_MAX = 50;
+export const COMPOSER_CONTEXT_COMPONENT_STACK_MAX = 6;
 export const COMPOSER_CONTEXT_PREVIEW_STYLE_CHANGES_MAX = 200;
 
 export const ComposerContextId = TrimmedNonEmptyString.check(
@@ -148,6 +149,12 @@ export const ElementContextDetails = Schema.Struct({
   componentName: NullableShortString,
   source: Schema.NullOr(ElementContextSource),
   styles: BoundedString(COMPOSER_CONTEXT_ELEMENT_STYLES_MAX_CHARS),
+  /** React component names from the element up, nearest first. */
+  componentStack: Schema.optionalKey(
+    Schema.Array(ShortString).check(Schema.isMaxLength(COMPOSER_CONTEXT_COMPONENT_STACK_MAX)),
+  ),
+  /** A readable ancestor trail when `selector` is not it, such as `main > section.pricing > div.card`. */
+  path: Schema.optionalKey(ShortString),
 });
 export type ElementContextDetails = typeof ElementContextDetails.Type;
 
@@ -192,6 +199,9 @@ export const PreviewAnnotationContextRecord = Schema.Struct({
     ).check(Schema.isMaxLength(COMPOSER_CONTEXT_PREVIEW_STYLE_CHANGES_MAX)),
   ),
   screenshotContextId: Schema.optionalKey(ComposerContextId),
+  theme: Schema.optionalKey(Schema.Literals(["light", "dark"])),
+  /** The page's viewport in CSS px when the comment was made. */
+  viewport: Schema.optionalKey(Schema.Struct({ width: NonNegativeInt, height: NonNegativeInt })),
 });
 export type PreviewAnnotationContextRecord = typeof PreviewAnnotationContextRecord.Type;
 

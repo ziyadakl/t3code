@@ -1,6 +1,7 @@
 import { LOOPBACK_URL_HOSTNAMES } from "@t3tools/shared/preview";
 
 import { ELEMENT_PICKER_SOURCE } from "./elementPickScript.ts";
+import { PAGE_REACT_INSPECTOR } from "./pageReactInspectorScript.ts";
 
 // Served at /__t3/bootstrap.js by a direct preview listener and loaded first in every framed page.
 // It talks only to the framing T3 page; URLs it reports are http://localhost:<port>/…, never the listener's.
@@ -106,6 +107,18 @@ export const previewDirectBootstrapScript = (input: {
   // --- App-origin URLs: end ---
 
 ${ELEMENT_PICKER_SOURCE}
+  // The page's own world sees React's fibers: name the components and the line behind the pick.
+  const inspectReact = ${PAGE_REACT_INSPECTOR};
+  const reactContext = async () => {
+    const element = globalThis.__t3PickedElement;
+    globalThis.__t3PickedElement = undefined;
+    if (!element) return { components: [], source: null };
+    try {
+      return await inspectReact(element);
+    } catch {
+      return { components: [], source: null };
+    }
+  };
   let picking = null;
   const startPick = () => {
     if (picking) picking.replaced = true;
@@ -116,11 +129,15 @@ ${ELEMENT_PICKER_SOURCE}
     cursor.setAttribute("data-t3-element-pick-ui", "");
     cursor.textContent = "*{cursor:crosshair!important}";
     document.documentElement.append(cursor);
-    startElementPick().then((pick) => {
+    startElementPick().then(async (pick) => {
       cursor.remove();
       if (picking === run) picking = null;
-      if (pick) post({ type: "t3-preview:pick", result: { ...pick, pageUrl: appUrl() } });
-      else if (!run.replaced) post({ type: "t3-preview:pick-cancelled" });
+      if (!pick) {
+        if (!run.replaced) post({ type: "t3-preview:pick-cancelled" });
+        return;
+      }
+      const pageUrl = appUrl();
+      post({ type: "t3-preview:pick", result: { ...pick, ...(await reactContext()), pageUrl } });
     });
   };
   for (const method of ["pushState", "replaceState"]) {

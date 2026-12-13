@@ -5,7 +5,7 @@ import { useGT } from "gt-react";
 
 import { m } from "~/i18n/messages";
 import { newMessageId } from "~/lib/utils";
-import { useQuietThreadShell } from "~/state/entities";
+import { useProject, useQuietThreadShell } from "~/state/entities";
 import { threadEnvironment } from "~/state/threads";
 import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 
@@ -19,12 +19,21 @@ import { previewCommentsMessage, type PreviewComment } from "./serverElementPick
 export function usePreviewCommentSender(threadRef: ScopedThreadRef) {
   const gt = useGT();
   const thread = useQuietThreadShell(threadRef);
+  const project = useProject(
+    thread ? { environmentId: threadRef.environmentId, projectId: thread.projectId } : null,
+  );
+  // A dev server runs from the thread's worktree or the project folder, so its source paths
+  // are made relative to whichever holds them.
+  const sourceRoots = [thread?.worktreePath, project?.workspaceRoot].filter(
+    (root): root is string => typeof root === "string" && root !== "",
+  );
   const startTurn = useOrchestrationCommand(threadEnvironment.startTurn, { reportFailure: false });
   return async (comments: ReadonlyArray<PreviewComment>): Promise<string | null> => {
     if (!thread) return gt`Send a first message in this chat, then comment again.`;
     const { text, context, attachments } = previewCommentsMessage(
       comments,
       new Date().toISOString(),
+      { sourceRoots },
     );
     const result = await startTurn({
       environmentId: threadRef.environmentId,

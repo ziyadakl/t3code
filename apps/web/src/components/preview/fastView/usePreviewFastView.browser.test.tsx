@@ -37,6 +37,7 @@ vi.mock("~/state/use-orchestration-command", () => ({
 }));
 vi.mock("~/state/entities", () => ({
   useQuietThreadShell: () => ({ runtimeMode: "full-access", interactionMode: "default" }),
+  useProject: () => null,
 }));
 
 const available = (origin = FRAME_ORIGIN): PreviewDirectOpenResult => ({

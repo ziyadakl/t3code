@@ -230,6 +230,11 @@ function UserMessagePreviewAnnotationDetails(props: {
                       <span className="ml-auto shrink-0 text-secondary-label">{sourceLabel}</span>
                     ) : null}
                   </div>
+                  {element.componentStack && element.componentStack.length > 0 ? (
+                    <div className="truncate font-mono text-secondary-label text-3xs">
+                      {element.componentStack.join(" < ")}
+                    </div>
+                  ) : null}
                   {element.htmlPreview?.trim() ? (
                     <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap rounded bg-muted/60 px-2 py-1.5 text-3xs leading-relaxed">
                       {element.htmlPreview.trim()}

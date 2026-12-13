@@ -108,6 +108,9 @@
     "effect-acp": "workspace:*",
     "effect-codex-app-server": "workspace:*",
     "graphql": "16.14.1",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "react-grab": "0.2.0",
     "vite-plus": "catalog:"
   },
   "engines": {
