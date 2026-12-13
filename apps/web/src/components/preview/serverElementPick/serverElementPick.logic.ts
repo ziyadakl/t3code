@@ -33,7 +33,7 @@ export interface PreviewComment {
 }
 
 /** `file` relative to the first root it sits in, else as the page's source map named it. */
-export function projectRelativeSource(file: string, roots: ReadonlyArray<string>): string {
+function projectRelativeSource(file: string, roots: ReadonlyArray<string>): string {
   for (const root of roots) {
     const prefix = root.replace(/[\\/]+$/, "") + "/";
     if (prefix.length > 1 && file.startsWith(prefix)) return file.slice(prefix.length);
