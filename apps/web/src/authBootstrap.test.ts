@@ -352,6 +352,20 @@ describe("resolveInitialServerAuthGateState", () => {
     }
   });
 
+  it("re-reads a signed-in session twice a day so an open tab stays signed in", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const testApi = await installAuthApi({ session: () => authenticatedSession(LOOPBACK_AUTH) });
+    const { resolveInitialServerAuthGateState } = await import("./environments/primary");
+
+    await expect(resolveInitialServerAuthGateState()).resolves.toMatchObject({
+      status: "authenticated",
+    });
+    const afterLoad = testApi.calls.session;
+    await vi.advanceTimersByTimeAsync(12 * 60 * 60 * 1000);
+
+    expect(testApi.calls.session).toBe(afterLoad + 1);
+  });
+
   it("reports a rejected URL token without caching false success", async () => {
     const cause = new EnvironmentAuthInvalidError({
       code: "auth_invalid",

@@ -143,6 +143,16 @@ type ServerAuthGateState =
 let bootstrapPromise: Promise<ServerAuthGateState> | null = null;
 let resolvedAuthenticatedGateState: ServerAuthGateState | null = null;
 let explicitPairingRequested = false;
+// The server renews a browser's sign-in only when the session is read, and the app reads it once
+// per page load. Reading it twice a day keeps a tab that is never reloaded signed in.
+const SESSION_KEEP_ALIVE_MS = 12 * 60 * 60 * 1000;
+let sessionKeepAlive: ReturnType<typeof setInterval> | null = null;
+
+function startSessionKeepAlive() {
+  sessionKeepAlive ??= setInterval(() => {
+    fetchSessionState().catch(() => undefined);
+  }, SESSION_KEEP_ALIVE_MS);
+}
 const AUTH_SESSION_ESTABLISH_TIMEOUT_MS = 2_000;
 const AUTH_SESSION_ESTABLISH_STEP_MS = 100;
 
@@ -396,6 +406,7 @@ export async function resolveInitialServerAuthGateState(): Promise<ServerAuthGat
     .then((result) => {
       if (bootstrapPromise === nextPromise && result.status === "authenticated") {
         resolvedAuthenticatedGateState = result;
+        startSessionKeepAlive();
       }
       return result;
     })
@@ -410,4 +421,6 @@ export function __resetServerAuthBootstrapForTests() {
   bootstrapPromise = null;
   resolvedAuthenticatedGateState = null;
   explicitPairingRequested = false;
+  if (sessionKeepAlive) clearInterval(sessionKeepAlive);
+  sessionKeepAlive = null;
 }
