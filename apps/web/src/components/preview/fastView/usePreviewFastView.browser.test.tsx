@@ -201,13 +201,21 @@ it("keeps an idle page's listener open while it shows, and reopens it when a pin
     expect.objectContaining({ credentials: "omit", cache: "no-store" }),
   );
 
+  // One lost ping retries instead of reloading the frame and its unsent input.
+  fetch.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await act(() => vi.advanceTimersByTimeAsync(3 * 60_000));
+  await act(() => vi.advanceTimersByTimeAsync(5_000));
+  expect(pings()).toBe(6);
+  expect(mocks.directOpen).toHaveBeenCalledTimes(1);
+
   // A hidden tab lets the listener go idle.
   visibility = "hidden";
   await act(() => document.dispatchEvent(new Event("visibilitychange")));
   await act(() => vi.advanceTimersByTimeAsync(20 * 60_000));
-  expect(pings()).toBe(4);
+  expect(pings()).toBe(6);
 
-  // Back on the tab, the closed listener fails its ping and the frame enters a fresh one.
+  // Back on the tab, the closed listener fails its ping and retry, and the frame enters a fresh one.
+  fetch.mockRejectedValueOnce(new TypeError("Failed to fetch"));
   fetch.mockRejectedValueOnce(new TypeError("Failed to fetch"));
   mocks.directOpen.mockResolvedValueOnce({
     _tag: "Success",
@@ -215,6 +223,7 @@ it("keeps an idle page's listener open while it shows, and reopens it when a pin
   });
   visibility = "visible";
   await act(() => document.dispatchEvent(new Event("visibilitychange")));
+  await act(() => vi.advanceTimersByTimeAsync(5_000));
   await vi.waitFor(() =>
     expect(
       Object.fromEntries(new URL((frame.element() as HTMLIFrameElement).src).searchParams),

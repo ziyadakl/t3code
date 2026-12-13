@@ -26,6 +26,7 @@ import {
 const PING_TIMEOUT_MS = 3_000;
 // Well inside the listener's idle window: a page left open sends no requests of its own.
 const KEEPALIVE_MS = 3 * 60_000;
+const KEEPALIVE_RETRY_MS = 5_000;
 // Measured from the frame's load event; the bootstrap reports by DOMContentLoaded.
 const REPORT_TIMEOUT_MS = 5_000;
 
@@ -170,13 +171,17 @@ export function usePreviewFastView(input: {
     if (readyOrigin === null) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setInterval> | undefined;
-    const ping = () =>
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    // Reopening reloads the frame and drops unsent input, so one lost ping only earns a quick retry.
+    const ping = (secondTry = false) =>
       void pingListener(readyOrigin, controller.signal).then((alive) => {
-        if (!alive && !controller.signal.aborted) setGeneration((value) => value + 1);
+        if (alive || controller.signal.aborted) return;
+        if (secondTry) setGeneration((value) => value + 1);
+        else retry = setTimeout(() => ping(true), KEEPALIVE_RETRY_MS);
       });
     const keepAlive = () => {
       clearInterval(timer);
-      if (document.visibilityState === "visible") timer = setInterval(ping, KEEPALIVE_MS);
+      if (document.visibilityState === "visible") timer = setInterval(() => ping(), KEEPALIVE_MS);
     };
     // A tab hidden past the idle window comes back to a closed listener.
     const onVisibility = () => {
@@ -188,6 +193,7 @@ export function usePreviewFastView(input: {
     return () => {
       controller.abort();
       clearInterval(timer);
+      clearTimeout(retry);
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [readyOrigin]);
