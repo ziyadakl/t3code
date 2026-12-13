@@ -32,9 +32,19 @@ export interface PreviewComment {
   readonly screenshot: PreviewCommentScreenshot | null;
 }
 
+/** `file` relative to the first root it sits in, else as the page's source map named it. */
+function projectRelativeSource(file: string, roots: ReadonlyArray<string>): string {
+  for (const root of roots) {
+    const prefix = root.replace(/[\\/]+$/, "") + "/";
+    if (prefix.length > 1 && file.startsWith(prefix)) return file.slice(prefix.length);
+  }
+  return file;
+}
+
 const previewCommentAnnotation = (
   { id, pick, comment }: PreviewComment,
   createdAt: string,
+  sourceRoots: ReadonlyArray<string>,
 ): PreviewAnnotationPayload => ({
   id,
   pageUrl: pick.pageUrl,
@@ -47,10 +57,17 @@ const previewCommentAnnotation = (
         pageUrl: pick.pageUrl,
         pageTitle: pick.pageTitle,
         tagName: pick.tagName,
-        selector: pick.location,
+        selector: pick.selector ?? pick.location,
         htmlPreview: pick.html,
-        componentName: null,
-        source: null,
+        componentName: pick.components[0] ?? null,
+        source: pick.source
+          ? {
+              functionName: pick.components[0] ?? null,
+              fileName: projectRelativeSource(pick.source.file, sourceRoots),
+              lineNumber: pick.source.line,
+              columnNumber: pick.source.column,
+            }
+          : null,
         stack: [],
         styles: "",
         pickedAt: createdAt,
@@ -72,6 +89,8 @@ const previewCommentAnnotation = (
 export function previewCommentsMessage(
   comments: ReadonlyArray<PreviewComment>,
   createdAt: string,
+  /** The thread's worktree and project folders; a source file inside one is shown relative to it. */
+  options: { readonly sourceRoots?: ReadonlyArray<string> } = {},
 ): {
   readonly text: string;
   readonly context: OrchestrationMessageContext;
@@ -99,17 +118,47 @@ export function previewCommentsMessage(
         ...image,
       });
     }
-    const record = previewAnnotationContextRecord(previewCommentAnnotation(comment, createdAt), {
-      screenshotContextId: comment.screenshot ? comment.id : undefined,
-    });
-    // The agent reads this line; the element's visible text survives the HTML trim here.
-    return { ...record, targetSummary: text ? `${label}, text "${text}"` : label };
+    const { pick } = comment;
+    const record = previewAnnotationContextRecord(
+      previewCommentAnnotation(comment, createdAt, options.sourceRoots ?? []),
+      { screenshotContextId: comment.screenshot ? comment.id : undefined },
+    );
+    // These ride on the record, which the desktop element payload has no fields for.
+    const elements = record.elements?.map((element) => ({
+      ...element,
+      ...(pick.components.length > 0 ? { componentStack: pick.components } : {}),
+      ...(pick.selector && pick.selector !== pick.location ? { path: pick.location } : {}),
+    }));
+    return {
+      ...record,
+      ...(elements ? { elements } : {}),
+      // The agent reads this line; the element's visible text survives the HTML trim here.
+      targetSummary: text ? `${label}, text "${text}"` : label,
+      ...(pick.theme ? { theme: pick.theme } : {}),
+      viewport: {
+        width: Math.round(Math.max(0, pick.viewport.width)),
+        height: Math.round(Math.max(0, pick.viewport.height)),
+      },
+    };
   });
   return {
     text: records.map((record) => formatComposerContextReference(record)).join("\n"),
     context: { version: 1, records: [...records, ...imageRecords] },
     attachments,
   };
+}
+
+/** A page address without its scheme, e.g. `localhost:4151/tracker?view=personal`. */
+export function compactPageUrl(pageUrl: string): string {
+  let url: URL;
+  try {
+    url = new URL(pageUrl);
+  } catch {
+    return pageUrl;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return pageUrl;
+  const path = url.pathname === "/" ? "" : url.pathname;
+  return url.host + path + url.search + url.hash;
 }
 
 /** The server checks this against the decoded payload, so base64 padding must not count. */
@@ -182,7 +231,7 @@ export function pickedElementBox(input: {
 }
 
 export const COMMENT_BOX_WIDTH = 320;
-const COMMENT_BOX_HEIGHT = 136;
+const COMMENT_BOX_HEIGHT = 158;
 const GAP = 8;
 
 /** Below the element when it fits, else above, else pinned to the container's bottom edge. */

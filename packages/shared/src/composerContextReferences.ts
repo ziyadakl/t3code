@@ -359,7 +359,10 @@ function formatElementDetails(element: ElementContextDetails): string[] {
   const lines = [`url: ${element.pageUrl}`, `tag: ${element.tagName}`];
   if (element.pageTitle) lines.push(`title: ${element.pageTitle}`);
   if (element.selector) lines.push(`selector: ${element.selector}`);
-  if (element.componentName) lines.push(`component: ${element.componentName}`);
+  if (element.path && element.path !== element.selector) lines.push(`path: ${element.path}`);
+  if (element.componentStack && element.componentStack.length > 0) {
+    lines.push(`components: ${element.componentStack.join(" < ")}`);
+  } else if (element.componentName) lines.push(`component: ${element.componentName}`);
   const location = element.source ? formatSourceLocation(element.source) : null;
   if (location) lines.push(`source: ${location}`);
   if (element.htmlPreview.trim()) lines.push("html:", indent(element.htmlPreview.trim()));
@@ -392,6 +395,9 @@ function formatComposerContextProviderPayload(record: KnownComposerContextRecord
         `page: ${record.pageTitle?.trim() || record.pageUrl}`,
         `url: ${record.pageUrl}`,
       ];
+      if (record.theme) lines.push(`theme: ${record.theme}`);
+      if (record.viewport)
+        lines.push(`viewport: ${record.viewport.width}x${record.viewport.height}`);
       if (record.comment.trim()) lines.push(`comment: ${record.comment.trim()}`);
       if (record.targetSummary) lines.push(`targets: ${record.targetSummary}`);
       if (record.styleChanges.length > 0) {

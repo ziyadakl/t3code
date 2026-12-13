@@ -16,6 +16,7 @@ import { randomUUID } from "~/lib/utils";
 import { PreviewCommentBox } from "./PreviewCommentBox";
 import {
   commentBoxPlacement,
+  compactPageUrl,
   cropStreamScreenshot,
   pickedElementBox,
   type PreviewCommentScreenshot,
@@ -103,7 +104,8 @@ const commentFrom = (target: PickTarget, comment: string): PendingComment => ({
 
 /**
  * Annotate on a streamed tab: the button arms a picker inside the page, each click there opens
- * a comment box here, and pick mode re-arms until Escape in the page or the button again.
+ * a comment box here, and pick mode re-arms until a send, Escape in the page or the button
+ * again. Closing the box keeps pick mode on.
  * Added comments wait in a tray and go out as one message with the next send.
  */
 export function useServerElementPick(input: {
@@ -223,10 +225,22 @@ export function useServerElementPick(input: {
     answerRef.current = answerPick;
   });
 
+  /** Add or a closed box: the box goes, and pick mode stays for the next element. */
   const closeBox = () => {
     setDraft(null);
     setSession((current) => (current?.armed ? { ...current, target: null } : null));
     surface()?.focusPage();
+  };
+
+  /** A send ends pick mode; Annotate starts the next one. */
+  const endPicking = () => {
+    setDraft(null);
+    setSession(null);
+    // The ref, not this render's `active`: a send resolves after later renders.
+    if (pickIdRef.current !== null) {
+      pickIdRef.current = null;
+      surface()?.elementPick({ type: "cancelPick" }, onPick);
+    }
   };
 
   const deliver = async (comments: ReadonlyArray<PendingComment>, box: Box | null) => {
@@ -246,6 +260,7 @@ export function useServerElementPick(input: {
       return false;
     }
     setQueued((current) => current.filter((entry) => !comments.includes(entry.comment)));
+    endPicking();
     if (surfaceKey) {
       const notice = { surfaceKey, box };
       setSent(notice);
@@ -257,11 +272,8 @@ export function useServerElementPick(input: {
     return true;
   };
 
-  const sendFromBox = async (target: PickTarget, comment: string) => {
-    const sentAll = await deliver([...waiting, commentFrom(target, comment)], target.box);
-    if (sentAll) closeBox();
-    return sentAll;
-  };
+  const sendFromBox = (target: PickTarget, comment: string) =>
+    deliver([...waiting, commentFrom(target, comment)], target.box);
 
   const addFromBox = (target: PickTarget, comment: string) => {
     addToWaiting(threadKey, commentFrom(target, comment));
@@ -287,6 +299,7 @@ export function useServerElementPick(input: {
             />
             <PreviewCommentBox
               key={target.id}
+              page={compactPageUrl(target.pick.pageUrl)}
               label={target.pick.label}
               style={target.placement}
               waiting={waiting.length}

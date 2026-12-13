@@ -25,6 +25,18 @@ export interface PreviewElementPick {
     readonly height: number;
   };
   readonly viewport: { readonly width: number; readonly height: number };
+  /** The page's color scheme; null from a picker that sends none. */
+  readonly theme: "light" | "dark" | null;
+  /** React component names from the element up; empty outside a React development build. */
+  readonly components: ReadonlyArray<string>;
+  /** Where the nearest component renders the element, as the page's source map names it. */
+  readonly source: PreviewElementSource | null;
+}
+
+export interface PreviewElementSource {
+  readonly file: string;
+  readonly line: number;
+  readonly column: number | null;
 }
 
 export interface PreviewElementPickResult {
@@ -35,11 +47,28 @@ export interface PreviewElementPickResult {
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
+const MAX_COMPONENTS = 6;
+
+const asSource = (value: unknown): PreviewElementSource | null => {
+  if (typeof value !== "object" || value === null) return null;
+  const { file, line, column } = value as Record<string, unknown>;
+  if (typeof file !== "string" || file === "" || !isFiniteNumber(line)) return null;
+  return { file, line, column: isFiniteNumber(column) ? column : null };
+};
+
+const asComponents = (value: unknown): ReadonlyArray<string> =>
+  Array.isArray(value)
+    ? value
+        .filter((name): name is string => typeof name === "string" && name !== "")
+        .slice(0, MAX_COMPONENTS)
+    : [];
+
 const asPick = (value: unknown): PreviewElementPick | null | undefined => {
   if (value === null) return null;
   if (typeof value !== "object") return undefined;
   const { pageUrl, pageTitle, tagName, label, location, selector, text, html, rect, viewport } =
     value as Record<string, unknown>;
+  const { theme, components, source } = value as Record<string, unknown>;
   if (typeof pageUrl !== "string" || typeof tagName !== "string") return undefined;
   if (typeof label !== "string" || typeof location !== "string") return undefined;
   if (typeof text !== "string" || typeof html !== "string") return undefined;
@@ -62,6 +91,9 @@ const asPick = (value: unknown): PreviewElementPick | null | undefined => {
     html,
     rect: { x, y, width, height },
     viewport: { width: viewportWidth, height: viewportHeight },
+    theme: theme === "light" || theme === "dark" ? theme : null,
+    components: asComponents(components),
+    source: asSource(source),
   };
 };
 

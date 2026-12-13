@@ -2,6 +2,7 @@ import "vite-plus/test/config";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- tsdown needs the asset path when it reads this config.
 import * as NodePath from "node:path";
 import { defineConfig, mergeConfig } from "vite-plus";
+import { Rolldown } from "vite-plus/pack";
 
 import baseConfig from "../../vite.config.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
@@ -70,6 +71,47 @@ const packExecutableTargets = packExecutableTarget
     ]
   : undefined;
 
+const PAGE_REACT_INSPECTOR_MODULE = /[\\/]src[\\/]preview[\\/]pageReactInspectorScript\.ts$/;
+
+/**
+ * Pickers run pageWorld/reactInspector.ts inside the previewed page, as text: Runtime.callFunctionOn on a
+ * streamed tab, the bootstrap script in the fast view. Bundle it and react-grab into one function
+ * that loads them on its first call in a page and reuses them after.
+ */
+const pageReactInspectorScript = (): Rolldown.Plugin => ({
+  name: "t3code:page-react-inspector",
+  async load(id) {
+    if (!PAGE_REACT_INSPECTOR_MODULE.test(id)) return null;
+    const input = NodePath.join(NodePath.dirname(id), "pageWorld", "reactInspector.ts");
+    const bundle = await Rolldown.rolldown({ input, platform: "browser" });
+    try {
+      const { output } = await bundle.generate({
+        format: "iife",
+        name: "pageReactInspector",
+        minify: true,
+      });
+      for (const file of await bundle.watchFiles) this.addWatchFile(file);
+      // react-grab hooks into React as its module loads, so the bundle runs once per page and
+      // the function is kept on the page's global. A page with no React hook never loads it,
+      // since loading would leave a hook of react-grab's own behind.
+      const inspector = `(async (element) => {
+const key = Symbol.for("t3.reactInspector");
+let inspect = globalThis[key];
+if (!inspect) {
+if (!globalThis.__REACT_DEVTOOLS_GLOBAL_HOOK__) return { components: [], source: null };
+${output[0].code}
+inspect = pageReactInspector.inspectReact;
+Object.defineProperty(globalThis, key, { value: inspect, configurable: true });
+}
+return inspect(element);
+})`;
+      return `export const PAGE_REACT_INSPECTOR = ${JSON.stringify(inspector)};\n`;
+    } finally {
+      await bundle.close();
+    }
+  },
+});
+
 // The root config's `projects` route repo-root runs to package configs,
 // including this one. Inheriting them would make this config a container.
 const { projects: _rootTestProjects, ...baseTestConfig } = baseConfig.test ?? {};
@@ -88,13 +130,27 @@ export default mergeConfig(
         },
         // A local tsbuildinfo is leftover build state, not a typecheck input.
         typecheck: {
-          command: "effect-tsgo tsrs --noEmit",
+          // The page-world folder runs in browsers, so it is checked on its own with the DOM library.
+          command:
+            "effect-tsgo tsrs --noEmit && effect-tsgo tsrs --noEmit -p src/preview/pageWorld/tsconfig.json",
           cache: { input: [{ auto: true }, "!*.tsbuildinfo"] },
         },
       },
     },
+    plugins: [
+      {
+        ...pageReactInspectorScript(),
+        // Vitest's module cache keys on the placeholder's own text, not the bundle behind it.
+        configureVitest(context) {
+          context.defineCacheKeyGenerator(({ id }) =>
+            PAGE_REACT_INSPECTOR_MODULE.test(id) ? false : undefined,
+          );
+        },
+      },
+    ],
     pack: {
       plugins: [
+        pageReactInspectorScript(),
         {
           // Every server module reads its version from this manifest import.
           name: "t3code:build-version",

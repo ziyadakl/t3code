@@ -1510,6 +1510,60 @@ describe("MessagesTimeline attachments", () => {
     }
   });
 
+  it("shows the page a preview comment was made on, besides its title", async () => {
+    const record = {
+      ...annotation,
+      pageUrl: "http://localhost:4151/tracker?view=personal&variant=E",
+      pageTitle: "Affinity OS",
+    };
+    await using screen = await renderTimeline([
+      message(formatComposerContextReference(record), {
+        context: { version: 1, records: [record] },
+      }),
+    ]);
+    await click(screen.button(/^Preview annotation,/));
+    const dialog = page.getByRole("dialog");
+    await expect.element(dialog.getByText("Affinity OS")).toBeVisible();
+    await expect
+      .element(dialog.getByText("localhost:4151/tracker?view=personal&variant=E", { exact: true }))
+      .toBeVisible();
+  });
+
+  it("shows the components and source line behind a picked element", async () => {
+    const record = {
+      ...annotation,
+      elements: [
+        {
+          pageUrl: "http://localhost:4152/tracker",
+          pageTitle: "Affinity OS",
+          tagName: "div",
+          selector: "section.tiles > div:nth-of-type(1)",
+          htmlPreview: '<div class="border">CLOSED VOLUME</div>',
+          componentName: "ClosedVolumeTile",
+          componentStack: ["ClosedVolumeTile", "TileGrid", "TrackerPage"],
+          source: {
+            functionName: "ClosedVolumeTile",
+            fileName: "app/tracker/Tile.tsx",
+            lineNumber: 42,
+            columnNumber: 7,
+          },
+          styles: "",
+        },
+      ],
+    };
+    await using screen = await renderTimeline([
+      message(formatComposerContextReference(record), {
+        context: { version: 1, records: [record] },
+      }),
+    ]);
+    await click(screen.button(/^Preview annotation,/));
+    const dialog = page.getByRole("dialog");
+    await expect.element(dialog.getByText("app/tracker/Tile.tsx:42")).toBeVisible();
+    await expect
+      .element(dialog.getByText("ClosedVolumeTile < TileGrid < TrackerPage", { exact: true }))
+      .toBeVisible();
+  });
+
   it.each(["loadedmetadata"])(
     "plays audio with unknown duration after %s and updates the total later",
     async (readyEvent) => {

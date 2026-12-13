@@ -36,7 +36,7 @@ export const ELEMENT_PICKER_SOURCE = String.raw`
     "italic", "not-italic", "underline", "overline", "line-through", "no-underline",
     "uppercase", "lowercase", "capitalize", "normal-case",
   ]);
-  const TAILWIND_PREFIX_RE = /^(p|px|py|pt|pb|pl|pr|m|mx|my|mt|mb|ml|mr|w|h|min-w|min-h|max-w|max-h|gap|gap-x|gap-y|space-x|space-y|text|font|bg|border|border-x|border-y|border-t|border-b|border-l|border-r|rounded|ring|ring-offset|shadow|opacity|z|top|right|bottom|left|inset|inset-x|inset-y|size|leading|tracking|duration|delay|ease|rotate|scale|translate-x|translate-y|skew-x|skew-y|order|grid-cols|grid-rows|col|col-span|row|row-span|from|to|via|fill|stroke|outline|outline-offset|decoration|indent|columns|aspect|object|place-items|place-content|place-self|basis|grow|shrink|line-clamp|divide|divide-x|divide-y|accent|caret|scroll-m|scroll-p|will-change|break)-./;
+  const TAILWIND_PREFIX_RE = /^(p|px|py|pt|pb|pl|pr|m|mx|my|mt|mb|ml|mr|w|h|min-w|min-h|max-w|max-h|gap|gap-x|gap-y|space-x|space-y|text|font|bg|border|border-x|border-y|border-t|border-b|border-l|border-r|rounded|ring|ring-offset|shadow|opacity|z|top|right|bottom|left|inset|inset-x|inset-y|size|leading|tracking|duration|delay|ease|rotate|scale|translate-x|translate-y|skew-x|skew-y|order|grid-cols|grid-rows|col|col-span|row|row-span|from|to|via|fill|stroke|outline|outline-offset|decoration|indent|columns|aspect|object|place-items|place-content|place-self|basis|grow|shrink|line-clamp|divide|divide-x|divide-y|accent|caret|scroll-m|scroll-p|will-change|break|transition|animate)-./;
   const FRAMEWORK_ATTRIBUTE_RULES = [
     { pattern: /^_ng(host|content)-/i },
     { pattern: /^ng-reflect-/i },
@@ -141,23 +141,74 @@ export const ELEMENT_PICKER_SOURCE = String.raw`
     return segments.reverse().join(" > ");
   };
 
-  // Matches only this element, where the trail matches every repeated card. The server tab
-  // finds the element with it to crop a fast-view comment; the picker's own UI is not counted.
+  // Matches only this element, where the trail matches every repeated card: the agent finds it
+  // with querySelector, and the server tab crops a fast-view comment with it. Stable names first
+  // (id, test id, aria-label, form name), then classes, then nth-of-type; the picker's UI never counts.
+  const quoteAttr = (value) => '"' + String(value).replace(/["\\]/g, "\\$&") + '"';
+  const anchorOf = (el) => {
+    if (el.id && !GENERATED_ID_RE.test(el.id)) return "#" + CSS.escape(el.id);
+    for (const attr of TESTID_ATTRS) {
+      const val = el.getAttribute(attr);
+      if (val) return "[" + attr + "=" + quoteAttr(val) + "]";
+    }
+    const tag = CSS.escape(el.localName);
+    const ariaLabel = el.getAttribute("aria-label");
+    if (ariaLabel) {
+      const role = el.getAttribute("role");
+      return tag + (role ? "[role=" + quoteAttr(role) + "]" : "") + "[aria-label=" + quoteAttr(ariaLabel) + "]";
+    }
+    const name = el.getAttribute("name");
+    if (name && /^(input|select|textarea|button|form|fieldset)$/.test(el.localName)) {
+      return tag + "[name=" + quoteAttr(name) + "]";
+    }
+    return null;
+  };
+  const matchesOutsidePicker = (selector) => {
+    try {
+      return [...document.querySelectorAll(selector)].filter((el) => !el.hasAttribute(UI_ATTR));
+    } catch {
+      return [];
+    }
+  };
+  const stepFor = (el) => {
+    const anchor = anchorOf(el);
+    if (anchor) return anchor;
+    let step = CSS.escape(el.localName);
+    let kept = 0;
+    for (const cls of el.classList) {
+      if (GENERATED_CLASS_RE.test(cls) || isTailwindUtility(cls)) continue;
+      step += "." + CSS.escape(cls);
+      if (++kept === 2) break;
+    }
+    return step;
+  };
   const uniqueSelector = (element) => {
     const steps = [];
-    for (let el = element; el; el = el.parentElement) {
-      const name = CSS.escape(el.localName);
+    for (let el = element; el && el.nodeType === 1; el = el.parentElement) {
+      let step = stepFor(el);
       const parent = el.parentElement;
-      if (!parent) {
-        steps.push(name);
-        break;
+      if (parent) {
+        const siblings = [...parent.children].filter((child) => !child.hasAttribute(UI_ATTR));
+        if (siblings.filter((child) => child.matches(step)).length > 1) {
+          const sameTag = siblings.filter((child) => child.localName === el.localName);
+          step += ":nth-of-type(" + (sameTag.indexOf(el) + 1) + ")";
+        }
       }
-      const same = [...parent.children].filter(
-        (child) => child.localName === el.localName && !child.hasAttribute(UI_ATTR),
-      );
-      steps.push(same.length > 1 ? name + ":nth-of-type(" + (same.indexOf(el) + 1) + ")" : name);
+      steps.unshift(step);
+      const selector = steps.join(" > ");
+      const matches = matchesOutsidePicker(selector);
+      if (matches.length === 1 && matches[0] === element) return selector;
     }
-    return steps.reverse().join(" > ");
+    return steps.join(" > ");
+  };
+
+  // The page's own color scheme: a dark or light class or data-theme on <html> wins over the system's.
+  const themeOf = () => {
+    const root = document.documentElement;
+    for (const theme of ["dark", "light"]) {
+      if (root.classList.contains(theme) || root.getAttribute("data-theme") === theme) return theme;
+    }
+    return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   };
 
   const isHiddenInline = (el) => {
@@ -362,10 +413,35 @@ export const ELEMENT_PICKER_SOURCE = String.raw`
           show(el);
         }
       };
+      // A key the picker answers stops at both halves; the page hears neither its keydown nor
+      // its keyup. A key that ends the pick lets go of its keyup after the listeners are gone,
+      // so that keyup gets a one-shot catch of its own.
+      const PICK_KEYS = ["Escape", "Enter", "ArrowUp", "ArrowDown"];
+      const onKeyUp = (event) => {
+        if (PICK_KEYS.includes(event.key)) swallow(event);
+      };
+      const swallowNextKeyUp = (key) => {
+        const once = (event) => {
+          if (event.key !== key) return;
+          swallow(event);
+          window.removeEventListener("keyup", once, true);
+        };
+        window.addEventListener("keyup", once, true);
+      };
       const onKey = (event) => {
         if (event.key === "Escape") {
           swallow(event);
+          swallowNextKeyUp(event.key);
           finish(null);
+          return;
+        }
+        // The extension's Enter: picks the highlighted element, the one the arrows reached too.
+        if (event.key === "Enter") {
+          swallow(event);
+          if (current) {
+            swallowNextKeyUp(event.key);
+            pick(current);
+          }
           return;
         }
         if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
@@ -387,12 +463,10 @@ export const ELEMENT_PICKER_SOURCE = String.raw`
           show(current.firstElementChild);
         }
       };
-      const onClick = (event) => {
-        swallow(event);
-        if (event.button !== 0) return;
-        const el = current ?? targetAt(event.clientX, event.clientY);
-        if (!el) return;
+      const pick = (el) => {
         const rect = el.getBoundingClientRect();
+        // Elements cannot leave the page in the answer; the caller reads the element from here.
+        globalThis.__t3PickedElement = el;
         finish({
           ...describe(el),
           selector: uniqueSelector(el),
@@ -402,13 +476,22 @@ export const ELEMENT_PICKER_SOURCE = String.raw`
           label: elementLabel(el, { maxClasses: 3 }),
           rect: { x: rect.left, y: rect.top, width: rect.width, height: rect.height },
           viewport: { width: innerWidth, height: innerHeight },
+          theme: themeOf(),
         });
+      };
+      // The highlight wins over the point, so a click after the arrows picks what they reached.
+      const onClick = (event) => {
+        swallow(event);
+        if (event.button !== 0) return;
+        const el = current ?? targetAt(event.clientX, event.clientY);
+        if (el) pick(el);
       };
       // The page must not act on a press, so every half of a click stops here.
       const pressEvents = ["pointerdown", "pointerup", "mousedown", "mouseup", "dblclick", "auxclick", "contextmenu"];
       const listeners = [
         ["mousemove", onMove],
         ["keydown", onKey],
+        ["keyup", onKeyUp],
         ["click", onClick],
         ["scroll", reposition],
         ...pressEvents.map((type) => [type, swallow]),

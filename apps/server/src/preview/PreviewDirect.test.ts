@@ -35,6 +35,12 @@ import { ServerSettingsService } from "../serverSettings.ts";
 import * as PreviewDirect from "./PreviewDirect.ts";
 import { startPreviewListener } from "./previewDirectListener.ts";
 import { captureElement } from "./ServerBrowserPage.ts";
+import {
+  buildReactPageFixture,
+  reactPageHtml,
+  removeReactPageFixture,
+  TILE_DIV_LINE,
+} from "../testUtils/reactPageFixture.ts";
 
 const PAGE_ORIGIN = "http://localhost:3773";
 
@@ -905,11 +911,14 @@ it.live("picks an element in the framed page for the T3 page only, with the app'
         tagName: "div",
         label: "div.card",
         location: "main > section.pricing > div.card",
-        selector: "html > body > main > section > div",
+        selector: "div.card",
         text: "Pro plan Choose",
         html: `<div class="card" style="padding:24px">\n  <h3>Pro plan</h3>\n  <button id="choose">Choose</button>\n</div>`,
         rect,
         viewport: { width: 800, height: 600 },
+        theme: "light",
+        components: [],
+        source: null,
       },
     });
     expect(yield* Effect.promise(() => frame.evaluate("window.pageClicks"))).toBe(0);
@@ -924,6 +933,31 @@ it.live("picks an element in the framed page for the T3 page only, with the app'
     expect(yield* nextMessage("t3-preview:pick-cancelled")).toEqual({
       type: "t3-preview:pick-cancelled",
     });
+    expect(yield* Effect.promise(() => pickUi.count())).toBe(0);
+
+    // Enter picks the highlighted element, here the card ArrowUp reached from its heading.
+    yield* Effect.promise(() =>
+      frame.evaluate(
+        `window.pageKeys = []; addEventListener("keydown", (event) => window.pageKeys.push(event.key)); addEventListener("keyup", (event) => window.pageKeys.push("up:" + event.key));`,
+      ),
+    );
+    yield* send({ type: "t3-preview:pick-start" });
+    yield* Effect.promise(() => pickUi.first().waitFor({ state: "attached" }));
+    const heading = (yield* Effect.promise(() => preview.locator("h3").boundingBox()))!;
+    yield* Effect.promise(() => page.mouse.move(heading.x + 2, heading.y + 2));
+    yield* Effect.promise(() => page.evaluate(`document.querySelector("iframe").focus()`));
+    yield* Effect.promise(() => page.keyboard.press("ArrowUp"));
+    yield* Effect.promise(() => page.keyboard.press("Enter"));
+    yield* Effect.promise(() =>
+      page.waitForFunction(
+        `window.received.filter((message) => message.type === "t3-preview:pick").length === 2`,
+      ),
+    );
+    const entered = yield* Effect.promise(() =>
+      page.evaluate(`window.received.filter((message) => message.type === "t3-preview:pick")[1]`),
+    );
+    expect((entered as { result: { label: string } }).result.label).toBe("div.card");
+    expect(yield* Effect.promise(() => frame.evaluate("window.pageKeys"))).toEqual([]);
     expect(yield* Effect.promise(() => pickUi.count())).toBe(0);
 
     // The T3 page can disarm a pick it started.
@@ -1011,8 +1045,8 @@ it.live("gives identical list cards their own selectors, so the server tab crops
     // The trail and HTML cannot tell the cards apart; the selector can.
     expect(second.location).toBe(first.location);
     expect(second.html).toBe(first.html);
-    expect(first.selector).toBe("html > body > main > ul > li:nth-of-type(1)");
-    expect(second.selector).toBe("html > body > main > ul > li:nth-of-type(2)");
+    expect(first.selector).toBe("li.card:nth-of-type(1)");
+    expect(second.selector).toBe("li.card:nth-of-type(2)");
 
     // The server tab shows the same page without the frame's bootstrap; the selector finds the
     // second card there, which the trail cannot.
@@ -1039,5 +1073,80 @@ it.live("gives identical list cards their own selectors, so the server tab crops
       })()`),
     );
     expect(center).toEqual([255, 0, 0]);
+  }),
+);
+
+it.live("names the React components and source line of a pick in a development build", () =>
+  Effect.gen(function* () {
+    const fixture = yield* Effect.acquireRelease(
+      Effect.promise(() => buildReactPageFixture("development")),
+      (built) => Effect.promise(() => removeReactPageFixture(built)),
+    );
+    const app = yield* upstream((request, response) => {
+      if (request.url === "/app.js") {
+        response.setHeader("content-type", "text/javascript");
+        response.end(fixture.script);
+      } else if (request.url === "/app.js.map") {
+        response.setHeader("content-type", "application/json");
+        response.end(fixture.sourceMap);
+      } else {
+        response.setHeader("content-type", "text/html");
+        response.end(reactPageHtml(fixture.mode));
+      }
+    });
+    const { service } = yield* startService();
+    let frameSrc = "";
+    const t3Page = yield* upstream((_request, response) => {
+      response.setHeader("content-type", "text/html");
+      response.end(`<!doctype html><body style="margin:0">
+          <iframe src="${frameSrc}" style="border:0;width:800px;height:600px;display:block"></iframe>
+          <script>
+          window.received = [];
+          addEventListener("message", (event) => window.received.push(event.data));
+        </script>`);
+    });
+    const pageOrigin = `http://localhost:${t3Page.port}`;
+    const opened = yield* service.open({ port: app.port, baseUrl: pageOrigin, session: operator });
+    if (opened._tag !== "available") return yield* Effect.die("unavailable");
+    const enterUrl = new URL(PREVIEW_DIRECT_ENTER_PATH, opened.origin);
+    enterUrl.searchParams.set("ticket", Redacted.value(opened.ticket));
+    enterUrl.searchParams.set("to", "/tracker");
+    enterUrl.searchParams.set("parent", pageOrigin);
+    frameSrc = enterUrl.href;
+
+    const browser = yield* Effect.acquireRelease(
+      Effect.promise(() => chromium.launch({ headless: true })),
+      (browser) => Effect.promise(() => browser.close()),
+    );
+    const page = yield* Effect.promise(() => browser.newPage());
+    yield* Effect.promise(() => page.goto(`${pageOrigin}/`));
+    const preview = page.frameLocator("iframe").first();
+    const tile = preview.locator("div.border").first();
+    yield* Effect.promise(() => tile.waitFor());
+    yield* Effect.promise(() =>
+      page.evaluate(
+        `document.querySelector("iframe").contentWindow.postMessage({ type: "t3-preview:pick-start" }, "*")`,
+      ),
+    );
+    yield* Effect.promise(() =>
+      preview.locator("[data-t3-element-pick-ui]").first().waitFor({ state: "attached" }),
+    );
+    const box = (yield* Effect.promise(() => tile.boundingBox()))!;
+    yield* Effect.promise(() => page.mouse.move(box.x + 2, box.y + 2));
+    yield* Effect.promise(() => page.mouse.click(box.x + 2, box.y + 2));
+    const handle = yield* Effect.promise(() =>
+      page.waitForFunction(`window.received.find((m) => m.type === "t3-preview:pick")`),
+    );
+    const { result } = (yield* Effect.promise(() => handle.jsonValue())) as {
+      result: Record<string, unknown>;
+    };
+
+    expect(result).toMatchObject({
+      label: "div.border.transition-colors",
+      selector: "section.tiles > div:nth-of-type(1)",
+      theme: "dark",
+      components: ["ClosedVolumeTile", "TileGrid", "TrackerPage"],
+      source: { file: `${fixture.root}/app/tracker/Tile.tsx`, line: TILE_DIV_LINE, column: 5 },
+    });
   }),
 );

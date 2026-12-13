@@ -70,11 +70,14 @@ describe("acceptFastViewMessage", () => {
     tagName: "li",
     label: "li.card",
     location: "ul > li.card",
-    selector: "html > body > ul > li:nth-of-type(2)",
+    selector: "li.card:nth-of-type(2)",
     text: "Item",
     html: "<li>Item</li>",
     rect: { x: 1, y: 2, width: 3, height: 4 },
     viewport: { width: 400, height: 300 },
+    theme: "dark",
+    components: ["ListItem", "List"],
+    source: { file: "src/List.tsx", line: 12, column: 5 },
   };
   const fromFrame = (data: unknown) => ({ origin: expected.origin, source: frame, data });
 
