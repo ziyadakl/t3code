@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import * as Cause from "effect/Cause";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -364,6 +365,47 @@ describe("tailscale", () => {
       assert.isTrue(Exit.isFailure(exit), "no Serve route was configured");
     });
   });
+
+  it.effect("retries a refused Serve write through sudo -n only for a caller that opts in", () =>
+    Effect.gen(function* () {
+      const serveWith = (input: { readonly allowSudo?: boolean; readonly sudoRefuses: boolean }) =>
+        Effect.gen(function* () {
+          const calls: Array<string> = [];
+          const exit = yield* ensureTailscaleServe({ localPort: 3773, ...input }).pipe(
+            Effect.provide(
+              layerMockSpawner((command, args) => {
+                if (args[0] === "status") return { stdout: "{}" };
+                calls.push([command, ...args].join(" "));
+                if (command === "sudo") {
+                  return input.sudoRefuses
+                    ? { code: 1, stderr: "sudo: a password is required\n" }
+                    : { stdout: "" };
+                }
+                return { code: 1, stderr: "Access denied: serve config denied, must be root\n" };
+              }),
+            ),
+            Effect.exit,
+          );
+          return { calls, exit };
+        });
+      const serve = "tailscale serve --bg --https=443 http://127.0.0.1:3773";
+
+      const plain = yield* serveWith({ sudoRefuses: false });
+      assert.deepStrictEqual(plain.calls, [serve]);
+      assert.isTrue(Exit.isFailure(plain.exit));
+
+      const optedIn = yield* serveWith({ allowSudo: true, sudoRefuses: false });
+      assert.deepStrictEqual(optedIn.calls, [serve, `sudo -n ${serve}`]);
+      assert.isTrue(Exit.isSuccess(optedIn.exit));
+
+      const refused = yield* serveWith({ allowSudo: true, sudoRefuses: true });
+      assert.deepStrictEqual(refused.calls, [serve, `sudo -n ${serve}`]);
+      const error = Exit.isFailure(refused.exit) ? Cause.squash(refused.exit.cause) : undefined;
+      assert.instanceOf(error, TailscaleCommandExitError);
+      assert.equal(error.executable, "tailscale");
+      assert.equal(error.stderrDiagnostic, "permission-denied");
+    }),
+  );
 
   it.effect(
     "manageTailscaleServe preserves a live third-party route and takes over once that listener dies",

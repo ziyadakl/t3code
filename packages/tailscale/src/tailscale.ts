@@ -444,6 +444,7 @@ export function buildTailscaleHttpsBaseUrl(input: {
 const runTailscaleCommand = Effect.fn("tailscale.runTailscaleCommand")(function* (
   args: readonly string[],
   timeoutInput: Duration.Input,
+  allowSudo = false,
 ): Effect.fn.Return<void, TailscaleCommandError, ChildProcessSpawner.ChildProcessSpawner> {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const hostPlatform = yield* HostProcess.Platform;
@@ -504,7 +505,7 @@ const runTailscaleCommand = Effect.fn("tailscale.runTailscaleCommand")(function*
     // `sudo tailscale` as the way in. Retry once without a prompt; keep the first error if refused.
     Effect.catchTags({
       TailscaleCommandExitError: (error) =>
-        hostPlatform !== "win32" && error.stderrDiagnostic === "permission-denied"
+        allowSudo && hostPlatform !== "win32" && error.stderrDiagnostic === "permission-denied"
           ? attempt("sudo", ["-n", executable, ...args]).pipe(Effect.mapError(() => error))
           : Effect.fail(error),
     }),
@@ -524,6 +525,8 @@ export const ensureTailscaleServe = Effect.fn("tailscale.ensureTailscaleServe")(
   readonly localPort: number;
   readonly servePort?: number;
   readonly localHost?: string;
+  /** Retry a root-only refusal as `sudo -n tailscale …`; only callers that decided to run as root. */
+  readonly allowSudo?: boolean;
 }): Effect.fn.Return<
   void,
   TailscaleCommandError | TailscaleServeHttpsDisabledError,
@@ -538,7 +541,7 @@ export const ensureTailscaleServe = Effect.fn("tailscale.ensureTailscaleServe")(
   const servePort = input.servePort ?? DEFAULT_TAILSCALE_SERVE_PORT;
   const localHost = input.localHost ?? "127.0.0.1";
   const args = ["serve", "--bg", `--https=${servePort}`, `http://${localHost}:${input.localPort}`];
-  return yield* runTailscaleCommand(args, TAILSCALE_SERVE_TIMEOUT);
+  return yield* runTailscaleCommand(args, TAILSCALE_SERVE_TIMEOUT, input.allowSudo);
 });
 
 /** A Serve route: a web handler at `mount` on `servePort`, or a TCP forward without one. */
@@ -577,6 +580,8 @@ export const disableTailscaleServe = Effect.fn("tailscale.disableTailscaleServe"
   input: {
     readonly servePort?: number;
     readonly mount?: string;
+    /** As for `ensureTailscaleServe`. */
+    readonly allowSudo?: boolean;
   } = {},
 ): Effect.fn.Return<void, TailscaleCommandError, ChildProcessSpawner.ChildProcessSpawner> {
   return yield* runTailscaleCommand(
@@ -585,6 +590,7 @@ export const disableTailscaleServe = Effect.fn("tailscale.disableTailscaleServe"
       mount: input.mount ?? "/",
     })!,
     TAILSCALE_SERVE_TIMEOUT,
+    input.allowSudo,
   );
 });
 

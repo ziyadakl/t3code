@@ -381,7 +381,12 @@ export const layer = Layer.unwrap(
             withSpawner,
           ),
         serve: (port, targetHost) =>
-          ensureTailscaleServe({ localPort: port, servePort: port, localHost: targetHost }).pipe(
+          ensureTailscaleServe({
+            localPort: port,
+            servePort: port,
+            localHost: targetHost,
+            allowSudo: true,
+          }).pipe(
             Effect.as(true),
             // Tailscale errors carry only labelled diagnostics, never raw stderr.
             Effect.catchCause((cause) =>
@@ -392,7 +397,7 @@ export const layer = Layer.unwrap(
             withSpawner,
           ),
         unserve: (port) =>
-          disableTailscaleServe({ servePort: port, mount: "/" }).pipe(
+          disableTailscaleServe({ servePort: port, mount: "/", allowSudo: true }).pipe(
             Effect.catchCause((cause) =>
               Effect.logWarning("Tailscale Serve kept a closed preview listener's route", {
                 cause,
