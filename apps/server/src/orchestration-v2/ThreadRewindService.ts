@@ -32,6 +32,7 @@ import {
 } from "./CheckpointRollbackService.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import { ProjectionStoreV2 } from "./ProjectionStore.ts";
+import type { RuntimePolicyV2 } from "./RuntimePolicy.ts";
 import type { ThreadManagementService } from "./ThreadManagementService.ts";
 import * as ThreadCodeRewindService from "./ThreadCodeRewindService.ts";
 import { skippedFilesMessage, ThreadCodeRewindServiceV2 } from "./ThreadCodeRewindService.ts";
@@ -242,11 +243,16 @@ export const layerWithCodeRewind = layer.pipe(Layer.provideMerge(ThreadCodeRewin
 
 /**
  * `layerWithCodeRewind` with the projection store provided. `runtimeLayer.ts` passes
- * the layers it already builds, so each service is built once.
+ * the layers it already builds, so each service is built once. The runtime policy
+ * stays the caller's, as for the rest of the graph, so a test's workspace policy
+ * reaches the code restore too.
  */
 export const layerProvided = <E, R>(
   dependencies: Layer.Layer<
-    Exclude<Layer.Services<typeof layerWithCodeRewind>, ProjectionStoreV2 | Path.Path>,
+    Exclude<
+      Layer.Services<typeof layerWithCodeRewind>,
+      ProjectionStoreV2 | Path.Path | RuntimePolicyV2
+    >,
     E,
     R
   >,
