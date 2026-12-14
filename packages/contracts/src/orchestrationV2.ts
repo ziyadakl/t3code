@@ -384,9 +384,12 @@ export const OrchestrationV2ThreadCapabilities = Schema.Struct({
   exposesNativeThreadId: Schema.Boolean,
   /**
    * Claude Code style rewind (`thread.rewind`) to any sent message, from the
-   * provider's own conversation and file checkpoints. Absent means no.
+   * provider's own conversation rollback; code is restored only by an adapter
+   * with `rewindFiles`. Absent means no.
    */
   canRewindToMessage: Schema.optional(Schema.Boolean),
+  /** The adapter's `rewindFiles` restores code for a rewind (Claude). Absent means no. */
+  canRewindFiles: Schema.optional(Schema.Boolean),
 });
 export type OrchestrationV2ThreadCapabilities = typeof OrchestrationV2ThreadCapabilities.Type;
 

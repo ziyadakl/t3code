@@ -37,6 +37,7 @@ import type {
 } from "./ProjectionStore.ts";
 import type { ProviderAdapterRegistryV2 } from "./ProviderAdapterRegistry.ts";
 import {
+  NO_CODE_RESTORE_MESSAGE,
   NO_FILE_SNAPSHOTS_MESSAGE,
   previousConversationRun,
   providerTurnForRun,
@@ -190,8 +191,9 @@ export function makeThreadRewindCommands(deps: ThreadRewindCommandDeps) {
 
   /**
    * Claude Code style rewind to just before a sent user message. Refused unless
-   * the thread runs on Claude, is idle, and the message started a run still in
-   * the conversation. Its failure is recorded like a rollback's.
+   * the provider can rewind to a message (Claude, OpenCode), the thread is
+   * idle, and the message started a run still in the conversation. Its failure
+   * is recorded like a rollback's.
    */
   const dispatchThreadRewind = Effect.fn("Orchestrator.dispatchThreadRewind")(function* (
     command: Extract<OrchestrationV2Command, { readonly type: "thread.rewind" }>,
@@ -220,7 +222,7 @@ export function makeThreadRewindCommands(deps: ThreadRewindCommandDeps) {
       (candidate) => candidate.id === projection.thread.activeProviderThreadId,
     );
     if (providerThread === undefined) {
-      return yield* refuse("This thread has no Claude session to rewind yet.");
+      return yield* refuse("This thread has no provider session to rewind yet.");
     }
     const adapter = yield* providerAdapters.get(providerThread.providerInstanceId).pipe(
       Effect.mapError(
@@ -239,7 +241,7 @@ export function makeThreadRewindCommands(deps: ThreadRewindCommandDeps) {
     // Rewinding an imported chat opens its session, as its first turn would.
     const bindsImportedSession = holdsUnboundImportedSession(projection.thread, providerThread);
     if (providerThread.providerSessionId === null && !bindsImportedSession) {
-      return yield* refuse("This thread has no Claude session to rewind yet.");
+      return yield* refuse("This thread has no provider session to rewind yet.");
     }
     const restores = threadRewindRestores(command.choice);
     if (restores === null) {
@@ -264,6 +266,9 @@ export function makeThreadRewindCommands(deps: ThreadRewindCommandDeps) {
     ) {
       return yield* refuse("This message's turn has not finished yet.");
     }
+    if (restores.code && capabilities.threads.canRewindFiles !== true) {
+      return yield* refuse(NO_CODE_RESTORE_MESSAGE);
+    }
     if (restores.code && runFileCheckpointTurn(projection, run.id) === undefined) {
       return yield* refuse(NO_FILE_SNAPSHOTS_MESSAGE);
     }
@@ -276,7 +281,7 @@ export function makeThreadRewindCommands(deps: ThreadRewindCommandDeps) {
       (previousTurn === undefined || previousTurn.providerThreadId !== providerThread.id)
     ) {
       return yield* refuse(
-        "Cannot rewind to this message: the turn before it is not part of the current Claude session.",
+        "Cannot rewind to this message: the turn before it is not part of the current provider session.",
       );
     }
 

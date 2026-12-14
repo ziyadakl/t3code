@@ -821,6 +821,7 @@ export const ClaudeProviderCapabilitiesV2 = {
     canForkFromSubagentThread: false,
     exposesNativeThreadId: true,
     canRewindToMessage: true,
+    canRewindFiles: true,
   },
   turns: {
     exposesNativeTurnId: false,

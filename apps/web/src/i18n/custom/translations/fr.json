@@ -183,6 +183,8 @@
   "84173d68900b5a55": "Messages",
   "b247e4c55a881a01": "Pick a message to go back to before it.",
   "eb87b7176704cb39": "Send or remove your queued messages before rewinding.",
+  "b8d747b9c21edcf9": "T3 Code kept no checkpoint of your files before this message, so code cannot be restored.",
+  "f9dd824521c5f7ec": "T3 Code could not record the file changes after this message, so code cannot be restored.",
   "a45761aed0981213": "Failed to stop the dev server.",
   "7680b30c242029fc": "Rewind finished",
   "461cff7efc2c5782": "Failed to start the rewind.",

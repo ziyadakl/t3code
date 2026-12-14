@@ -1,4 +1,4 @@
-// Fork (Claude rewind): the rewind menu's decisions, kept out of Upstream's ChatView.logic.ts,
+// Fork (Claude rewind): the rewind menu's decisions (Claude and OpenCode), kept out of Upstream's ChatView.logic.ts,
 // session-logic.ts and MessagesTimeline.logic.ts. Pure functions; `useMessageRewind` drives them.
 import type { ThreadCheckpointSummary } from "@t3tools/client-runtime/state/thread-checkpoints";
 import type { ThreadHistoryGapSeam } from "@t3tools/client-runtime/state/threads";
@@ -75,19 +75,24 @@ export interface MessageRewindMenuRow {
 }
 
 /**
- * The rewind menu for one sent message: every choice T3 Code can carry out, in Claude Code's
- * order. The code choices stay disabled until Claude's dry run says a restore would change a
- * file, so no row moves when it returns. `note` says what a code restore does, or why none.
+ * The rewind menu for one sent message, every choice in Claude Code's order; the code choices
+ * stay disabled until the dry run says a restore would change a file, so no row moves. `note`
+ * says what a code restore does, or why none. `restoresCodeAlone: false` (T3 Code's
+ * checkpoints restore code only with the conversation) keeps "Restore code" disabled.
  */
 export function deriveMessageRewindMenu(input: {
   /** Null while the dry run is in flight, or when it failed. */
   readonly preview: OrchestrationV2ThreadRewindPreview | null;
   readonly error: string | null;
+  readonly restoresCodeAlone?: boolean;
 }): { readonly rows: ReadonlyArray<MessageRewindMenuRow>; readonly note: string | null } {
   const offersCode = input.preview !== null && threadRewindPreviewOffersCode(input.preview);
+  const restoresCodeAlone = input.restoresCodeAlone !== false;
   const rows = THREAD_REWIND_CHOICES.flatMap((choice) => {
     const restores = threadRewindRestores(choice);
-    return restores === null ? [] : [{ choice, available: !restores.code || offersCode }];
+    if (restores === null) return [];
+    const codeAvailable = offersCode && (restores.conversation || restoresCodeAlone);
+    return [{ choice, available: !restores.code || codeAvailable }];
   });
   if (input.preview === null) {
     return {
@@ -105,10 +110,64 @@ export function deriveMessageRewindMenu(input: {
     };
   }
   const files = input.preview.filesChanged.length;
+  const summary = `Restoring code changes ${files === 1 ? "1 file" : `${files} files`} (+${input.preview.insertions} -${input.preview.deletions}).`;
   return {
     rows,
-    note: `Restoring code changes ${files === 1 ? "1 file" : `${files} files`} (+${input.preview.insertions} -${input.preview.deletions}).`,
+    note: restoresCodeAlone
+      ? summary
+      : `${summary} This provider restores code only together with the conversation.`,
   };
+}
+
+/**
+ * What restoring code from T3 Code's checkpoints would change, for a provider that cannot
+ * restore code itself (OpenCode). `revertTurnCount`: the checkpoint the revert goes back to,
+ * undefined when none; `targetReady`: it holds the files. An `unavailableReason` means the
+ * changes are unknown, so the menu asks rather than rewinding at once.
+ */
+export function checkpointRewindPreview(input: {
+  readonly checkpoints: ReadonlyArray<ThreadCheckpointSummary>;
+  readonly revertTurnCount: number | undefined;
+  readonly targetReady: boolean;
+}): OrchestrationV2ThreadRewindPreview {
+  const nothing = { filesChanged: [], insertions: 0, deletions: 0 };
+  if (input.revertTurnCount === undefined || !input.targetReady) {
+    return {
+      ...nothing,
+      unavailableReason: m(
+        msg(
+          "T3 Code kept no checkpoint of your files before this message, so code cannot be restored.",
+        ),
+      ),
+    };
+  }
+  const revertTurnCount = input.revertTurnCount;
+  const later = input.checkpoints.filter(
+    (checkpoint) =>
+      checkpoint.checkpointTurnCount > revertTurnCount && checkpoint.status !== "stale",
+  );
+  const filesChanged = [
+    ...new Set(later.flatMap((checkpoint) => checkpoint.files.map((file) => file.path))),
+  ];
+  if (filesChanged.length === 0 && later.some((checkpoint) => checkpoint.status !== "ready")) {
+    return {
+      ...nothing,
+      unavailableReason: m(
+        msg(
+          "T3 Code could not record the file changes after this message, so code cannot be restored.",
+        ),
+      ),
+    };
+  }
+  const sum = (key: "additions" | "deletions") =>
+    later.reduce(
+      (total, checkpoint) =>
+        total +
+        (checkpoint.filesTotal?.[key] ??
+          checkpoint.files.reduce((fileTotal, file) => fileTotal + file[key], 0)),
+      0,
+    );
+  return { filesChanged, insertions: sum("additions"), deletions: sum("deletions") };
 }
 
 /**
@@ -175,16 +234,20 @@ export function planMessageRewind(input: {
   return input.afterStop ? { kind: "ask" } : { kind: "revert" };
 }
 /**
- * What a click on a Claude message's rewind arrow does once the dry run is
- * back: rewind the conversation at once when no code choice could apply, or
- * open the rewind menu. No answer (the dry run failed or timed out) always asks.
+ * After the dry run: rewind the conversation at once when no code choice could apply, else open
+ * the menu. No answer (failed or timed out) always asks; with `asksWhenUnavailable` (T3 Code's
+ * checkpoints, for OpenCode) an unknown answer asks too, so files are never kept unannounced.
  */
 export function decideMessageRewindStart(input: {
   readonly preview: OrchestrationV2ThreadRewindPreview | null;
+  readonly asksWhenUnavailable?: boolean;
 }): { readonly kind: "rewind-now" } | { readonly kind: "ask" } {
-  return input.preview !== null && !threadRewindPreviewOffersCode(input.preview)
-    ? { kind: "rewind-now" }
-    : { kind: "ask" };
+  if (input.preview === null || threadRewindPreviewOffersCode(input.preview)) {
+    return { kind: "ask" };
+  }
+  return input.asksWhenUnavailable === true && input.preview.unavailableReason !== undefined
+    ? { kind: "ask" }
+    : { kind: "rewind-now" };
 }
 
 /**

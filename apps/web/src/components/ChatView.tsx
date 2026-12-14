@@ -1682,7 +1682,7 @@ export default function ChatView(props: ChatViewProps) {
     canOperateThread &&
     conversationProviderStatus !== null &&
     conversationProviderStatus.supportsConversationRollback !== false;
-  // Providers that report it (Claude) get Claude Code's rewind menu on every sent message.
+  // Providers that report it (Claude, OpenCode) get Claude Code's rewind menu on every sent message.
   const supportsMessageRewind = conversationProviderStatus?.supportsMessageRewind === true;
   const phase = derivePhase(activeRuntime);
   const serverThreadId = serverThread?.id;
@@ -3481,6 +3481,7 @@ export default function ChatView(props: ChatViewProps) {
     useMessageRewind({
       ...timelineRewindInput,
       supportsMessageRewind,
+      providerRestoresCode: conversationProviderStatus?.supportsMessageRewindCodeRestore !== false,
       canInterruptRunningThread,
       isWorking,
       isServerThread,

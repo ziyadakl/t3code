@@ -4,6 +4,7 @@ import {
   CommandId,
   EventId,
   MessageId,
+  type OrchestrationV2ProviderCapabilities,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -185,12 +186,17 @@ const sendAndSettle = (
     });
   });
 
-/** A Claude adapter whose session records each rollback instead of reaching a provider. */
+/**
+ * A Claude adapter whose session records each rollback instead of reaching a provider.
+ * `capabilities` stands in another provider's, such as OpenCode's (no code restore).
+ */
 const makeRollbackRecordingLayer = (
   rollbacks: Array<ProviderAdapter.ProviderAdapterV2RollbackTarget>,
+  capabilities: OrchestrationV2ProviderCapabilities = ClaudeProviderCapabilitiesV2,
 ) => {
   const recordingAdapter = {
     ...adapter,
+    getCapabilities: () => Effect.succeed(capabilities),
     openSession: (sessionInput: { readonly providerSessionId: never }) =>
       Effect.map(
         DateTime.now,
@@ -206,7 +212,7 @@ const makeRollbackRecordingLayer = (
               status: "ready",
               cwd: "/fallback",
               model: modelSelection.model,
-              capabilities: ClaudeProviderCapabilitiesV2,
+              capabilities,
               createdAt: now,
               updatedAt: now,
               lastError: null,
@@ -296,7 +302,63 @@ it.effect("still refuses when the turn before was answered in a different Claude
 
     assert.equal(
       refusal,
-      "Cannot rewind to this message: the turn before it is not part of the current Claude session.",
+      "Cannot rewind to this message: the turn before it is not part of the current provider session.",
     );
   }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect(
+  "a provider that rewinds only the conversation (OpenCode) rolls back natively and refuses code",
+  () => {
+    const rollbacks: Array<ProviderAdapter.ProviderAdapterV2RollbackTarget> = [];
+    const { canRewindFiles: _claudeOnly, ...threads } = ClaudeProviderCapabilitiesV2.threads;
+    return Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+      const threadId = ThreadId.make("thread:rewind-conversation-only");
+      yield* createThread(threadId);
+      yield* sendAndSettle(threadId, "first", { status: "completed" });
+      yield* sendAndSettle(threadId, "second", { status: "completed" });
+
+      const refusal = yield* orchestrator
+        .dispatch({
+          type: "thread.rewind",
+          commandId: CommandId.make("rewind-conversation-only-code"),
+          threadId,
+          messageId: messageId(threadId, "second"),
+          choice: "code-and-conversation",
+        })
+        .pipe(Effect.flip, Effect.map(userFacingDispatchErrorMessage));
+      assert.equal(
+        refusal,
+        "This provider cannot restore code in a rewind. Choose Restore conversation.",
+      );
+
+      yield* orchestrator.dispatch({
+        type: "thread.rewind",
+        commandId: CommandId.make("rewind-conversation-only"),
+        threadId,
+        messageId: messageId(threadId, "second"),
+        choice: "conversation",
+      });
+      yield* worker.drain();
+
+      const projection = yield* orchestrator.getThreadProjection(threadId);
+      const first = projection.runs.find(
+        (run) => run.userMessageId === messageId(threadId, "first"),
+      )!;
+      assert.deepEqual(
+        rollbacks.map((target) => [target.type, target.appRunOrdinal]),
+        [["provider_turn", first.ordinal]],
+      );
+      assert.deepEqual(
+        projection.runs.map((run) => run.status),
+        ["completed", "rolled_back"],
+      );
+    }).pipe(
+      Effect.provide(
+        makeRollbackRecordingLayer(rollbacks, { ...ClaudeProviderCapabilitiesV2, threads }),
+      ),
+    );
+  },
 );

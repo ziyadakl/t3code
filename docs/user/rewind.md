@@ -42,6 +42,25 @@ so; choose **Restore conversation** to try again.
 A rewind is refused while a message waits in the queue; send or remove it
 first. Claude Code's two summarize choices are not offered yet.
 
+## OpenCode threads
+
+OpenCode threads, Venice models included, get the same menu. OpenCode cannot
+restore files itself, so the code comes from T3 Code's own checkpoints, the
+same ones **Revert files too** uses (see
+[Edit an earlier prompt](./composer.md#edit-an-earlier-prompt)):
+
+- **Restore conversation** rewinds OpenCode's own session to before the
+  message, from any sent message, and returns the prompt to the composer.
+- **Restore code and conversation** is available when T3 Code recorded file
+  changes after the message; it reverts to the checkpoint and restores files.
+- **Restore code** stays disabled: T3 Code's checkpoints restore code only
+  together with the conversation.
+
+When T3 Code knows no files changed after the message, the conversation
+rewinds straight away. When it has no checkpoint before the message, or could
+not record what changed, the menu opens with the code choices disabled and
+says why.
+
 ## Other providers
 
 Other providers revert to a checkpoint instead; see [Edit an earlier prompt](./composer.md#edit-an-earlier-prompt).

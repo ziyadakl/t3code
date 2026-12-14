@@ -298,6 +298,8 @@ export const ServerProvider = Schema.Struct({
   supportsConversationRollback: Schema.optional(Schema.Boolean),
   // Every sent message gets Claude Code's rewind menu (`thread.rewind`).
   supportsMessageRewind: Schema.optional(Schema.Boolean),
+  // False: the provider cannot restore code itself, so the menu restores it from T3 Code's checkpoints.
+  supportsMessageRewindCodeRestore: Schema.optional(Schema.Boolean),
   supportsTextGeneration: Schema.optional(Schema.Boolean),
   /** Its text generation can read a checkout, which review guides need. */
   investigatesCheckout: Schema.optional(Schema.Boolean),
