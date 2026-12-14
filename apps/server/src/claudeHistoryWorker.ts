@@ -14,6 +14,7 @@ const decodeHistoryOptions = Schema.decodeSync(
       includeSystemMessages: Schema.optionalKey(Schema.Boolean),
       limit: Schema.optionalKey(Schema.Number),
       upToMessageId: Schema.optionalKey(Schema.String),
+      title: Schema.optionalKey(Schema.String),
     }),
   ),
 );

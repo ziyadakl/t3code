@@ -6,14 +6,13 @@ import {
   INITIAL_ESCAPE_STATE,
   isEscapeOwnedElsewhere,
   resolveEscapePress,
-  useEscapeToStopAndRewind,
+  useDoubleEscapeToRewind,
   type EscapePressInput,
-  type UseEscapeToStopAndRewindOptions,
+  type UseDoubleEscapeToRewindOptions,
 } from "./escapeRewind";
 
 const press = (overrides: Partial<EscapePressInput>): EscapePressInput => ({
   now: 0,
-  running: false,
   blocked: false,
   canRewind: true,
   ...overrides,
@@ -34,15 +33,6 @@ describe("resolveEscapePress", () => {
     expect(actionsFor([{ now: 1_000 }, { now: 1_300 }])).toEqual(["none", "open-picker"]);
   });
 
-  it("stops a running turn on the first press, then opens the picker on a quick second", () => {
-    expect(
-      actionsFor([
-        { now: 1_000, running: true },
-        { now: 1_200, running: true },
-      ]),
-    ).toEqual(["stop", "open-picker"]);
-  });
-
   it("never opens the picker on presses more than 500 ms apart", () => {
     expect(actionsFor([{ now: 1_000 }, { now: 1_501 }, { now: 2_002 }])).toEqual([
       "none",
@@ -57,17 +47,13 @@ describe("resolveEscapePress", () => {
     ).toEqual(["none", "none", "none", "open-picker"]);
   });
 
-  it("does nothing on a blocked press, even while a turn runs", () => {
-    expect(actionsFor([{ now: 1_000, running: true, blocked: true }])).toEqual(["none"]);
-  });
-
-  it("keeps stopping on quick presses when there is nothing to rewind", () => {
+  it("never opens the picker when there is nothing to rewind", () => {
     expect(
       actionsFor([
-        { now: 1_000, running: true, canRewind: false },
-        { now: 1_200, running: true, canRewind: false },
+        { now: 1_000, canRewind: false },
+        { now: 1_200, canRewind: false },
       ]),
-    ).toEqual(["stop", "stop"]);
+    ).toEqual(["none", "none"]);
   });
 
   it("starts a fresh pair after the picker opens, so a third quick press does not reopen it", () => {
@@ -144,13 +130,24 @@ describe("isEscapeOwnedElsewhere", () => {
   });
 });
 
-describe("useEscapeToStopAndRewind", () => {
+describe("useDoubleEscapeToRewind", () => {
   const onStop = vi.fn();
   const onOpenPicker = vi.fn();
 
-  function Harness(props: UseEscapeToStopAndRewindOptions) {
-    useEscapeToStopAndRewind(props);
+  function Harness(props: UseDoubleEscapeToRewindOptions) {
+    useDoubleEscapeToRewind(props);
     return null;
+  }
+
+  /**
+   * Stands in for Upstream's Esc-to-stop (`handleEscape` in `useChatShortcuts.ts`): a `window`
+   * bubble listener that stops on an unclaimed Escape and claims it.
+   */
+  function upstreamStop(event: KeyboardEvent) {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    onStop();
+    event.preventDefault();
+    event.stopPropagation();
   }
 
   // Fresh mocks and a controllable Date.now for one test; both are undone when it ends.
@@ -167,30 +164,51 @@ describe("useEscapeToStopAndRewind", () => {
     };
   }
 
-  const harness = (overrides: Partial<UseEscapeToStopAndRewindOptions> = {}) =>
+  const harness = (overrides: Partial<UseDoubleEscapeToRewindOptions> = {}) =>
     createElement(Harness, {
       enabled: true,
-      running: false,
       canRewind: true,
-      onStop,
       onOpenPicker,
       ...overrides,
     });
 
-  it("stops a running turn on Escape and opens the picker on a quick second Escape", async () => {
+  it("opens the picker on a quick second Escape while idle", async () => {
     using clock = setup();
-    await using _screen = await render(harness({ running: true }), { router: false });
+    await using _screen = await render(harness(), { router: false });
     clock.set(10_000);
-    const first = escapeOn(document.body);
-    expect(onStop).toHaveBeenCalledTimes(1);
-    expect(onOpenPicker).not.toHaveBeenCalled();
-    expect(first.defaultPrevented).toBe(true);
-
-    clock.set(10_250);
     escapeOn(document.body);
+    clock.set(10_250);
+    const second = escapeOn(document.body);
     expect(onOpenPicker).toHaveBeenCalledTimes(1);
-    expect(onStop).toHaveBeenCalledTimes(1);
+    expect(second.defaultPrevented).toBe(true);
   });
+
+  it.each([
+    ["added before", true],
+    ["added after", false],
+  ])(
+    "counts a press Upstream's stop claimed as the first of a pair, with its listener %s",
+    async (_name, upstreamFirst) => {
+      using clock = setup();
+      if (upstreamFirst) window.addEventListener("keydown", upstreamStop);
+      await using _screen = await render(harness(), { router: false });
+      if (!upstreamFirst) window.addEventListener("keydown", upstreamStop);
+      try {
+        clock.set(10_000);
+        const first = escapeOn(document.body);
+        expect(first.defaultPrevented).toBe(true);
+        expect(onStop).toHaveBeenCalledTimes(1);
+        expect(onOpenPicker).not.toHaveBeenCalled();
+
+        clock.set(10_250);
+        escapeOn(document.body);
+        expect(onOpenPicker).toHaveBeenCalledTimes(1);
+        expect(onStop).toHaveBeenCalledTimes(1);
+      } finally {
+        window.removeEventListener("keydown", upstreamStop);
+      }
+    },
+  );
 
   it("leaves a lone idle Escape untouched, so nothing else loses it", async () => {
     using clock = setup();
@@ -198,7 +216,6 @@ describe("useEscapeToStopAndRewind", () => {
     clock.set(10_000);
     const event = escapeOn(document.body);
     expect(event.defaultPrevented).toBe(false);
-    expect(onStop).not.toHaveBeenCalled();
     expect(onOpenPicker).not.toHaveBeenCalled();
   });
 
@@ -214,7 +231,7 @@ describe("useEscapeToStopAndRewind", () => {
 
   it("lets the composer close its own menu first: an Escape it stops never counts", async () => {
     using clock = setup();
-    await using _screen = await render(harness({ running: true }), { router: false });
+    await using _screen = await render(harness(), { router: false });
     using editor = mount("");
     editor.addEventListener("keydown", (event) => {
       event.preventDefault();
@@ -224,20 +241,16 @@ describe("useEscapeToStopAndRewind", () => {
     escapeOn(editor);
     clock.set(10_200);
     escapeOn(editor);
-    expect(onStop).not.toHaveBeenCalled();
     expect(onOpenPicker).not.toHaveBeenCalled();
   });
 
   it("does nothing while disabled", async () => {
     using clock = setup();
-    await using _screen = await render(harness({ enabled: false, running: true }), {
-      router: false,
-    });
+    await using _screen = await render(harness({ enabled: false }), { router: false });
     clock.set(10_000);
     escapeOn(document.body);
     clock.set(10_100);
     escapeOn(document.body);
-    expect(onStop).not.toHaveBeenCalled();
     expect(onOpenPicker).not.toHaveBeenCalled();
   });
 });

@@ -241,6 +241,27 @@ export const layer: Layer.Layer<
     const threadCommands = yield* ThreadCommandExecutor.ThreadCommandExecutor;
     const isManagedWorktreePath = yield* makeIsManagedWorktreePath;
 
+    // Merges `from` into `to` by renaming; an entry `to` already has stays as it is there.
+    const moveMissingEntries = Effect.fn("orchestrationV2.checkpointRollback.moveMissingEntries")(
+      function* (from: string, to: string) {
+        const pending = [{ from, to }];
+        for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+          for (const name of yield* fileSystem.readDirectory(next.from)) {
+            const source = path.join(next.from, name);
+            const target = path.join(next.to, name);
+            if (!(yield* fileSystem.exists(target))) {
+              yield* fileSystem.rename(source, target);
+            } else if (
+              (yield* fileSystem.lstat(source)).type === "Directory" &&
+              (yield* fileSystem.lstat(target)).type === "Directory"
+            ) {
+              pending.push({ from: source, to: target });
+            }
+          }
+        }
+      },
+    );
+
     /**
      * Rewinds the provider conversation to just after run `targetOrdinal` (0: the thread
      * start). Later runs leave it and their ready checkpoints go stale: in `scopeId` for a
@@ -274,45 +295,43 @@ export const layer: Layer.Layer<
             (turn.runAttemptId === null || !source.rolledBackAttemptIds.has(turn.runAttemptId)),
         );
         const nativeResumeAt = threadStartResumeAt(source.providerTurns, providerThread.id);
-        const rollbackTarget: ProviderAdapter.ProviderAdapterV2RollbackTarget =
-          targetOrdinal === 0 || input.intermediateBaseline === true
-            ? {
-                type: "thread_start",
-                ...(input.checkpointId === undefined ? {} : { checkpointId: input.checkpointId }),
-                appRunOrdinal: 0,
-                ...(nativeResumeAt === undefined ? {} : { nativeResumeAt }),
-              }
-            : yield* Effect.gen(function* () {
-                // A goal run can span several native turns; roll back to its last.
-                const targetTurn =
-                  latestProviderTurnForAttempt(source.providerTurns, source.targetAttempt?.id) ??
-                  source.providerTurns.find(
-                    (turn) => turn.id === source.targetAttempt?.providerTurnId,
-                  );
-                if (targetTurn === undefined || targetTurn.providerThreadId !== providerThread.id) {
-                  return yield* failure("provider-turn-unavailable");
-                }
-                // The adapter needs the run's prompt to tell a skippable /compact turn.
-                const { attempt } =
-                  source.targetAttempt === undefined
-                    ? { attempt: undefined }
-                    : yield* projections.getProviderControlContext(input.threadId, {
-                        providerThreadId: providerThread.id,
-                        providerTurnId: targetTurn.id,
-                        attemptId: source.targetAttempt.id,
-                      });
-                const message =
-                  attempt === undefined
-                    ? undefined
-                    : yield* projections.getRunMessage(input.threadId, attempt.runId);
-                return {
-                  type: "provider_turn" as const,
-                  ...(input.checkpointId === undefined ? {} : { checkpointId: input.checkpointId }),
-                  appRunOrdinal: targetOrdinal,
-                  providerTurn: targetTurn,
-                  ...(message === undefined ? {} : { message }),
-                };
-              });
+        let rollbackTarget: ProviderAdapter.ProviderAdapterV2RollbackTarget;
+        if (targetOrdinal === 0 || input.intermediateBaseline === true) {
+          rollbackTarget = {
+            type: "thread_start",
+            ...(input.checkpointId === undefined ? {} : { checkpointId: input.checkpointId }),
+            appRunOrdinal: 0,
+            ...(nativeResumeAt === undefined ? {} : { nativeResumeAt }),
+          };
+        } else {
+          // A goal run can span several native turns; roll back to its last.
+          const targetTurn =
+            latestProviderTurnForAttempt(source.providerTurns, source.targetAttempt?.id) ??
+            source.providerTurns.find((turn) => turn.id === source.targetAttempt?.providerTurnId);
+          if (targetTurn === undefined || targetTurn.providerThreadId !== providerThread.id) {
+            return yield* failure("provider-turn-unavailable");
+          }
+          // The adapter needs the run's prompt to tell a skippable /compact turn.
+          const { attempt } =
+            source.targetAttempt === undefined
+              ? { attempt: undefined }
+              : yield* projections.getProviderControlContext(input.threadId, {
+                  providerThreadId: providerThread.id,
+                  providerTurnId: targetTurn.id,
+                  attemptId: source.targetAttempt.id,
+                });
+          const message =
+            attempt === undefined
+              ? undefined
+              : yield* projections.getRunMessage(input.threadId, attempt.runId);
+          rollbackTarget = {
+            type: "provider_turn",
+            ...(input.checkpointId === undefined ? {} : { checkpointId: input.checkpointId }),
+            appRunOrdinal: targetOrdinal,
+            providerTurn: targetTurn,
+            ...(message === undefined ? {} : { message }),
+          };
+        }
 
         // A first prompt stopped before the provider started left no native conversation to rewind.
         const providerNeverStarted =
@@ -757,8 +776,12 @@ export const layer: Layer.Layer<
         afterSessionOpen: Effect.gen(function* () {
           if (setAside === undefined) return;
           const { aside } = setAside;
+          const recreated = setAside.worktreePath;
           setAside = undefined;
-          yield* fileSystem.remove(aside, { recursive: true, force: true }).pipe(
+          // The restore below resets tracked and untracked files, so ignored ones such as
+          // .env.local survive as in any file rewind; a failed move keeps the set-aside copy.
+          yield* moveMissingEntries(path.join(aside, "folder"), recreated).pipe(
+            Effect.andThen(fileSystem.remove(aside, { recursive: true, force: true })),
             Effect.catchCause((cause) =>
               Effect.logWarning("Edit from here left a worktree folder set aside", {
                 worktreePath,

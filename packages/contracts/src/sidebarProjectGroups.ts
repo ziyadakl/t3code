@@ -25,17 +25,6 @@ export const SidebarFloatToTopStatuses = Schema.Struct({
 export type SidebarFloatToTopStatuses = typeof SidebarFloatToTopStatuses.Type;
 export type SidebarFloatToTopStatus = keyof SidebarFloatToTopStatuses;
 
-/** A "Float to the top" update: statuses it leaves out keep their saved value. */
-export const SidebarFloatToTopStatusesPatch = Schema.Struct({
-  done: Schema.optionalKey(Schema.Boolean),
-  input: Schema.optionalKey(Schema.Boolean),
-  approval: Schema.optionalKey(Schema.Boolean),
-  failed: Schema.optionalKey(Schema.Boolean),
-  woke: Schema.optionalKey(Schema.Boolean),
-  limited: Schema.optionalKey(Schema.Boolean),
-  waiting: Schema.optionalKey(Schema.Boolean),
-});
-
 /** The statuses switched on in a "Float to the top" record. */
 export function resolveSidebarFloatToTopStatusSet(
   statuses: SidebarFloatToTopStatuses,

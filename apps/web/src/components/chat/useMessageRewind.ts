@@ -35,7 +35,7 @@ import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
 import type { makeThreadErrorSetter } from "../ChatView.logic";
 import type { MessageRewindOverlays } from "./MessageRewindOverlays";
 import { keepRewindPickerOpen, rewindPickerItems } from "./RewindPicker.logic";
-import { useEscapeToStopAndRewind } from "./escapeRewind";
+import { useDoubleEscapeToRewind } from "./escapeRewind";
 import {
   decideMessageRewindStart,
   deriveMessageRewindMenu,
@@ -97,7 +97,6 @@ export interface MessageRewindInput {
   readonly threadStartCheckpointReady: boolean;
   readonly availableRevertTurnCounts: RewindTargetsInput["availableRevertTurnCounts"];
   readonly unsettledRunId: Exclude<RewindTargetsInput["unsettledRunId"], undefined>;
-  readonly onInterrupt: () => Promise<void> | void;
 }
 
 /**
@@ -130,7 +129,6 @@ export function useMessageRewind(input: MessageRewindInput) {
     isServerThread,
     timelineEntries,
     turnDiffSummaries,
-    onInterrupt,
   } = input;
   const createAttachmentAssetUrl = useAtomQueryRunner(assetEnvironment.createUrl, {
     reportFailure: false,
@@ -434,11 +432,9 @@ export function useMessageRewind(input: MessageRewindInput) {
   if (keptRewindPickerThreadKey !== rewindPickerThreadKey) {
     setRewindPickerThreadKey(keptRewindPickerThreadKey);
   }
-  useEscapeToStopAndRewind({
+  useDoubleEscapeToRewind({
     enabled: isServerThread,
-    running: canInterruptRunningThread,
     canRewind: messageRewindTargets.size > 0,
-    onStop: () => void onInterrupt(),
     onOpenPicker: () => setRewindPickerThreadKey(routeThreadKey),
   });
   const onChooseRewindPickerMessage = (messageId: MessageId) => {

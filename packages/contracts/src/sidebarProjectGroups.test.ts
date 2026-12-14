@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 
-import { ClientSettingsPatch, ClientSettingsSchema } from "./settings.ts";
+import { ClientSettingsSchema, type SidebarFloatToTopStatuses } from "./settings.ts";
 import {
   applyClientSettingsPatch,
   resolveSidebarFloatToTopStatusSet,
 } from "./sidebarProjectGroups.ts";
 
 const decodeClientSettings = Schema.decodeUnknownSync(ClientSettingsSchema);
-const decodeClientSettingsPatch = Schema.decodeUnknownSync(ClientSettingsPatch);
 const encodeClientSettings = Schema.encodeSync(ClientSettingsSchema);
 
 describe("ClientSettings sidebar project groups", () => {
@@ -43,31 +42,19 @@ describe("ClientSettings sidebar project groups", () => {
     });
   });
 
-  it("preserves an opt-out of the grouped layout through patches and persistence", () => {
+  it("preserves an opt-out of the grouped layout through persistence", () => {
     const preference = { sidebarProjectGroupsEnabled: false };
-    expect(decodeClientSettingsPatch(preference)).toEqual(preference);
     expect(encodeClientSettings(decodeClientSettings(preference))).toMatchObject(preference);
   });
 
-  it("accepts a float list update as a patch", () => {
-    const statuses = {
-      done: false,
-      input: true,
-      approval: true,
-      failed: true,
-      woke: true,
-      limited: false,
-      waiting: false,
-    };
-    expect(decodeClientSettingsPatch({ sidebarFloatToTopStatuses: statuses })).toEqual({
-      sidebarFloatToTopStatuses: statuses,
-    });
-  });
   it("keeps the saved value of every status a float list patch leaves out", () => {
     const current = decodeClientSettings({
       sidebarFloatToTopStatuses: { woke: true, input: false },
     });
-    const patch = decodeClientSettingsPatch({ sidebarFloatToTopStatuses: { done: false } });
+    // Older clients send only the statuses they change.
+    const patch = {
+      sidebarFloatToTopStatuses: { done: false } as unknown as SidebarFloatToTopStatuses,
+    };
 
     expect(applyClientSettingsPatch(current, patch).sidebarFloatToTopStatuses).toEqual({
       done: false,

@@ -15,12 +15,11 @@ export const INITIAL_ESCAPE_STATE: EscapeState = { lastPressAt: null };
 
 export interface EscapePressInput {
   readonly now: number;
-  readonly running: boolean;
   readonly blocked: boolean;
   readonly canRewind: boolean;
 }
 
-export type EscapeAction = "stop" | "open-picker" | "none";
+export type EscapeAction = "open-picker" | "none";
 
 export function resolveEscapePress(
   state: EscapeState,
@@ -34,11 +33,11 @@ export function resolveEscapePress(
   ) {
     return { action: "open-picker", nextState: INITIAL_ESCAPE_STATE };
   }
-  return { action: input.running ? "stop" : "none", nextState: { lastPressAt: input.now } };
+  return { action: "none", nextState: { lastPressAt: input.now } };
 }
 
 /**
- * Whether this Escape press belongs to something other than stop/rewind:
+ * Whether this Escape press belongs to something other than rewind:
  * a handler that already claimed it, an IME composition, or an open
  * dialog, menu or popover that Escape should close instead, or a focused
  * terminal, where the shell (vim, less, a REPL) reads Escape itself.
@@ -48,43 +47,43 @@ export function isEscapeOwnedElsewhere(event: KeyboardEvent): boolean {
   return document.querySelector(FLOATING_LAYER_SELECTOR) !== null;
 }
 
-export interface UseEscapeToStopAndRewindOptions {
+export interface UseDoubleEscapeToRewindOptions {
   /** Off while there is no active thread, so Escape keeps its default meaning. */
   readonly enabled: boolean;
-  /** A turn is running and can be interrupted. */
-  readonly running: boolean;
   /** The thread has at least one user message the picker could rewind to. */
   readonly canRewind: boolean;
-  readonly onStop: () => void;
   readonly onOpenPicker: () => void;
 }
 
 /**
- * Escape stops a running turn; Escape twice within 500 ms opens the rewind picker.
- * Listens in the bubble phase so the composer's menus and base-ui dialogs, which close on
- * Escape first, keep it; a capture listener would steal theirs.
+ * Escape twice within 500 ms opens the rewind picker, idle or while a turn runs. Stopping a
+ * turn on one Escape is Upstream's `thread.stop` keybinding (#50351), not this hook.
+ *
+ * Listens on `document` in the bubble phase: after the composer's menus and base-ui dialogs,
+ * which close on Escape first and keep it, but before Upstream's stop listener on `window`.
+ * So a press Upstream stops on still counts as the first of a pair, whatever order the
+ * listeners were added in, and the second press's `preventDefault` keeps Upstream from
+ * stopping again.
  */
-export function useEscapeToStopAndRewind(options: UseEscapeToStopAndRewindOptions): void {
+export function useDoubleEscapeToRewind(options: UseDoubleEscapeToRewindOptions): void {
   const stateRef = useRef(INITIAL_ESCAPE_STATE);
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (event.key !== "Escape" || event.repeat) return;
     const { action, nextState } = resolveEscapePress(stateRef.current, {
       now: Date.now(),
-      running: options.running,
       canRewind: options.canRewind,
       blocked: isEscapeOwnedElsewhere(event),
     });
     stateRef.current = nextState;
     if (action === "none") return;
     event.preventDefault();
-    if (action === "stop") options.onStop();
-    else options.onOpenPicker();
+    options.onOpenPicker();
   });
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes a window keydown listener (an external system) while enabled
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes a document keydown listener (an external system) while enabled
   useEffect(() => {
     if (!options.enabled) return;
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
   }, [options.enabled]);
 }
