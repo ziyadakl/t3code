@@ -600,6 +600,7 @@ describe("sidebar settle sweep", () => {
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
     __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarWorkingShelfEnabled: false });
+    using _flat = flatInbox();
 
     const activeProject = project("active");
     const threads = ["aa", "ba", "ca", "da"].map((activeOrderKey, index) => ({
@@ -1453,6 +1454,7 @@ describe("sidebar thread group collapse", () => {
 describe("sidebar thread hover card", () => {
   it("lays a right-to-left machine name out right to left", async () => {
     using stack = new DisposableStack();
+    using _flat = flatInbox();
     const activeProject = project("active");
     const machineName = "حاسوب المكتب الرئيسي في الطابق الثاني";
     vi.mocked(useProjects).mockReturnValue([activeProject]);
