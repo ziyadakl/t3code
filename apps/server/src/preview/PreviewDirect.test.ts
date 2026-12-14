@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalFetchInEffect:off globalFetch:off - A plain HTTP server stands in for the dev server, and fetch for the browser.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-fetch-in-effect, effecttsgo/global-fetch -- A plain HTTP server stands in for the dev server, and fetch for the browser.
 import * as NodeHttp from "node:http";
 import * as NodeOS from "node:os";
 import type * as NodeNet from "node:net";
@@ -12,26 +12,25 @@ import {
   AuthOrchestrationReadScope,
   AuthSessionId,
   AuthTerminalOperateScope,
-  DEFAULT_SERVER_SETTINGS,
+  EnvironmentId,
   PREVIEW_DIRECT_ENTER_PATH,
-  type AuthEnvironmentScope,
   type AuthWebSocketTicketUse,
-  type ServerSettings,
 } from "@t3tools/contracts";
 import type { TailscaleServeRootHolder } from "@t3tools/tailscale";
-import * as DateTime from "effect/DateTime";
 import * as FileSystem from "effect/FileSystem";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as PubSub from "effect/PubSub";
 import * as Redacted from "effect/Redacted";
-import * as Ref from "effect/Ref";
-import * as Stream from "effect/Stream";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeWS from "@effect/platform-node/NodeWS";
 
+import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as SessionStore from "../auth/SessionStore.ts";
-import { ServerSettingsService } from "../serverSettings.ts";
+import * as ServerConfig from "../config.ts";
+import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as PreviewDirect from "./PreviewDirect.ts";
 import { startPreviewListener } from "./previewDirectListener.ts";
 import { captureElement } from "./ServerBrowserPage.ts";
@@ -68,57 +67,18 @@ const upstream = (
       ),
   ).pipe(Effect.map((server) => ({ port: (server.address() as NodeNet.AddressInfo).port })));
 
-/** Tokens are `<audience>.<sessionId>`; a session listed in `revoked` fails verification. */
-const fakeSessions = Effect.fn(function* (
-  scopes: Record<string, ReadonlyArray<AuthEnvironmentScope>>,
-) {
-  const revoked = yield* Ref.make(new Set<string>());
-  const layer = Layer.mock(SessionStore.SessionStore, {
-    cookieName: "t3_session",
-    legacyCookieName: "t3_session_legacy",
-    issueWebSocketToken: (sessionId, input) =>
-      DateTime.now.pipe(
-        Effect.map((now) => ({
-          token: `${input?.audience ?? "any"}.${sessionId}`,
-          expiresAt: DateTime.add(now, { minutes: 1 }),
-        })),
-      ),
-    verifyWebSocketToken: (token) =>
-      Effect.gen(function* () {
-        const [audience, sessionId] = token.split(".");
-        if (!sessionId || !scopes[sessionId] || (yield* Ref.get(revoked)).has(sessionId)) {
-          return yield* new SessionStore.MalformedWebSocketTokenError({});
-        }
-        return {
-          sessionId: AuthSessionId.make(sessionId),
-          token,
-          method: "browser-session-cookie" as const,
-          client: { deviceType: "unknown" as const },
-          subject: sessionId,
-          scopes: scopes[sessionId],
-          ...(audience === "any" ? {} : { audience: audience as AuthWebSocketTicketUse }),
-        };
-      }),
-    awaitInvalidation: () => Effect.never,
-  });
-  return {
-    layer,
-    revoke: (sessionId: string) => Ref.update(revoked, (set) => new Set([...set, sessionId])),
-  };
-});
-
-const settingsLayer = Effect.gen(function* () {
-  const current = yield* Ref.make<ServerSettings>(DEFAULT_SERVER_SETTINGS);
-  const changes = yield* PubSub.unbounded<ServerSettings>();
-  return Layer.mock(ServerSettingsService, {
-    managedPolicy: undefined,
-    getSettings: Ref.get(current),
-    streamChanges: Stream.fromPubSub(changes),
-    subscribeChanges: PubSub.subscribe(changes).pipe(Effect.map(Stream.fromSubscription)),
-  });
-});
-
-const operator = { sessionId: AuthSessionId.make("operator") };
+/** The real session store over in-memory SQLite, so tickets are signed and revocation is real. */
+const sessionStoreLayer = SessionStore.layer.pipe(
+  Layer.provide(SqlitePersistence.layerMemory),
+  Layer.provide(ServerSecretStore.layer),
+  Layer.provide(
+    Layer.succeed(ServerEnvironment.ServerEnvironmentIdentity, {
+      getEnvironmentId: Effect.succeed(EnvironmentId.make("preview-direct-test")),
+    }),
+  ),
+  Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-preview-direct-test-" })),
+  Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+);
 
 /** A fresh, empty file for the routes a service publishes; removed with the test's scope. */
 const routesFile = Effect.gen(function* () {
@@ -134,10 +94,16 @@ const readRoutes = (path: string) =>
   );
 
 const startService = Effect.fn(function* (options?: Partial<PreviewDirect.PreviewDirectOptions>) {
-  const sessions = yield* fakeSessions({
-    operator: [AuthOrchestrationReadScope, AuthTerminalOperateScope],
-    reader: [AuthOrchestrationReadScope],
-  });
+  const sessionContext = yield* Layer.build(sessionStoreLayer);
+  const sessions = yield* SessionStore.SessionStore.pipe(Effect.provide(sessionContext));
+  const operator = {
+    sessionId: (yield* sessions.issue({
+      scopes: [AuthOrchestrationReadScope, AuthTerminalOperateScope],
+    })).sessionId,
+  };
+  const reader = {
+    sessionId: (yield* sessions.issue({ scopes: [AuthOrchestrationReadScope] })).sessionId,
+  };
   const context = yield* Layer.build(
     PreviewDirect.layerWith({
       bindHost: "127.0.0.1",
@@ -147,18 +113,19 @@ const startService = Effect.fn(function* (options?: Partial<PreviewDirect.Previe
       tailscale: fakeTailscale(null).tailscale,
       ...options,
     }).pipe(
-      Layer.provide(sessions.layer),
-      Layer.provide(yield* settingsLayer),
+      Layer.provide(Layer.succeedContext(sessionContext)),
+      Layer.provide(ServerSettings.layerTest()),
       Layer.provide(NodeServices.layer),
     ),
   );
   const service = yield* PreviewDirect.PreviewDirect.pipe(Effect.provide(context));
-  return { service, sessions };
+  return { service, sessions, operator, reader };
 });
 
 /** Opens a listener for `port`, enters it, and returns a fetch that carries the preview cookie. */
 const enter = Effect.fn(function* (
   service: PreviewDirect.PreviewDirect["Service"],
+  operator: { readonly sessionId: AuthSessionId },
   port: number,
   to = "/",
   baseUrl = PAGE_ORIGIN,
@@ -205,8 +172,8 @@ it.effect("serves a page that forbids framing so a browser can frame it", () =>
       );
       response.end("<!doctype html><html><head><title>Dash</title></head><body>hi</body></html>");
     });
-    const { service } = yield* startService();
-    const entered = yield* enter(service, app.port, "/dashboard");
+    const { service, operator } = yield* startService();
+    const entered = yield* enter(service, operator, app.port, "/dashboard");
     expect(entered.response.status).toBe(302);
     expect(entered.response.headers.get("location")).toBe("/dashboard");
 
@@ -240,8 +207,8 @@ it.effect("passes a WebSocket upgrade through to the app, as HMR needs", () =>
           client.on("message", (data) => client.send(`echo:${String(data)}`)),
         ),
     );
-    const { service } = yield* startService();
-    const entered = yield* enter(service, app.port);
+    const { service, operator } = yield* startService();
+    const entered = yield* enter(service, operator, app.port);
     const client = yield* Effect.acquireRelease(
       Effect.sync(
         () =>
@@ -271,8 +238,8 @@ it.effect("keeps T3's cookies from the app and drops app cookies that reuse thei
       response.setHeader("set-cookie", ["t3_session=forged; Path=/", "app=2; Path=/"]);
       response.end("ok");
     });
-    const { service } = yield* startService();
-    const entered = yield* enter(service, app.port);
+    const { service, operator } = yield* startService();
+    const entered = yield* enter(service, operator, app.port);
     const response = yield* entered.get("/data", {
       headers: {
         cookie: `${entered.cookie}; t3_session=env; t3_session_legacy=old; t3_session_ab12=other; t3_dev_session_ff=dev; app=1`,
@@ -287,7 +254,7 @@ it.effect("keeps T3's cookies from the app and drops app cookies that reuse thei
 it.effect("refuses to front this server's own port or another preview listener", () =>
   Effect.gen(function* () {
     const app = yield* upstream((_request, response) => response.end());
-    const { service } = yield* startService({ serverPort: 4999 });
+    const { service, operator } = yield* startService({ serverPort: 4999 });
     const opened = yield* service.open({ port: app.port, baseUrl: PAGE_ORIGIN, session: operator });
     const listenerPort = opened._tag === "available" ? opened.listenerPort : 0;
     for (const port of [4999, listenerPort]) {
@@ -301,23 +268,42 @@ it.effect("refuses to front this server's own port or another preview listener",
 
 it.effect.each([
   { case: "a missing ticket", ticket: undefined, status: 400 },
-  { case: "a forged ticket", ticket: "preview.stranger", status: 403 },
-  { case: "a media ticket", ticket: "media.operator", status: 403 },
-  { case: "an RPC ticket", ticket: "rpc.operator", status: 403 },
-  { case: "a ticket without an audience", ticket: "any.operator", status: 403 },
-  { case: "a session without terminal:operate", ticket: "preview.reader", status: 403 },
-])("refuses to enter with $case", ({ ticket, status }) =>
+  { case: "a forged ticket", ticket: "forged", status: 403 },
+  { case: "a media ticket", ticket: { session: "operator", audience: "media" }, status: 403 },
+  { case: "an RPC ticket", ticket: { session: "operator", audience: "rpc" }, status: 403 },
+  { case: "a ticket without an audience", ticket: { session: "operator" }, status: 403 },
+  {
+    case: "a session without terminal:operate",
+    ticket: { session: "reader", audience: "preview" },
+    status: 403,
+  },
+] satisfies ReadonlyArray<{
+  case: string;
+  ticket:
+    | undefined
+    | "forged"
+    | { session: "operator" | "reader"; audience?: AuthWebSocketTicketUse };
+  status: number;
+}>)("refuses to enter with $case", ({ ticket, status }) =>
   Effect.gen(function* () {
     let forwarded = 0;
     const app = yield* upstream((_request, response) => {
       forwarded++;
       response.end();
     });
-    const { service } = yield* startService();
+    const started = yield* startService();
+    const { service, operator } = started;
     const opened = yield* service.open({ port: app.port, baseUrl: PAGE_ORIGIN, session: operator });
     if (opened._tag !== "available") return yield* Effect.die("unavailable");
     const url = new URL(PREVIEW_DIRECT_ENTER_PATH, opened.origin);
-    if (ticket) url.searchParams.set("ticket", ticket);
+    if (ticket === "forged") url.searchParams.set("ticket", "preview.stranger");
+    else if (ticket) {
+      const issued = yield* started.sessions.issueWebSocketToken(
+        started[ticket.session].sessionId,
+        ticket.audience ? { audience: ticket.audience } : undefined,
+      );
+      url.searchParams.set("ticket", issued.token);
+    }
     url.searchParams.set("parent", PAGE_ORIGIN);
     const response = yield* Effect.promise(() => fetch(url, { redirect: "manual" }));
     expect(response.status).toBe(status);
@@ -333,11 +319,11 @@ it.effect("asks for the cookie on every request, so a revoked session stops at o
       forwarded++;
       response.end("ok");
     });
-    const { service, sessions } = yield* startService();
-    const entered = yield* enter(service, app.port);
+    const { service, sessions, operator } = yield* startService();
+    const entered = yield* enter(service, operator, app.port);
     expect((yield* entered.get("/a")).status).toBe(200);
     expect((yield* entered.get("/a", { headers: { cookie: "" } })).status).toBe(401);
-    yield* sessions.revoke("operator");
+    yield* sessions.revoke(operator.sessionId);
     expect((yield* entered.get("/a")).status).toBe(401);
     expect(forwarded).toBe(1);
   }),
@@ -350,8 +336,8 @@ it.effect("spends an enter ticket once and never takes a ticket for a cookie or 
       forwarded++;
       response.end("ok");
     });
-    const { service } = yield* startService();
-    const entered = yield* enter(service, app.port);
+    const { service, operator } = yield* startService();
+    const entered = yield* enter(service, operator, app.port);
     const ticket = Redacted.value(entered.opened.ticket);
     const cookieName = `t3_preview_${entered.opened.listenerPort}`;
     const cookieToken = decodeURIComponent(
@@ -383,13 +369,13 @@ it.effect("never forwards its own /__t3/ paths and redirects only within the lis
       forwarded++;
       response.end();
     });
-    const { service } = yield* startService();
+    const { service, operator } = yield* startService();
     // Each of these becomes `//evil.example` once URL parsing normalises the path.
     for (const to of ["/.//evil.example", "/a/..//evil.example", "/%2e//evil.example"]) {
-      const escaped = yield* enter(service, app.port, to);
+      const escaped = yield* enter(service, operator, app.port, to);
       expect(escaped.response.headers.get("location")).toBe("/");
     }
-    const entered = yield* enter(service, app.port, "//evil.example/x");
+    const entered = yield* enter(service, operator, app.port, "//evil.example/x");
     expect(entered.response.headers.get("location")).toBe("/");
     expect((yield* entered.get("/__t3/anything")).status).toBe(404);
     const ping = yield* entered.get("/__t3/ping", { headers: { cookie: "" } });
@@ -473,7 +459,10 @@ it.effect("publishes on this machine's Tailscale name and removes only that rout
     const app = yield* upstream((_request, response) => response.end());
     const fake = fakeTailscale("box.tail1.ts.net");
     const publishedRoutesPath = yield* routesFile;
-    const { service } = yield* startService({ tailscale: fake.tailscale, publishedRoutesPath });
+    const { service, operator } = yield* startService({
+      tailscale: fake.tailscale,
+      publishedRoutesPath,
+    });
     const opened = yield* service.open({
       port: app.port,
       baseUrl: "https://box.tail1.ts.net:8443/",
@@ -542,7 +531,7 @@ it.effect.each([
   Effect.gen(function* () {
     const app = yield* upstream((_request, response) => response.end());
     const fake = fakeTailscale(magicDnsName, fails, { held: held ?? false });
-    const { service } = yield* startService({ tailscale: fake.tailscale });
+    const { service, operator } = yield* startService({ tailscale: fake.tailscale });
     const opened = yield* service.open({ port: app.port, baseUrl, session: operator });
     expect(opened).toEqual({ _tag: "unavailable", reason });
     expect(fake.calls).toEqual([]);
@@ -555,7 +544,7 @@ it.effect("closes its listeners and their Tailscale routes when the server stops
     const fake = fakeTailscale("box.tail1.ts.net");
     const listenerPort = yield* Effect.scoped(
       Effect.gen(function* () {
-        const { service } = yield* startService({ tailscale: fake.tailscale });
+        const { service, operator } = yield* startService({ tailscale: fake.tailscale });
         const opened = yield* service.open({
           port: app.port,
           baseUrl: "https://box.tail1.ts.net/",
@@ -593,7 +582,7 @@ it.effect("on start removes only the routes it left behind that still reach thei
 it.effect("serves the same host over plain http, as for localhost and LAN addresses", () =>
   Effect.gen(function* () {
     const app = yield* upstream((_request, response) => response.end());
-    const { service } = yield* startService();
+    const { service, operator } = yield* startService();
     const opened = yield* service.open({
       port: app.port,
       baseUrl: "http://127.0.0.1:3773/",
@@ -617,8 +606,8 @@ it.effect("believes X-Forwarded-Proto only from loopback, where Tailscale Serve 
     if (lanAddress === undefined) return yield* Effect.die("this machine has no LAN address");
     const app = yield* upstream((_request, response) => response.end());
     const cookieFrom = Effect.fn(function* (host: string) {
-      const { service } = yield* startService({ bindHost: host });
-      const entered = yield* enter(service, app.port, "/", `http://${host}:3773`, {
+      const { service, operator } = yield* startService({ bindHost: host });
+      const entered = yield* enter(service, operator, app.port, "/", `http://${host}:3773`, {
         "x-forwarded-proto": "https",
       });
       return entered.response.headers.getSetCookie()[0] ?? "";
@@ -640,8 +629,8 @@ it.effect("injects into compressed HTML and lets the script past a nonce-only po
       );
       response.end(NodeZlib.gzipSync(html));
     });
-    const { service } = yield* startService();
-    const entered = yield* enter(service, app.port);
+    const { service, operator } = yield* startService();
+    const entered = yield* enter(service, operator, app.port);
     const page = yield* entered.get("/");
     const body = yield* Effect.promise(() => page.text());
     const nonce = /nonce="([^"]+)"/u.exec(body)?.[1];
@@ -657,8 +646,8 @@ it.effect("injects into compressed HTML and lets the script past a nonce-only po
 it.effect("serves a bootstrap script that reports only to the framing T3 page", () =>
   Effect.gen(function* () {
     const app = yield* upstream((_request, response) => response.end());
-    const { service } = yield* startService();
-    const entered = yield* enter(service, app.port);
+    const { service, operator } = yield* startService();
+    const entered = yield* enter(service, operator, app.port);
     const script = yield* entered.get("/__t3/bootstrap.js");
     const source = yield* Effect.promise(() => script.text());
     expect(script.status).toBe(200);
@@ -690,7 +679,7 @@ it.live(
             client.on("message", (data) => client.send(`echo:${String(data)}`)),
           ),
       );
-      const { service } = yield* startService();
+      const { service, operator } = yield* startService();
       // The T3 page: same machine, another port, so it is another origin of the same site.
       let frameSrc = "";
       const t3Page = yield* upstream((_request, response) => {
@@ -770,7 +759,7 @@ it.live("keeps the app's absolute URLs to its own origin inside the listener", (
       );
     });
     appUrl = `http://localhost:${app.port}`;
-    const { service } = yield* startService();
+    const { service, operator } = yield* startService();
     let frameSrc = "";
     const t3Page = yield* upstream((_request, response) => {
       response.setHeader("content-type", "text/html");
@@ -822,7 +811,7 @@ it.live("picks an element in the framed page for the T3 page only, with the app'
 <script>window.pageClicks = 0; addEventListener("click", () => window.pageClicks++);</script>
 </body></html>`);
     });
-    const { service } = yield* startService();
+    const { service, operator } = yield* startService();
     let frameSrc = "";
     let pageOrigin = "";
     // Serves the T3 page at / and, on the other loopback name, a foreign page beside it.
@@ -980,7 +969,7 @@ it.live("gives identical list cards their own selectors, so the server tab crops
   <li class="card">Item</li>
 </ul></main></body></html>`);
     });
-    const { service } = yield* startService();
+    const { service, operator } = yield* startService();
     let frameSrc = "";
     const t3Page = yield* upstream((_request, response) => {
       response.setHeader("content-type", "text/html");
@@ -1094,7 +1083,7 @@ it.live("names the React components and source line of a pick in a development b
         response.end(reactPageHtml(fixture.mode));
       }
     });
-    const { service } = yield* startService();
+    const { service, operator } = yield* startService();
     let frameSrc = "";
     const t3Page = yield* upstream((_request, response) => {
       response.setHeader("content-type", "text/html");

@@ -1,11 +1,6 @@
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 
 import { filterAvailableSettingsSearchItems, searchSettings } from "../../settings/settingsSearch";
-
-vi.mock("~/env", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("~/env")>()),
-  isSecretsFeatureEnabled: false,
-}));
 
 describe("project groups settings search", () => {
   it("finds the sidebar project group settings", () => {

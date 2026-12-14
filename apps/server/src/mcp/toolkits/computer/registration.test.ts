@@ -17,7 +17,7 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { OrchestratorProjectionError } from "../../../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
-import { liveThreadShell, liveThreadsLayer } from "../../McpToolAccess.testkit.ts";
+import { liveThreadShell, liveThreadsLayer, threadsLayer } from "../../McpToolAccess.testkit.ts";
 import * as ComputerHandlers from "./handlers.ts";
 import { ComputerContentToolkit } from "./tools.ts";
 
@@ -240,14 +240,13 @@ it.effect(
     const calls: WorkerRequest[] = [];
     // The credential keeps `computer`; only the thread shell changes, as when Codex switches mode in place.
     let mode: RuntimeMode | "unreadable" | "missing" = "full-access";
-    const threads = Layer.mock(ThreadManagement.ThreadManagementService)({
-      getThreadShell: (threadId) =>
-        mode === "unreadable"
-          ? Effect.fail(new OrchestratorProjectionError({ threadId, cause: new Error("disk I/O") }))
-          : mode === "missing"
-            ? Effect.succeed(null)
-            : Effect.succeed(liveThreadShell(threadId, { runtimeMode: mode })),
-    });
+    const threads = threadsLayer((threadId) =>
+      mode === "unreadable"
+        ? Effect.fail(new OrchestratorProjectionError({ threadId, cause: new Error("disk I/O") }))
+        : mode === "missing"
+          ? Effect.succeed(null)
+          : Effect.succeed(liveThreadShell(threadId, { runtimeMode: mode })),
+    );
     return Effect.gen(function* () {
       const server = yield* McpServer.McpServer;
       const built = yield* ComputerContentToolkit;

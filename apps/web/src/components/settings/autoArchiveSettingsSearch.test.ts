@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 import { EnvironmentId } from "@t3tools/contracts";
 
 import {
@@ -7,11 +7,6 @@ import {
   getThreadAutoSettlementSearchAvailability,
   searchSettings,
 } from "./settingsSearch";
-
-vi.mock("~/env", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("~/env")>()),
-  isSecretsFeatureEnabled: false,
-}));
 
 describe("auto-archive settings search", () => {
   it("offers auto-archive settings only when a server supports them", () => {

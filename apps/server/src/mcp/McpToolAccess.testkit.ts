@@ -59,9 +59,13 @@ export const liveThreadShell = (
   };
 };
 
-export const liveThreadsLayer = Layer.mock(ThreadManagement.ThreadManagementService)({
-  getThreadShell: (threadId) => Effect.succeed(liveThreadShell(threadId)),
-});
+export const threadsLayer = (
+  getThreadShell: ThreadManagement.ThreadManagementService["Service"]["getThreadShell"],
+) => Layer.mock(ThreadManagement.ThreadManagementService)({ getThreadShell });
+
+export const liveThreadsLayer = threadsLayer((threadId) =>
+  Effect.succeed(liveThreadShell(threadId)),
+);
 
 export const idleThreadProjection = (
   shell: OrchestrationV2ThreadShell,
