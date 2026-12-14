@@ -253,14 +253,14 @@ check() {
     return 1
   fi
 
-  # The same commands as the Lint and Typecheck jobs in .github/workflows/ci.yml.
+  # The same commands as the Lint job in .github/workflows/ci.yml; "vpr check" covers format, lint and types.
   # Mobile native lint is skipped when this machine lacks ktlint or detekt, and skips SwiftLint when missing.
   local ci=.github/workflows/ci.yml cmd
   local cmds=(
     "vp run --filter @t3tools/desktop ensure:electron"
     "vp run knip:check"
-    "vp check"
-    "vpr typecheck"
+    "vp run i18n:check"
+    "vpr check"
     "vp run lint:mobile"
   )
   for cmd in "${cmds[@]}"; do
@@ -299,7 +299,7 @@ check() {
     parallel+=("pnpm exec $cmd")
   done
   run_parallel "${parallel[@]}" || return 1
-  # After the others: its probe config file would show up in knip and vp check.
+  # After the others: its probe config file would show up in knip and vpr check.
   web_build_and_links
 
   local branch
