@@ -1,29 +1,35 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import {
   CommandId,
+  EventId,
   MessageId,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
+  type ProviderReplayTranscript,
   ThreadId,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 
 import * as ProviderSessionRuntime from "../../persistence/ProviderSessionRuntime.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as AgentSessionImporter from "../../project/AgentSessionImporter.ts";
 import * as AgentSessionScanner from "../../project/AgentSessionScanner.ts";
 import * as ImportedRewindHeal from "../../project/ImportedRewindHeal.ts";
+import * as ServerConfig from "../../config.ts";
 import * as ProjectService from "../../project/ProjectService.ts";
 import { ClaudeOrchestratorReplayHarness } from "../Adapters/ClaudeAdapterV2.testkit.ts";
 import * as EventSink from "../EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as Orchestrator from "../Orchestrator.ts";
 import * as ProjectionMaintenance from "../ProjectionMaintenance.ts";
-import * as ProviderAdapterRegistry from "../ProviderAdapterRegistry.ts";
+import * as ProjectStore from "../ProjectStore.ts";
 import * as ThreadCodeRewindService from "../ThreadCodeRewindService.ts";
 import * as ThreadCommandExecutor from "../ThreadCommandExecutor.ts";
 import { provideDeterministicTestRuntime } from "./DeterministicRuntime.ts";
@@ -40,6 +46,23 @@ import { readProviderReplayTranscript } from "@t3tools/provider-testing/replayTr
 import { materializeReplayTranscriptRuntimeInstructions } from "./ReplayRuntimeInstructions.ts";
 
 const claudeInstanceId = ProviderInstanceId.make("claudeAgent");
+
+// Importing into a known project reads no project record.
+const layerUnusedProjects = Layer.succeed(ProjectService.ProjectService, {
+  create: () => Effect.die("unused"),
+  bootstrap: () => Effect.die("unused"),
+  update: () => Effect.die("unused"),
+  finishClone: () => Effect.die("unused"),
+  delete: () => Effect.die("unused"),
+  listPage: () => Effect.die("unused"),
+  getById: () => Effect.die("unused"),
+  getByWorkspaceRoot: () => Effect.die("unused"),
+  workspaceScanDirectory: () => Effect.die("unused"),
+  snapshot: Effect.die("unused"),
+  getShell: () => Effect.die("unused"),
+  listShells: () => Effect.die("unused"),
+  topologyRevision: Effect.die("unused"),
+});
 
 /**
  * The Claude Code transcript a desktop chat left on disk, for the two turns
@@ -142,6 +165,19 @@ function codeRestoreEntries(sessionId: string, promptUuid: string) {
 }
 
 /**
+ * The recording's resumed query as a first send on the imported chat: it resumes the
+ * session at its tip, so the query names no earlier reply to resume at.
+ */
+function firstSendEntries(entries: ProviderReplayTranscript["entries"]) {
+  return entries.map((entry, index) => {
+    if (index !== 0 || entry.type !== "expect_outbound") return entry;
+    const frame = entry.frame as { readonly options: Record<string, unknown> };
+    const { resumeSessionAt: _cursor, ...options } = frame.options;
+    return { ...entry, frame: { ...frame, options } };
+  });
+}
+
+/**
  * Imports a desktop chat holding `imported` of the recording's prompts, adds `ranInT3Code`
  * as a turn run before rewind points existed, heals it, rewinds the message `rewound` picks
  * and sends a prompt. The replay fails unless the query resumes the first turn's last reply.
@@ -152,7 +188,8 @@ const runImportedRewind = (input: {
   readonly ranInT3Code?: { readonly prompt: string; readonly nativeReplyIndex: number };
   /** Imported before imports kept transcript uuids, showing the transcript from this message on. */
   readonly importedFrom?: number;
-  readonly rewound: (threadId: ThreadId) => MessageId;
+  /** Absent: the prompt is sent with no rewind first. */
+  readonly rewound?: (threadId: ThreadId) => MessageId;
   /**
    * Restore code instead: the menu first asks what a restore would change,
    * then Claude restores the files; nothing is sent after.
@@ -161,6 +198,7 @@ const runImportedRewind = (input: {
 }) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
     const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-imported-rewind-" });
     const raw = yield* readProviderReplayTranscript(
       new URL("./fixtures/thread_rollback/claude_transcript.ndjson", import.meta.url),
@@ -178,7 +216,9 @@ const runImportedRewind = (input: {
           entries:
             input.restoresCode === true
               ? codeRestoreEntries(sessionId, "desktop-prompt-2")
-              : raw.entries.slice(resumeAt),
+              : input.rewound === undefined
+                ? firstSendEntries(raw.entries.slice(resumeAt))
+                : raw.entries.slice(resumeAt),
         },
         { driver: ProviderDriverKind.make("claudeAgent"), model: "claude-sonnet-4-6" },
       ),
@@ -199,38 +239,39 @@ const runImportedRewind = (input: {
       return thread!;
     };
     const imported = parse(input.imported);
-    // T3 Code continues the session, so its turn follows in the transcript.
-    const whole = parse(
-      input.ranInT3Code === undefined
-        ? input.imported
-        : [...input.imported, input.ranInT3Code.prompt],
+    // T3 Code continues the session, so its turn follows in the transcript on disk.
+    const transcriptPath = path.join(cwd, `${sessionId}.jsonl`);
+    yield* fs.writeFileString(
+      transcriptPath,
+      desktopTranscript({
+        sessionId,
+        assistantUuids,
+        prompts:
+          input.ranInT3Code === undefined
+            ? input.imported
+            : [...input.imported, input.ranInT3Code.prompt],
+      }),
     );
-    const source = {
-      provider: "claudeAgent" as const,
-      providerInstanceId: claudeInstanceId,
-      providerSessionId: sessionId,
-      filePath: `/claude/projects/desktop/${sessionId}.jsonl`,
-      size: 1,
-      mtimeMs: 1,
-      device: 1,
-      inode: 1,
-      birthtimeMs: 1,
-    };
     const scenario = {
       name: `thread_rollback/claudeAgent:${input.name}`,
       transcript,
       commands: [],
       steps: [
-        {
-          type: "dispatch" as const,
-          command: {
-            type: "thread.rewind" as const,
-            commandId: rewindCommandId,
-            threadId,
-            messageId: input.rewound(threadId),
-            choice: input.restoresCode === true ? ("code" as const) : ("conversation" as const),
-          },
-        },
+        ...(input.rewound === undefined
+          ? []
+          : [
+              {
+                type: "dispatch" as const,
+                command: {
+                  type: "thread.rewind" as const,
+                  commandId: rewindCommandId,
+                  threadId,
+                  messageId: input.rewound(threadId),
+                  choice:
+                    input.restoresCode === true ? ("code" as const) : ("conversation" as const),
+                },
+              },
+            ]),
         ...(input.restoresCode === true
           ? [
               {
@@ -261,22 +302,41 @@ const runImportedRewind = (input: {
       runtimePolicyOverride: { cwd },
     };
 
-    const runtimes = Layer.mock(ProviderSessionRuntime.ProviderSessionRuntimeRepository)({
-      upsert: () => Effect.void,
-      recordImportedTranscript: () => Effect.void,
-      list: () =>
-        Effect.succeed([
-          {
-            threadId,
-            providerName: "claudeAgent",
-            runtimePayload: { cwd, importedTranscripts: [source] },
-          },
-        ] as never),
-    });
     const result = yield* Effect.gen(function* () {
+      const read = yield* (yield* AgentSessionScanner.AgentSessionScanner).readThread({
+        filePath: transcriptPath,
+        source: "claudeAgent",
+        providerInstanceId: claudeInstanceId,
+      });
+      assert.isTrue(Option.isSome(read));
+      const source = Option.getOrThrow(read).source;
+      // The project the desktop chat is imported into; a code restore resolves its folder.
+      const projectId = ProjectId.make("project:imported-rewind");
+      const at = "2026-09-01T09:00:00.000Z";
+      yield* (yield* ProjectStore.ProjectStoreV2).apply({
+        aggregateKind: "project",
+        aggregateId: projectId,
+        occurredAt: at,
+        commandId: null,
+        causationEventId: null,
+        correlationId: null,
+        metadata: {},
+        sequence: 1,
+        eventId: EventId.make("event:imported-rewind:project"),
+        type: "project.created",
+        payload: {
+          projectId,
+          title: "Imported rewind",
+          workspaceRoot: cwd,
+          defaultModelSelection: null,
+          scripts: [],
+          createdAt: at,
+          updatedAt: at,
+        },
+      });
       const importer = yield* AgentSessionImporter.AgentSessionImporter;
       yield* importer.importThread({
-        projectId: ProjectId.make("project:imported-rewind"),
+        projectId,
         workspaceRoot: cwd,
         threadId,
         thread:
@@ -312,7 +372,7 @@ const runImportedRewind = (input: {
         assert.equal(yield* (yield* ImportedRewindHeal.ImportedRewindHeal).run(), 1);
       }
       const preview =
-        input.restoresCode === true
+        input.restoresCode === true && input.rewound !== undefined
           ? yield* (yield* ThreadCodeRewindService.ThreadCodeRewindServiceV2).preview({
               threadId,
               messageId: input.rewound(threadId),
@@ -323,24 +383,32 @@ const runImportedRewind = (input: {
       Effect.provide(
         ImportedRewindHeal.layer.pipe(
           Layer.provideMerge(AgentSessionImporter.layer),
-          Layer.provide(
+          Layer.provideMerge(
             Layer.mergeAll(
-              ServerSettings.layerTest(),
-              Layer.mock(AgentSessionScanner.AgentSessionScanner)({
-                readThread: () => Effect.succeedSome({ thread: whole, source }),
-              }),
-              Layer.mock(ProjectService.ProjectService)({}),
-              runtimes,
-              IdAllocator.layer,
-              // Native-history loading is the only registry use, and these imports skip it.
-              Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
+              AgentSessionScanner.layer,
+              layerUnusedProjects,
               ThreadCommandExecutor.layer,
-              // The harness builds this same in-memory database, so both share it.
-              ProjectionMaintenance.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
+              ProjectionMaintenance.layer,
+            ).pipe(
+              Layer.provideMerge(
+                Layer.mergeAll(
+                  ServerSettings.layerTest(),
+                  ServerConfig.layerTest(cwd, { prefix: "t3-imported-rewind-config-" }),
+                  ProjectStore.layer,
+                  ProviderSessionRuntime.layer,
+                  IdAllocator.layer,
+                ),
+              ),
+              // The harness builds this same in-memory database, so all share it.
+              Layer.provide(SqlitePersistence.layerMemory),
             ),
           ),
+          // layerWithRegistry keeps the registry and code rewind service in the layer's type.
           Layer.provideMerge(
-            ProviderReplayHarness.layerProviderReplay(scenario, ClaudeOrchestratorReplayHarness),
+            ProviderReplayHarness.layerWithRegistry(
+              scenario,
+              ClaudeOrchestratorReplayHarness.makeProviderAdapterRegistryLayer(transcript),
+            ),
           ),
         ),
       ),
@@ -365,9 +433,32 @@ const runImportedRewind = (input: {
         .filter((message) => message.runId === null || !rolledBack.has(message.runId))
         .map((message) => message.text),
     };
-  }).pipe(Effect.provide(NodeServices.layer), Effect.scoped);
+  }).pipe(
+    Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layerSecureRandom)),
+    Effect.scoped,
+  );
 
 describe("imported Claude desktop chats", () => {
+  it.effect(
+    "the first prompt resumes the imported Claude session without resending its history",
+    () =>
+      Effect.gen(function* () {
+        // The replay fails unless the query resumes the session at the imported reply
+        // and sends only the new prompt.
+        const result = yield* runImportedRewind({
+          name: "imported-first-send",
+          imported: [THREAD_ROLLBACK_FIRST_PROMPT],
+        });
+        assert.deepEqual(result, {
+          runs: [
+            [1, "completed"],
+            [2, "completed"],
+          ],
+          shownPrompts: [THREAD_ROLLBACK_FIRST_PROMPT, THREAD_ROLLBACK_AFTER_PROMPT],
+        });
+      }),
+  );
+
   it.effect("restore conversation resumes the original Claude session before the message", () =>
     Effect.gen(function* () {
       const result = yield* runImportedRewind({

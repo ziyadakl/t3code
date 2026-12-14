@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
@@ -110,7 +111,7 @@ const rewindLayer = (input: {
     }),
     Layer.mock(RuntimePolicy.RuntimePolicyV2)({ resolve: () => Effect.succeed({} as never) }),
     layerNoTaskFolders,
-  );
+  ).pipe(Layer.provideMerge(NodeCrypto.layer));
   // The real conversation rollback, as the effect worker wires it.
   const layer = ThreadRewindService.layer.pipe(
     Layer.provide(
