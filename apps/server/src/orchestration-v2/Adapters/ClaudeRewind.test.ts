@@ -33,11 +33,8 @@ import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
 import * as ClaudeAdapterV2 from "./ClaudeAdapterV2.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 
-const ADAPTER_TEST_LAYER = Layer.mergeAll(
-  IdAllocator.layer,
-  McpProviderSessions.layer,
-  NodeServices.layer,
-  NodeCrypto.layer,
+const ADAPTER_TEST_LAYER = Layer.mergeAll(IdAllocator.layer, McpProviderSessions.layer).pipe(
+  Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
 );
 
 const DEFAULT_CLAUDE_SETTINGS = Schema.decodeSync(ClaudeSettings)({});

@@ -72,6 +72,7 @@ const persistence = Layer.mergeAll(
   IdAllocator.layer,
   ProjectionMaintenance.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
 ).pipe(Layer.provideMerge(NodeCrypto.layerSecureRandom));
+const layerIdAllocator = IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layerSecureRandom));
 
 function candidate(
   modelSelection: typeof CODEX_MODEL_SELECTION,
@@ -1023,7 +1024,7 @@ it.effect(
             upsert: () => Effect.void,
             recordImportedTranscript: () => Effect.void,
           }),
-          IdAllocator.layer,
+          layerIdAllocator,
           Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
           ThreadCommandExecutor.layer,
           ProjectionMaintenance.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
@@ -1175,7 +1176,7 @@ it.effect("imports a transcript with background tool calls as a thread at rest",
               upsert: () => Effect.void,
               recordImportedTranscript: () => Effect.void,
             }),
-            IdAllocator.layer,
+            layerIdAllocator,
             Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
             ThreadCommandExecutor.layer,
             ProjectionMaintenance.layer,
@@ -1339,7 +1340,7 @@ const storeBackedImporter = (input?: {
                   .getThreadRecords(threadId, fields, filter)
                   .pipe(
                     Effect.mapError(
-                      () => new Orchestrator.OrchestratorProjectionError({ threadId }),
+                      (cause) => new Orchestrator.OrchestratorProjectionError({ threadId, cause }),
                     ),
                   ),
             }),
@@ -1351,7 +1352,7 @@ const storeBackedImporter = (input?: {
                 ),
             }),
             runtimesLayer,
-            IdAllocator.layer,
+            layerIdAllocator,
             Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({}),
             ThreadCommandExecutor.layer,
             ProjectionMaintenance.layer,
@@ -1669,7 +1670,7 @@ it.live("a first turn sent while the heal reads the transcript keeps its own run
       ]);
       expect(new Set(records.runs.map((run) => run.ordinal)).size).toBe(3);
     }).pipe(
-      Effect.provide(Layer.mergeAll(importerLayer, ThreadCommandExecutor.layer, IdAllocator.layer)),
+      Effect.provide(Layer.mergeAll(importerLayer, ThreadCommandExecutor.layer, layerIdAllocator)),
     );
   });
 });
@@ -1784,7 +1785,7 @@ it.live("a first turn sent while the mirror appends desktop messages keeps its o
     expect(new Set(records.runs.map((run) => run.ordinal)).size).toBe(records.runs.length);
   }).pipe(
     Effect.provide(
-      Layer.mergeAll(resumeLayer, importerLayer, ThreadCommandExecutor.layer, IdAllocator.layer),
+      Layer.mergeAll(resumeLayer, importerLayer, ThreadCommandExecutor.layer, layerIdAllocator),
     ),
   );
 });

@@ -157,7 +157,9 @@ export function makeThreadRewindCommands(deps: ThreadRewindCommandDeps) {
       const projection = yield* projectionStore
         .getThreadRecords(command.threadId, ["providerThreads"])
         .pipe(
-          Effect.mapError(() => new OrchestratorProjectionError({ threadId: command.threadId })),
+          Effect.mapError(
+            (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
+          ),
         );
       const providerThread = projection.providerThreads.find(
         (candidate) => candidate.id === projection.thread.activeProviderThreadId,

@@ -254,6 +254,7 @@ const layerOrchestratorProvided = Orchestrator.layer.pipe(
 const layerThreadRewindProvided = ThreadRewindService.layerProvided(
   Layer.mergeAll(
     layerProviderSessionManagerProvided,
+    // oxlint-disable-next-line effecttsgo/layer-merge-all-with-dependencies -- only the rewind service takes this policy; the others take the caller's, as a test harness's workspace policy.
     layerRuntimePolicyProvided,
     layerOrchestratorProvided,
     layerCheckpointRollbackServiceProvided,

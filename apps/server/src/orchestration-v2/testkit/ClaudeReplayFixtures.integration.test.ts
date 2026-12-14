@@ -12,6 +12,7 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 
 import * as ClaudeAdapterV2 from "../Adapters/ClaudeAdapterV2.ts";
 import { ClaudeOrchestratorReplayHarness } from "../Adapters/ClaudeAdapterV2.testkit.ts";
@@ -126,6 +127,8 @@ function metadataString(transcript: ProviderReplayTranscript, key: string): stri
   return value;
 }
 
+const layerTestPlatform = Layer.mergeAll(NodeServices.layer, NodeCrypto.layerSecureRandom);
+
 function runClaudeReplayFixture(input: ReplayFixtureCase) {
   return runReplayFixture({ ...input, harness: ClaudeOrchestratorReplayHarness }).pipe(
     Effect.provide(NodeCrypto.layerSecureRandom),
@@ -220,8 +223,12 @@ describe("Claude Agent SDK replay fixtures", () => {
             unavailableReason: "Claude kept no file snapshots for this message.",
           });
         }).pipe(
+          // layerWithRegistry keeps the code rewind service in the layer's type.
           Effect.provide(
-            ProviderReplayHarness.layerProviderReplay(scenario, ClaudeOrchestratorReplayHarness),
+            ProviderReplayHarness.layerWithRegistry(
+              scenario,
+              ClaudeOrchestratorReplayHarness.makeProviderAdapterRegistryLayer(transcript),
+            ),
           ),
           provideDeterministicTestRuntime,
         );
@@ -229,7 +236,7 @@ describe("Claude Agent SDK replay fixtures", () => {
           metadataString(raw, "resumeSessionAt"),
           "3831efb6-619c-4c16-a38a-bf788040ac42",
         );
-      }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+      }).pipe(Effect.provide(layerTestPlatform), Effect.scoped),
   );
 
   const codeRewindScenario = Effect.fn("codeRewindScenario")(function* (input: {
@@ -325,7 +332,7 @@ describe("Claude Agent SDK replay fixtures", () => {
           requestId: projection.thread.rollbackRequestId!,
         });
         assert.isNull(projection.thread.rollbackFailure ?? null);
-      }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+      }).pipe(Effect.provide(layerTestPlatform), Effect.scoped),
   );
 
   it.effect("restore code reports files Claude left alone", () =>
@@ -344,7 +351,7 @@ describe("Claude Agent SDK replay fixtures", () => {
         requestId: projection.thread.rollbackRequestId!,
         notice: "Code restored, but 1 file was left as it is: a link made it unsafe to write.",
       });
-    }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+    }).pipe(Effect.provide(layerTestPlatform), Effect.scoped),
   );
 
   it.effect("restore code says why when Claude cannot restore, and changes nothing", () =>
@@ -368,7 +375,7 @@ describe("Claude Agent SDK replay fixtures", () => {
         projection.runs.map((run) => run.status),
         ["completed", "completed"],
       );
-    }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+    }).pipe(Effect.provide(layerTestPlatform), Effect.scoped),
   );
 
   it.effect("restore code refuses up front when Claude changed no files after the message", () =>
@@ -391,7 +398,7 @@ describe("Claude Agent SDK replay fixtures", () => {
         projection.runs.map((run) => run.status),
         ["completed", "completed"],
       );
-    }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+    }).pipe(Effect.provide(layerTestPlatform), Effect.scoped),
   );
 
   it.effect(
@@ -417,7 +424,7 @@ describe("Claude Agent SDK replay fixtures", () => {
         assert.deepEqual(projection.thread.rollbackCompletion, {
           requestId: projection.thread.rollbackRequestId!,
         });
-      }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+      }).pipe(Effect.provide(layerTestPlatform), Effect.scoped),
   );
 
   it.effect(
@@ -476,7 +483,7 @@ describe("Claude Agent SDK replay fixtures", () => {
           }),
           toolCallReply,
         );
-      }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+      }).pipe(Effect.provide(layerTestPlatform), Effect.scoped),
   );
 
   it.effect("refuses messages to a native subagent thread without touching it", () =>
