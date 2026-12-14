@@ -56,14 +56,10 @@ export interface UseDoubleEscapeToRewindOptions {
 }
 
 /**
- * Escape twice within 500 ms opens the rewind picker, idle or while a turn runs. Stopping a
- * turn on one Escape is Upstream's `thread.stop` keybinding (#50351), not this hook.
- *
- * Listens on `document` in the bubble phase: after the composer's menus and base-ui dialogs,
- * which close on Escape first and keep it, but before Upstream's stop listener on `window`.
- * So a press Upstream stops on still counts as the first of a pair, whatever order the
- * listeners were added in, and the second press's `preventDefault` keeps Upstream from
- * stopping again.
+ * Escape twice within 500 ms opens the rewind picker. Listens on `document`, after menus and
+ * dialogs that keep Escape but before Upstream's `thread.stop` listener on `window`, so a press
+ * that stops a turn still counts as the first of a pair; the second press's `preventDefault`
+ * keeps Upstream from stopping again.
  */
 export function useDoubleEscapeToRewind(options: UseDoubleEscapeToRewindOptions): void {
   const stateRef = useRef(INITIAL_ESCAPE_STATE);

@@ -11,7 +11,7 @@ import { ComputerContentToolkit, ComputerToolkit } from "./tools.ts";
 // Parts are URI-encoded because thread ids such as "mcp:<uuid>" contain colons.
 const caller = McpInvocationContext.requireMcpCapability("computer").pipe(
   Effect.flatMap((scope) => McpInvocationContext.requireThreadScope(scope, "computer use")),
-  Effect.mapError(() => new ComputerUseError({ code: "disabled" })),
+  Effect.mapError((cause) => new ComputerUseError({ code: "disabled", cause })),
   Effect.tap((scope) => requireFullAccessThread(scope.thread.threadId)),
   Effect.map((scope) =>
     [
