@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalTimers:off - A byte-for-byte HTTP and upgrade pass-through needs Node's own sockets.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers -- A byte-for-byte HTTP and upgrade pass-through needs Node's own sockets.
 // One listener per previewed loopback port. The page sees its own origin at the root, so absolute
 // paths, client routers and HMR sockets work unchanged, and it never runs script in T3's origin.
 import * as NodeCrypto from "node:crypto";

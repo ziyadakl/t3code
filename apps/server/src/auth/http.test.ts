@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Effect has no generateKeyPairSync or sign.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Effect has no generateKeyPairSync or sign.
 import * as NodeCrypto from "node:crypto";
 import * as NodeCryptoLayer from "@effect/platform-node/NodeCrypto";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
@@ -425,7 +425,7 @@ const signDpopProof = (url: string) => {
     htu: url,
     jti: NodeCrypto.randomUUID(),
     // The server checks iat against its real clock.
-    // @effect-diagnostics-next-line globalDate:off
+    // oxlint-disable-next-line effecttsgo/global-date
     iat: Math.floor(Date.now() / 1000), // oxlint-disable-line t3code/no-wall-clock-in-tests -- the server compares iat with its real clock
   });
   const signature = NodeCrypto.sign("sha256", Buffer.from(`${header}.${payload}`), {

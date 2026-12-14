@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Test fixtures write the app's source files to a temp dir.
+// oxlint-disable effecttsgo/node-builtin-import -- Test fixtures write the app's source files to a temp dir.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";

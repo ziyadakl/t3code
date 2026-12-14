@@ -1,5 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - Builds a Firefox-shaped
-// `cookies.sqlite` fixture with the same native bindings Firefox itself uses.
 import * as NodeSqlite from "node:sqlite";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";

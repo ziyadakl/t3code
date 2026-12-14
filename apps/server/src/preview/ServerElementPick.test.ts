@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - A plain HTTP server gives the test page a real localhost URL.
+// oxlint-disable effecttsgo/node-builtin-import -- A plain HTTP server gives the test page a real localhost URL.
 import * as NodeHttp from "node:http";
 import type * as NodeNet from "node:net";
 

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- This isolated CLI worker runs before an Effect runtime exists.
+// oxlint-disable effecttsgo/node-builtin-import -- This isolated CLI worker runs before an Effect runtime exists.
 import type { Element } from "@crowecawcaw/xa11y";
 import * as Schema from "effect/Schema";
 import * as NodeChildProcess from "node:child_process";

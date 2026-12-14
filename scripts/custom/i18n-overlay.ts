@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off - A one-shot catalog tool; synchronous Node APIs keep it small.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console -- A one-shot catalog tool; synchronous Node APIs keep it small.
 // The fork's own UI strings live in `apps/<app>/src/i18n/custom/translations/<locale>.json`, beside
 // Upstream's catalogs in `apps/<app>/src/i18n/translations`, which stay exactly Upstream's so a
 // sync never conflicts on them. Each app loads `{ ...upstream, ...fork }`.

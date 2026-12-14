@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// This CLI parses its own arguments and reads the user's home at the application boundary.
-// @effect-diagnostics nodeBuiltinImport:off
 
 /**
  * Counts what the resume picker would list for one project, reading only the Claude

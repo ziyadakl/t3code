@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Effect has no lstat; symlinks must not be followed while measuring.
+// oxlint-disable effecttsgo/node-builtin-import -- Effect has no lstat; symlinks must not be followed while measuring.
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 
