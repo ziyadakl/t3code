@@ -43,6 +43,9 @@ import * as OpenCodeServerOwner from "./OpenCodeServerOwner.ts";
 const OPENCODE_PRESENTATION = {
   displayName: "OpenCode",
   showInteractionModeToggle: false,
+  // Fork (Claude rewind): the rewind menu, with code restored from T3 Code's checkpoints.
+  supportsMessageRewind: true,
+  supportsMessageRewindCodeRestore: false,
 } as const;
 
 class OpenCodeProbeError extends Schema.TaggedError<OpenCodeProbeError>()("OpenCodeProbeError", {

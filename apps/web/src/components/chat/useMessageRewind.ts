@@ -21,6 +21,11 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import { readLocalApi } from "../../localApi";
 import { findRevertCheckpoint } from "@t3tools/client-runtime/state/thread-checkpoints";
+import {
+  rewindFileRestoreNeedsTaskFolder,
+  threadRewindFileRestore,
+} from "@t3tools/client-runtime/state/thread-repositories";
+import { filesystemEnvironment } from "../../state/filesystem";
 import { type ChatMessage } from "../../types";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { threadEnvironment } from "../../state/threads";
@@ -37,7 +42,9 @@ import type { MessageRewindOverlays } from "./MessageRewindOverlays";
 import { keepRewindPickerOpen, rewindPickerItems } from "./RewindPicker.logic";
 import { useDoubleEscapeToRewind } from "./escapeRewind";
 import {
+  checkpointRewindPreview,
   decideMessageRewindStart,
+  routeMessageRewindChoice,
   deriveMessageRewindMenu,
   deriveMessageRewindTargets,
   loadThreadRewindPreview,
@@ -87,6 +94,8 @@ export interface MessageRewindInput {
   readonly composerDraftTarget: ComposerThreadTarget;
   readonly setThreadError: ReturnType<typeof makeThreadErrorSetter>;
   readonly supportsMessageRewind: boolean;
+  /** False: the provider cannot restore code (OpenCode); T3 Code's checkpoints restore it. */
+  readonly providerRestoresCode: boolean;
   readonly canInterruptRunningThread: boolean;
   readonly isWorking: boolean;
   readonly isServerThread: boolean;
@@ -100,8 +109,8 @@ export interface MessageRewindInput {
 }
 
 /**
- * Going back to an earlier message: Claude's rewind menu (code, conversation or both), the Esc
- * picker, and Upstream's checkpoint revert for providers without it. Replaces what Upstream's
+ * Going back to an earlier message: the Claude and OpenCode rewind menu (code, conversation or
+ * both), the Esc picker, and Upstream's checkpoint revert for providers without it. Replaces what Upstream's
  * `useTimelineRewind` returns for reverting; that hook keeps the fork-from-run part.
  */
 export function useMessageRewind(input: MessageRewindInput) {
@@ -124,12 +133,51 @@ export function useMessageRewind(input: MessageRewindInput) {
     composerDraftTarget,
     setThreadError,
     supportsMessageRewind,
+    providerRestoresCode,
     canInterruptRunningThread,
     isWorking,
     isServerThread,
     timelineEntries,
     turnDiffSummaries,
   } = input;
+  // A provider that rewinds only the conversation (OpenCode) gets its code back
+  // from T3 Code's checkpoints, through Upstream's checkpoint revert; these are
+  // the checkpoint turn counts that revert uses for each message.
+  const checkpointRevertTargets =
+    supportsMessageRewind && !providerRestoresCode
+      ? deriveMessageRewindTargets({
+          timelineEntries,
+          turnDiffSummaries,
+          historyGaps: input.historyGaps,
+          supportsConversationRollback: true,
+          supportsMessageRewind: false,
+          threadStartCheckpointReady: input.threadStartCheckpointReady,
+          availableRevertTurnCounts: input.availableRevertTurnCounts,
+          unsettledRunId: input.unsettledRunId,
+        })
+      : null;
+  const worktreePath = activeThread?.worktreePath ?? null;
+  const revertCheckpointFor = (messageId: MessageId) =>
+    findRevertCheckpoint(serverProjection, checkpointRevertTargets?.get(messageId));
+  // Whether code can be restored follows Upstream's revert dialog (`threadRewindFileRestore`).
+  const localRewindPreview = (
+    messageId: MessageId,
+    taskFolder: Parameters<typeof threadRewindFileRestore>[0]["taskFolder"],
+  ) =>
+    checkpointRewindPreview({
+      checkpoints: turnDiffSummaries,
+      revertTurnCount: checkpointRevertTargets?.get(messageId),
+      worktreePath,
+      fileRestore:
+        serverProjection === null
+          ? null
+          : threadRewindFileRestore({
+              projection: serverProjection,
+              checkpoint: revertCheckpointFor(messageId),
+              taskFolder,
+              worktreePath,
+            }),
+    });
   const createAttachmentAssetUrl = useAtomQueryRunner(assetEnvironment.createUrl, {
     reportFailure: false,
     refresh: true,
@@ -152,16 +200,32 @@ export function useMessageRewind(input: MessageRewindInput) {
     setPendingRewind(null);
   }
   // While a Claude message's rewind menu is open, Claude dry-runs a code
-  // restore; the code choices show only when it would change files.
+  // restore; the code choices show only when it would change files. Without a
+  // provider restore, the preview comes from T3 Code's checkpoints instead.
   const rewindPreview = useThreadRewindPreview(
-    supportsMessageRewind && pendingRewind !== null && activeThread
+    supportsMessageRewind && providerRestoresCode && pendingRewind !== null && activeThread
       ? { environmentId, threadId: activeThread.id, messageId: pendingRewind.messageId }
       : null,
   );
-  const messageRewindMenu = deriveMessageRewindMenu({
-    preview: rewindPreview.data,
-    error: rewindPreview.error,
-  });
+  // Only a missing snapshot needs the task folder: its repositories may still restore.
+  const pendingRevertCheckpoint =
+    checkpointRevertTargets === null || pendingRewind === null
+      ? undefined
+      : revertCheckpointFor(pendingRewind.messageId);
+  const taskFolderQuery = useEnvironmentQuery(
+    rewindFileRestoreNeedsTaskFolder(pendingRevertCheckpoint) && worktreePath !== null
+      ? filesystemEnvironment.taskFolder({ environmentId, input: { worktreePath } })
+      : null,
+  );
+  const messageRewindMenu = deriveMessageRewindMenu(
+    providerRestoresCode || pendingRewind === null
+      ? { preview: rewindPreview.data, error: rewindPreview.error }
+      : {
+          preview: localRewindPreview(pendingRewind.messageId, taskFolderQuery.data?.taskFolder),
+          error: null,
+          restoresCodeAlone: false,
+        },
+  );
 
   // Shows "Rewinding conversation" on this thread while `run` works.
   const withRewindProgress = async (run: () => Promise<void>) => {
@@ -299,6 +363,26 @@ export function useMessageRewind(input: MessageRewindInput) {
     void onRevertToTurnCount(turnCount, messageId, { type: "checkpoint", restoreFiles });
   };
   const onConfirmRevertStable = useStableCallback(onConfirmRevert);
+  /** Runs a menu choice, or says why it cannot run. */
+  const runRewindChoice = async (
+    turnCount: number,
+    messageId: MessageId,
+    choice: ThreadRewindChoice,
+    instructions?: string,
+  ) => {
+    const route = routeMessageRewindChoice({
+      choice,
+      instructions,
+      turnCount,
+      codeFromCheckpoints: checkpointRevertTargets !== null,
+      checkpointTurnCount: checkpointRevertTargets?.get(messageId),
+    });
+    if (route.kind === "refuse") {
+      if (activeThread) setThreadError(activeThread.id, route.reason);
+      return;
+    }
+    await onRevertToTurnCount(route.turnCount, messageId, route.action);
+  };
 
   // The dry run a click fetched stays mounted while its rewind menu is open,
   // so the menu shows it without asking Claude again, and is released when
@@ -362,6 +446,26 @@ export function useMessageRewind(input: MessageRewindInput) {
             askInMenu();
             return;
           case "check-files": {
+            if (!providerRestoresCode) {
+              // The task folder is not loaded yet, so a missing snapshot asks in the menu.
+              const decision = decideMessageRewindStart({
+                preview: localRewindPreview(messageId, undefined),
+                asksWhenUnavailable: true,
+              });
+              if (decision.kind === "ask") {
+                if (currentRouteThreadKeyRef.current === routeThreadKey) askInMenu();
+                return;
+              }
+              const route = routeMessageRewindChoice({
+                choice: "conversation",
+                turnCount,
+                codeFromCheckpoints: true,
+                checkpointTurnCount: checkpointRevertTargets?.get(messageId),
+              });
+              if (route.kind === "refuse") throw new Error(route.reason);
+              await performRewind(route.turnCount, messageId, route.action);
+              return;
+            }
             const loaded = await loadThreadRewindPreview({
               environmentId,
               threadId,
@@ -450,11 +554,7 @@ export function useMessageRewind(input: MessageRewindInput) {
   const onChooseRewindDialog = (choice: ThreadRewindChoice, instructions?: string) => {
     if (!pendingRewind || pendingRewind.routeThreadKey !== routeThreadKey) return;
     setPendingRewind(null);
-    void onRevertToTurnCount(pendingRewind.turnCount, pendingRewind.messageId, {
-      type: "rewind",
-      choice,
-      ...(instructions === undefined ? {} : { instructions }),
-    });
+    void runRewindChoice(pendingRewind.turnCount, pendingRewind.messageId, choice, instructions);
   };
   const rewindOverlayProps = {
     picker: {

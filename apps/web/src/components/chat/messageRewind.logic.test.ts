@@ -18,6 +18,7 @@ import { environmentThreadDetails } from "../../state/threads";
 import { makeThreadProjectionFixture } from "../../test-fixtures";
 import type { ChatMessage } from "../../types";
 import {
+  checkpointRewindPreview,
   decideMessageRewindStart,
   deriveMessageRewindMenu,
   deriveMessageRewindTargets,
@@ -26,6 +27,7 @@ import {
   loadThreadRewindPreview,
   messageRewindBlockedReason,
   planMessageRewind,
+  routeMessageRewindChoice,
   revertTouchesFiles,
   waitForRewindOutcome,
   waitForThreadToStop,
@@ -467,6 +469,23 @@ describe("deriveMessageRewindMenu", () => {
     });
   });
 
+  it("keeps Restore code alone disabled when T3 Code's checkpoints restore the code (OpenCode)", () => {
+    expect(
+      deriveMessageRewindMenu({
+        preview: { filesChanged: ["/w/a.ts"], insertions: 2, deletions: 0 },
+        error: null,
+        restoresCodeAlone: false,
+      }),
+    ).toEqual({
+      rows: [
+        { choice: "code-and-conversation", available: true },
+        { choice: "conversation", available: true },
+        { choice: "code", available: false },
+      ],
+      note: "Restoring code changes 1 file (+2 -0). T3 Code restores code only together with the conversation here.",
+    });
+  });
+
   it("keeps every choice in place from the first paint, so no button moves under a tap", () => {
     const checking = deriveMessageRewindMenu({ preview: null, error: null });
     const checked = deriveMessageRewindMenu({
@@ -484,7 +503,7 @@ describe("deriveMessageRewindMenu", () => {
         preview: { filesChanged: [], insertions: 0, deletions: 0 },
         error: null,
       }),
-    ).toEqual({ rows: rows({ code: false }), note: "Claude changed no files after this message." });
+    ).toEqual({ rows: rows({ code: false }), note: "No files changed after this message." });
   });
 
   it("says why there is no code to restore when Claude kept no snapshots", () => {
@@ -628,6 +647,170 @@ describe("decideMessageRewindStart", () => {
         },
       }),
     ).toEqual({ kind: "rewind-now" });
+  });
+});
+
+describe("checkpointRewindPreview", () => {
+  const checkpoint = (
+    checkpointTurnCount: number,
+    status: "ready" | "missing" | "stale",
+    files: ReadonlyArray<string>,
+  ) =>
+    ({
+      runId: RunId.make(`run-${checkpointTurnCount}`),
+      checkpointTurnCount,
+      status,
+      files: files.map((path) => ({ path, kind: "modified", additions: 2, deletions: 1 })),
+    }) as never;
+
+  it("sums the files T3 Code recorded after the message, skipping stale checkpoints", () => {
+    expect(
+      checkpointRewindPreview({
+        checkpoints: [
+          checkpoint(1, "ready", ["/w/before.ts"]),
+          checkpoint(2, "ready", ["/w/a.ts"]),
+          checkpoint(3, "ready", ["/w/a.ts", "/w/b.ts"]),
+          checkpoint(4, "stale", ["/w/undone.ts"]),
+        ],
+        revertTurnCount: 1,
+        fileRestore: "files",
+        worktreePath: "/w",
+      }),
+    ).toEqual({ filesChanged: ["/w/a.ts", "/w/b.ts"], insertions: 6, deletions: 3 });
+  });
+
+  it("says code cannot be restored, naming no provider, without a ready checkpoint before", () => {
+    const reason =
+      "T3 Code kept no checkpoint of your files before this message, so code cannot be restored.";
+    for (const target of [
+      { revertTurnCount: undefined, fileRestore: "files" as const, worktreePath: "/w" },
+      { revertTurnCount: 1, fileRestore: null, worktreePath: "/w" },
+    ]) {
+      expect(checkpointRewindPreview({ checkpoints: [], ...target })).toEqual({
+        filesChanged: [],
+        insertions: 0,
+        deletions: 0,
+        unavailableReason: reason,
+      });
+    }
+  });
+
+  it("disables code restore with a reason in a thread without its own worktree", () => {
+    const preview = checkpointRewindPreview({
+      checkpoints: [checkpoint(2, "ready", ["/w/a.ts"])],
+      revertTurnCount: 1,
+      fileRestore: null,
+      worktreePath: null,
+    });
+    expect(preview).toEqual({
+      filesChanged: [],
+      insertions: 0,
+      deletions: 0,
+      unavailableReason:
+        "T3 Code restores code only in a thread with its own worktree, so code cannot be restored here.",
+    });
+    expect(
+      deriveMessageRewindMenu({ preview, error: null, restoresCodeAlone: false }).rows,
+    ).toEqual([
+      { choice: "code-and-conversation", available: false },
+      { choice: "conversation", available: true },
+      { choice: "code", available: false },
+    ]);
+  });
+
+  it("counts only the task folder's repositories when only they restore", () => {
+    expect(
+      checkpointRewindPreview({
+        checkpoints: [
+          {
+            ...(checkpoint(2, "missing", ["/w/root.ts"]) as object),
+            repositories: [
+              {
+                name: "api",
+                files: [{ path: "x.ts", kind: "modified", additions: 4, deletions: 0 }],
+              },
+            ],
+          } as never,
+        ],
+        revertTurnCount: 1,
+        fileRestore: "repositories",
+        worktreePath: "/w",
+      }),
+    ).toEqual({ filesChanged: ["api/x.ts"], insertions: 4, deletions: 0 });
+  });
+
+  it("asks rather than rewinding at once when a later turn's file changes are unknown", () => {
+    const preview = checkpointRewindPreview({
+      checkpoints: [checkpoint(2, "missing", [])],
+      revertTurnCount: 1,
+      fileRestore: "files",
+      worktreePath: "/w",
+    });
+    expect(preview.unavailableReason).toBe(
+      "T3 Code could not record the file changes after this message, so code cannot be restored.",
+    );
+    expect(decideMessageRewindStart({ preview, asksWhenUnavailable: true })).toEqual({
+      kind: "ask",
+    });
+    expect(
+      decideMessageRewindStart({
+        preview: checkpointRewindPreview({
+          checkpoints: [checkpoint(2, "ready", [])],
+          revertTurnCount: 1,
+          fileRestore: "files",
+          worktreePath: "/w",
+        }),
+        asksWhenUnavailable: true,
+      }),
+    ).toEqual({ kind: "rewind-now" });
+  });
+});
+
+describe("routeMessageRewindChoice", () => {
+  const base = { turnCount: 3, codeFromCheckpoints: true, checkpointTurnCount: 2 };
+
+  it("restores code and conversation through T3 Code's checkpoint revert, at its turn count", () => {
+    expect(routeMessageRewindChoice({ ...base, choice: "code-and-conversation" })).toEqual({
+      kind: "run",
+      turnCount: 2,
+      action: { type: "checkpoint", restoreFiles: true },
+    });
+  });
+
+  it("rewinds the conversation with thread.rewind, at the message's own turn count", () => {
+    expect(routeMessageRewindChoice({ ...base, choice: "conversation" })).toEqual({
+      kind: "run",
+      turnCount: 3,
+      action: { type: "rewind", choice: "conversation" },
+    });
+  });
+
+  it("refuses with a reason, never silently, when no checkpoint can restore the code", () => {
+    for (const input of [
+      { ...base, choice: "code-and-conversation" as const, checkpointTurnCount: undefined },
+      { ...base, choice: "code" as const },
+    ]) {
+      expect(routeMessageRewindChoice(input)).toEqual({
+        kind: "refuse",
+        reason:
+          "T3 Code kept no checkpoint of your files before this message, so code cannot be restored.",
+      });
+    }
+  });
+
+  it("leaves a provider that restores code itself (Claude) on thread.rewind", () => {
+    expect(
+      routeMessageRewindChoice({
+        ...base,
+        codeFromCheckpoints: false,
+        choice: "code",
+        instructions: "keep tests",
+      }),
+    ).toEqual({
+      kind: "run",
+      turnCount: 3,
+      action: { type: "rewind", choice: "code", instructions: "keep tests" },
+    });
   });
 });
 

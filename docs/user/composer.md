@@ -103,7 +103,7 @@ On web and desktop, select **Edit from here** under a sent message to rewind the
 Rewinding removes later messages from the active thread and provider history (requires provider rewind support), but cannot undo external actions or separate provider memory.
 
 `Escape` stops a running turn, and pressed twice opens a picker of earlier
-messages. In Claude threads, **Edit from here** opens a rewind menu. See
+messages. In Claude and OpenCode threads, **Edit from here** opens a rewind menu. See
 [Rewind](./rewind.md).
 
 ## Prompt stash

@@ -120,6 +120,7 @@ export interface ServerProviderPresentation {
   readonly supportedRuntimeModes?: ReadonlyArray<RuntimeMode>;
   readonly supportsConversationRollback?: boolean;
   readonly supportsMessageRewind?: boolean;
+  readonly supportsMessageRewindCodeRestore?: boolean;
 }
 
 export type ServerProviderDraft = Omit<ServerProvider, "instanceId" | "driver">;
@@ -319,6 +320,9 @@ export function buildServerProvider(input: {
       : {}),
     ...(typeof input.presentation.supportsMessageRewind === "boolean"
       ? { supportsMessageRewind: input.presentation.supportsMessageRewind }
+      : {}),
+    ...(typeof input.presentation.supportsMessageRewindCodeRestore === "boolean"
+      ? { supportsMessageRewindCodeRestore: input.presentation.supportsMessageRewindCodeRestore }
       : {}),
     ...(input.presentation.badgeLabel ? { badgeLabel: input.presentation.badgeLabel } : {}),
     ...(typeof input.presentation.showInteractionModeToggle === "boolean"

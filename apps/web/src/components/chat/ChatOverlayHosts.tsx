@@ -5,7 +5,10 @@ import type {
   ScopedThreadRef,
   ThreadId,
 } from "@t3tools/contracts";
-import { rewindFileRestore } from "@t3tools/client-runtime/state/thread-repositories";
+import {
+  rewindFileRestoreNeedsTaskFolder,
+  threadRewindFileRestore,
+} from "@t3tools/client-runtime/state/thread-repositories";
 import { useAtomValue } from "@effect/atom-react";
 import { T, Var } from "gt-react";
 import { Atom } from "effect/reactivity";
@@ -230,7 +233,7 @@ export function RevertConfirmHost(props: {
     pending === null ? undefined : findRevertCheckpoint(props.projection, pending.turnCount);
   // Only a missing snapshot depends on the task folder: its repositories may still restore.
   const taskFolderQuery = useEnvironmentQuery(
-    checkpoint?.status === "missing" && props.taskFolderPath !== null
+    rewindFileRestoreNeedsTaskFolder(checkpoint) && props.taskFolderPath !== null
       ? filesystemEnvironment.taskFolder({
           environmentId: props.environmentId,
           input: { worktreePath: props.taskFolderPath },
@@ -238,13 +241,13 @@ export function RevertConfirmHost(props: {
       : null,
   );
   const fileRestore =
-    // The server refuses file restore outside an isolated worktree.
-    props.projection === null || props.worktreePath === null
+    props.projection === null
       ? null
-      : rewindFileRestore({
+      : threadRewindFileRestore({
           projection: props.projection,
           checkpoint,
           taskFolder: taskFolderQuery.data?.taskFolder,
+          worktreePath: props.worktreePath,
         });
   const confirm = (restoreFiles: boolean) => {
     if (pending === null || (restoreFiles && fileRestore === null)) return;

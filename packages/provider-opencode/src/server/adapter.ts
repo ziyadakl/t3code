@@ -134,6 +134,8 @@ const OpenCodeProviderCapabilitiesV2 = {
     canForkFromTurn: true,
     canForkFromSubagentThread: true,
     exposesNativeThreadId: true,
+    // Fork (Claude rewind): conversation only, through `rollbackThread`; no `rewindFiles`.
+    canRewindToMessage: true,
   },
   turns: {
     exposesNativeTurnId: false,
