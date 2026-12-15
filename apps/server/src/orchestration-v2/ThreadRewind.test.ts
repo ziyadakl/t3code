@@ -331,7 +331,7 @@ it.effect(
         .pipe(Effect.flip, Effect.map(userFacingDispatchErrorMessage));
       assert.equal(
         refusal,
-        "This provider cannot restore code in a rewind. Choose Restore conversation.",
+        "This provider cannot restore code itself. Choose Restore conversation, or Restore code and conversation from the rewind menu, which uses T3 Code's checkpoints where they apply.",
       );
 
       yield* orchestrator.dispatch({

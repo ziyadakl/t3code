@@ -124,6 +124,24 @@ export function rewindFileRestore(input: {
     : null;
 }
 
+/**
+ * `rewindFileRestore` for a thread: the server refuses file restore outside an isolated
+ * worktree (`worktreePath` null), so nothing is offered there. Shared by Upstream's revert
+ * dialog and the fork's rewind menu (OpenCode), so both offer the same restore.
+ */
+export function threadRewindFileRestore(
+  input: Parameters<typeof rewindFileRestore>[0] & { readonly worktreePath: string | null },
+): ReturnType<typeof rewindFileRestore> {
+  return input.worktreePath === null ? null : rewindFileRestore(input);
+}
+
+/** Whether `rewindFileRestore` needs the task folder: only a missing snapshot depends on it. */
+export function rewindFileRestoreNeedsTaskFolder(
+  checkpoint: Pick<OrchestrationV2Checkpoint, "status"> | undefined,
+): boolean {
+  return checkpoint?.status === "missing";
+}
+
 function pathSegments(path: string): { root: string; segments: string[] } | undefined {
   // A backslash is a separator on Windows but an ordinary filename character on POSIX.
   if (path.startsWith("/")) return { root: "/", segments: path.split("/").filter(Boolean) };

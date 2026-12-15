@@ -30,7 +30,7 @@ export const NO_FILE_SNAPSHOTS_MESSAGE = "Claude kept no file snapshots for this
 
 /** A provider without its own code restore (OpenCode) rewinds the conversation only. */
 export const NO_CODE_RESTORE_MESSAGE =
-  "This provider cannot restore code in a rewind. Choose Restore conversation.";
+  "This provider cannot restore code itself. Choose Restore conversation, or Restore code and conversation from the rewind menu, which uses T3 Code's checkpoints where they apply.";
 
 /**
  * Whether `run` replays a prompt of the transcript its thread was imported

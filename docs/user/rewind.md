@@ -45,21 +45,24 @@ first. Claude Code's two summarize choices are not offered yet.
 ## OpenCode threads
 
 OpenCode threads, Venice models included, get the same menu. OpenCode cannot
-restore files itself, so the code comes from T3 Code's own checkpoints, the
-same ones **Revert files too** uses (see
-[Edit an earlier prompt](./composer.md#edit-an-earlier-prompt)):
+restore files itself, so the code comes from T3 Code's own git checkpoints,
+taken after each turn:
 
 - **Restore conversation** rewinds OpenCode's own session to before the
   message, from any sent message, and returns the prompt to the composer.
-- **Restore code and conversation** is available when T3 Code recorded file
-  changes after the message; it reverts to the checkpoint and restores files.
+- **Restore code and conversation** puts your files back to T3 Code's
+  checkpoint before the message, including your own edits, and rewinds the
+  chat. It is available only in a thread with its own worktree that no other
+  thread or session shares, and only when T3 Code recorded file changes after
+  the message. In a task folder whose project folder has no checkpoint, it
+  restores only the task folder's repositories.
 - **Restore code** stays disabled: T3 Code's checkpoints restore code only
   together with the conversation.
 
 When T3 Code knows no files changed after the message, the conversation
-rewinds straight away. When it has no checkpoint before the message, or could
-not record what changed, the menu opens with the code choices disabled and
-says why.
+rewinds straight away. Otherwise, when code cannot be restored (no worktree of
+its own, no checkpoint before the message, or changes it could not record),
+the menu opens with the code choices disabled and says why.
 
 ## Other providers
 
