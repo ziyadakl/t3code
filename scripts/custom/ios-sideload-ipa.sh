@@ -6,6 +6,9 @@
 #   ios-sideload-ipa.sh check-entitlements <file.entitlements>
 #       fail if the prebuild left an entitlement a Personal Team can't hold: push
 #       (aps-environment), Sign in with Apple, or app groups
+#   ios-sideload-ipa.sh strip-entitlements <file.entitlements>
+#       remove those keys. app.config.ts's withoutIosPersonalTeamCapabilities runs before
+#       expo-notifications adds aps-environment, so the prebuild still carries push
 #   ios-sideload-ipa.sh package <archive.xcarchive> <out.ipa>
 #       find the one .app in the archive, refuse it if it embeds an app extension or a
 #       blocked entitlement, and zip it as Payload/<name>.app, keeping symlinks
@@ -36,6 +39,24 @@ check_entitlements() {
     return 1
   fi
   echo "ok: $file holds no push, Sign in with Apple or app group entitlement"
+}
+
+strip_entitlements() {
+  local file="$1"
+  if [ ! -f "$file" ]; then
+    echo "error: no entitlements file at $file" >&2
+    return 1
+  fi
+  python3 -I - "$file" "${blocked_keys[@]}" <<'PY2'
+import plistlib, sys
+path, keys = sys.argv[1], sys.argv[2:]
+with open(path, "rb") as f:
+    data = plistlib.load(f)
+removed = [k for k in keys if data.pop(k, None) is not None]
+with open(path, "wb") as f:
+    plistlib.dump(data, f)
+print("removed: " + (" ".join(removed) if removed else "nothing"))
+PY2
 }
 
 package() {
@@ -103,9 +124,10 @@ PY
 
 case "${1:-}" in
   check-entitlements) check_entitlements "$2" ;;
+  strip-entitlements) strip_entitlements "$2" ;;
   package) package "$2" "$3" ;;
   *)
-    echo "usage: $0 check-entitlements <file> | package <archive.xcarchive> <out.ipa>" >&2
+    echo "usage: $0 check-entitlements <file> | strip-entitlements <file> | package <archive.xcarchive> <out.ipa>" >&2
     exit 2
     ;;
 esac

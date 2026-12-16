@@ -92,7 +92,8 @@ jobs:
         working-directory: apps/mobile
         run: vp exec expo prebuild --clean --platform ios --no-install
 
-      - name: Check the entitlements
+      # app.config.ts strips push before expo-notifications adds it back, so strip it here.
+      - name: Strip and check the entitlements
         working-directory: apps/mobile
         run: |
           shopt -s nullglob
@@ -101,6 +102,7 @@ jobs:
             echo "::error::expected one .entitlements file under apps/mobile/ios, found ${#files[@]}"
             exit 1
           fi
+          bash ../../scripts/custom/ios-sideload-ipa.sh strip-entitlements "${files[0]}"
           bash ../../scripts/custom/ios-sideload-ipa.sh check-entitlements "${files[0]}"
 
       - name: Install pods

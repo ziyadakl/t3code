@@ -83,6 +83,26 @@ done
 expect "check-entitlements fails on a missing file" \
   "1" "$(status "$script" check-entitlements "$tmp/missing.entitlements")"
 
+# --- strip-entitlements: expo-notifications re-adds push after app.config.ts's own stripper ---
+cat >"$tmp/strip.entitlements" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>aps-environment</key><string>production</string>
+  <key>com.apple.security.application-groups</key><array><string>group.x</string></array>
+  <key>keychain-access-groups</key><array><string>$(AppIdentifierPrefix)com.t3tools.t3code</string></array>
+</dict></plist>
+EOF
+expect "strip-entitlements names what it removed" \
+  "removed: aps-environment com.apple.security.application-groups" \
+  "$("$script" strip-entitlements "$tmp/strip.entitlements" 2>&1)"
+expect "after stripping, check-entitlements passes" \
+  "0" "$(status "$script" check-entitlements "$tmp/strip.entitlements")"
+expect "stripping keeps the other entitlements" \
+  "1" "$(grep -c '<key>keychain-access-groups</key>' "$tmp/strip.entitlements")"
+expect "strip-entitlements fails on a missing file" \
+  "1" "$(status "$script" strip-entitlements "$tmp/missing.entitlements")"
+
 expect "an unknown command fails" "2" "$(status "$script" frobnicate)"
 
 if [ "$fails" -eq 0 ]; then echo "all passed"; else echo "$fails failed"; exit 1; fi
