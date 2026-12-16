@@ -33,15 +33,20 @@ function useContextMeterView(thread: ScopedThreadRef | null, provider: string | 
   return { snapshot, view: buildContextMeterView(snapshot, provider, locale), locale };
 }
 
+/** The one warning → colour rule: red at the warning threshold, else the surface's muted colour. */
+function warningTone(isWarning: boolean, muted = "text-foreground-muted"): string {
+  return isWarning ? "text-danger-foreground" : muted;
+}
+
 function colorOf(style: ReturnType<typeof useResolveClassNames>): string | undefined {
   const color = StyleSheet.flatten(style)?.color;
   return typeof color === "string" ? color : undefined;
 }
 
 function useContextMeterColors(isWarning: boolean) {
-  const muted = colorOf(useResolveClassNames("text-icon-muted"));
-  const danger = colorOf(useResolveClassNames("text-danger-foreground"));
-  return { track: muted, progress: isWarning ? danger : muted };
+  const track = colorOf(useResolveClassNames("text-icon-muted"));
+  const progress = colorOf(useResolveClassNames(warningTone(isWarning, "text-icon-muted")));
+  return { track, progress };
 }
 
 function ContextRing(props: {
@@ -92,16 +97,32 @@ function ContextRing(props: {
 }
 
 /**
- * Wraps the composer's provider logo in the context ring. With no thread or no usage it draws the
- * logo exactly as before: `renderLogo(iconSize)`.
+ * The thread's meter view and its spoken label ("Context window 42% · 84k/200k"), or a null label
+ * with no usage. The composer's model control speaks the label, since the ring itself is silent.
+ */
+export function useContextMeter(
+  thread: ScopedThreadRef | null | undefined,
+  provider: string | null | undefined,
+) {
+  const gt = useGT();
+  const { view } = useContextMeterView(thread ?? null, provider);
+  return {
+    view,
+    accessibilityLabel:
+      view.kind === "visible" ? gt`Context window ${{ label: view.label }}` : null,
+  };
+}
+
+/**
+ * Wraps the composer's provider logo in the context ring. With no usage it draws the logo exactly
+ * as before: `renderLogo(iconSize)`.
  */
 export function ContextMeterIcon(props: {
-  readonly thread: ScopedThreadRef | null | undefined;
-  readonly provider: string | null | undefined;
+  readonly view: ContextMeterView;
   readonly iconSize: number;
   readonly renderLogo: (size: number) => ReactNode;
 }) {
-  const { view } = useContextMeterView(props.thread ?? null, props.provider);
+  const { view } = props;
   if (view.kind === "hidden") return props.renderLogo(props.iconSize);
   return (
     <ContextRing view={view} iconSize={props.iconSize}>
@@ -118,20 +139,19 @@ export function ContextMeterPercent(props: {
   readonly thread: ScopedThreadRef;
   readonly size: "regular" | "large";
 }) {
-  const gt = useGT();
-  const { view } = useContextMeterView(props.thread, null);
+  const { view, accessibilityLabel } = useContextMeter(props.thread, null);
   if (view.kind === "hidden") return null;
   return (
     <View
       className="h-[44px] shrink-0 justify-center pl-1"
       accessible
-      accessibilityLabel={`${gt`Context window`} ${view.label}`}
+      accessibilityLabel={accessibilityLabel ?? undefined}
     >
       <Text
         className={[
           props.size === "large" ? "text-sm" : "text-xs",
           "tabular-nums",
-          view.isWarning ? "text-danger-foreground" : "text-foreground-muted",
+          warningTone(view.isWarning),
         ].join(" ")}
       >
         {view.percentLabel}
@@ -184,7 +204,7 @@ function ContextSection(props: {
   const gt = useGT();
   const colors = useContextMeterColors(props.view.isWarning);
   const { snapshot, locale } = props;
-  const percent = Math.round(props.view.usedFraction * 100);
+  const { percent } = props.view;
   const totalProcessed = snapshot.totalProcessedTokens;
   const threshold = snapshot.autoCompactThreshold;
   return (
@@ -193,13 +213,7 @@ function ContextSection(props: {
         <Text className="text-sm font-t3-semibold text-foreground" accessibilityRole="header">
           {gt`Context window`}
         </Text>
-        <Text
-          className={
-            props.view.isWarning
-              ? "text-xs tabular-nums text-danger-foreground"
-              : "text-xs tabular-nums text-foreground-muted"
-          }
-        >
+        <Text className={`text-xs tabular-nums ${warningTone(props.view.isWarning)}`}>
           {props.view.label}
         </Text>
       </View>

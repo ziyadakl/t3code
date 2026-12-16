@@ -9,7 +9,7 @@ import { resolveProviderOptionDescriptors } from "../lib/providerOptions";
 import { AppText as Text } from "./ui/AppText";
 import { ComposerInlineControl } from "./ComposerToolbar";
 import { ProviderIcon, ProviderInstanceIcon, providerInstanceNameLabel } from "./ProviderIcon";
-import { ContextMeterIcon } from "../features/threads/ContextMeter";
+import { ContextMeterIcon, useContextMeter } from "../features/threads/ContextMeter";
 
 export function ComposerModelControl(props: {
   readonly modelOption: ModelOption | null;
@@ -55,6 +55,7 @@ export function ComposerModelControl(props: {
       })
     : null;
   const shortLabel = props.modelOption?.shortName ?? label;
+  const contextMeter = useContextMeter(props.contextThread, props.modelOption?.providerDriver);
   return (
     <ComposerInlineControl
       accessibilityLabel={[
@@ -62,6 +63,8 @@ export function ComposerModelControl(props: {
         label,
         badge?.showBadge ? badge.displayName : null,
         summary,
+        // One row has no percent label, so the control speaks the ring; two rows show the label.
+        props.iconOnly ? contextMeter.accessibilityLabel : null,
       ]
         .filter(Boolean)
         .join(", ")}
@@ -70,8 +73,7 @@ export function ComposerModelControl(props: {
       emphasized
       renderIcon={(iconSize) => (
         <ContextMeterIcon
-          thread={props.contextThread}
-          provider={props.modelOption?.providerDriver}
+          view={contextMeter.view}
           iconSize={iconSize}
           renderLogo={(size) =>
             badge?.showBadge ? (
@@ -81,6 +83,8 @@ export function ComposerModelControl(props: {
                 displayName={badge.displayName}
                 accentColor={badge.accentColor}
                 showBadge
+                // In the ring, corner keeps the logo centred; without it, upstream's inline tab.
+                badgePlacement={contextMeter.view.kind === "visible" ? "corner" : "inline"}
                 surfaceColor={props.surfaceColor}
                 size={size}
               />

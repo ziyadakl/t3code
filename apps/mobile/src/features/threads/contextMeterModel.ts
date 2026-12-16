@@ -18,6 +18,8 @@ export type ContextMeterView =
       /** 0 to 1, clamped. */
       readonly usedFraction: number;
       readonly isWarning: boolean;
+      /** The percent every surface shows: one decimal below 10, whole from 10 up. */
+      readonly percent: number;
       /** "42% · 84k/200k" */
       readonly label: string;
       /** "42%" */
@@ -38,17 +40,19 @@ export function buildContextMeterView(
   const { maxTokens, usedPercentage } = snapshot;
   if (maxTokens == null || !(maxTokens > 0) || usedPercentage === null) return HIDDEN;
   const clampedPercent = Math.max(0, Math.min(100, usedPercentage));
-  const percentLabel = formatContextPercentage(clampedPercent);
+  const percent = roundContextPercentage(clampedPercent);
+  const percentLabel = `${percent}%`;
   return {
     kind: "visible",
     shape: provider?.trim().toLowerCase() === "opencode" ? "roundedRect4x5" : "circle",
     usedFraction: clampedPercent / 100,
-    // Judge the rounded percent the user reads, so a label of "50%" is always red.
-    isWarning: Math.round(clampedPercent) >= CONTEXT_METER_WARNING_PERCENT,
+    // Judge the percent the user reads, so a label of "50%" is always red.
+    isWarning: percent >= CONTEXT_METER_WARNING_PERCENT,
     label: `${percentLabel} · ${formatContextWindowTokens(
       snapshot.usedTokens,
       locale,
     )}/${formatContextWindowTokens(maxTokens, locale)}`,
+    percent,
     percentLabel,
   };
 }
@@ -78,9 +82,8 @@ export function deriveThreadContextWindow(
 }
 
 // Ported from web's ContextWindowMeter.tsx and lib/contextWindow.ts, which mobile cannot import.
-function formatContextPercentage(value: number): string {
-  if (value < 10) return `${value.toFixed(1).replace(/\.0$/, "")}%`;
-  return `${Math.round(value)}%`;
+function roundContextPercentage(value: number): number {
+  return value < 10 ? Math.round(value * 10) / 10 : Math.round(value);
 }
 
 const fractionFormats = new Map<string, Intl.NumberFormat>();

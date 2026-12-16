@@ -6,8 +6,7 @@ name: Custom iOS Sideload Build
 on:
   workflow_dispatch:
   push:
-    # feat/mobile-context-meter is dropped from this list before #99 lands.
-    branches: [custom-v2, feat/mobile-context-meter]
+    branches: [custom-v2]
     paths:
       - apps/mobile/**
       - packages/**
@@ -159,8 +158,8 @@ jobs:
           path: ${{ env.IPA }}
           if-no-files-found: error
 
-  # Only this job may write, and it runs no project code. Every branch writes the one asset, so
-  # publishes queue in one group and never overlap.
+  # Only this job may write. It checks out only scripts/custom and runs the publish helper, no
+  # dependencies or build. Every run writes the one asset, so publishes queue in one group.
   publish:
     name: Publish to ios-sideload-latest
     needs: build
@@ -176,35 +175,19 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: ios-sideload-latest
     steps:
+      - name: Checkout the publish helper
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/custom
+
       - name: Download the .ipa
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: T3Code-sideload
           path: ipa
 
-      # Upload under a temporary name, then swap, so the fixed link is missing only for the
-      # moment between the delete and the rename. --clobber would leave it missing for the upload.
+      # Swaps the asset with retries and puts the previous build back if the swap fails
+      # (scripts/custom/ios-sideload-ipa.sh publish; tested with a stub gh).
       - name: Replace the release asset
-        run: |
-          asset=T3Code-sideload.ipa
-          next=T3Code-sideload.next.ipa
-          notes="Unsigned build for SideStore (Personal Team). Last built from ${GITHUB_REF_NAME} at ${GITHUB_SHA}."
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh api -X PATCH "repos/${GH_REPO}/git/refs/tags/${TAG}" -f sha="$GITHUB_SHA" -F force=true >/dev/null
-            gh release edit "$TAG" --prerelease --notes "$notes"
-          else
-            gh release create "$TAG" --target "$GITHUB_SHA" --prerelease \
-              --title "iOS sideload build (latest)" --notes "$notes"
-          fi
-          asset_id() {
-            gh api "repos/${GH_REPO}/releases/tags/${TAG}" --jq ".assets[] | select(.name == \"$1\") | .id"
-          }
-          stale="$(asset_id "$next")"
-          if [ -n "$stale" ]; then gh api -X DELETE "repos/${GH_REPO}/releases/assets/${stale}"; fi
-          cp ipa/T3Code-sideload.ipa "$next"
-          gh release upload "$TAG" "$next"
-          new_id="$(asset_id "$next")"
-          old_id="$(asset_id "$asset")"
-          if [ -n "$old_id" ]; then gh api -X DELETE "repos/${GH_REPO}/releases/assets/${old_id}"; fi
-          gh api -X PATCH "repos/${GH_REPO}/releases/assets/${new_id}" -f name="$asset" >/dev/null
-          echo "- https://github.com/${GH_REPO}/releases/download/${TAG}/${asset}" >> "$GITHUB_STEP_SUMMARY"
+        run: bash scripts/custom/ios-sideload-ipa.sh publish "$TAG" ipa/T3Code-sideload.ipa
