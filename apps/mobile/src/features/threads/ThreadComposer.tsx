@@ -19,6 +19,7 @@ import {
   type EnvironmentId,
   type MessageId,
   type ModelSelection,
+  type ScopedThreadRef,
   type ServerConfig as T3ServerConfig,
   type UsageLimitsReport,
 } from "@t3tools/contracts";
@@ -184,6 +185,8 @@ export interface ThreadComposerProps {
   readonly redirectsApproval: boolean;
   readonly canStopThread: boolean;
   readonly environmentId: EnvironmentId;
+  /** The guarded detail ref (null until creation is delivered); the context meter reads only this. */
+  readonly selectedThreadDetailRef: ScopedThreadRef | null;
   readonly projectCwd: string | null;
   readonly sendBlockedReason?: string | null;
   readonly interactionLocked?: boolean;
@@ -853,7 +856,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         prompt={draftMessage}
         surfaceColor={composerPanel}
         iconOnly={!compactEditor.isExpanded}
-        contextThread={{ environmentId: props.environmentId, threadId: props.selectedThread.id }}
+        contextThread={props.selectedThreadDetailRef}
         onPress={openSettings}
       />
     </View>
@@ -1027,9 +1030,9 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                 onPickMedia={props.onPickDraftMedia}
                 onPickFiles={props.onPickDraftFiles}
               />
-              {compactEditor.isExpanded ? (
+              {compactEditor.isExpanded && props.selectedThreadDetailRef !== null ? (
                 <ContextMeterPercent
-                  thread={{ environmentId: props.environmentId, threadId: props.selectedThread.id }}
+                  thread={props.selectedThreadDetailRef}
                   size={usesLargeControls ? "large" : "regular"}
                 />
               ) : null}

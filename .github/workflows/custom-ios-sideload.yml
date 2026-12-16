@@ -1,52 +1,57 @@
 name: Custom iOS Sideload Build
 
-# Builds the mobile app as an unsigned .ipa for a free Apple Personal Team, so the owner
-# can install the fork's build (e.g. the context-window meter, fork ticket #98) through
-# SideStore next to the App Store app. SideStore signs it on the phone. No secrets.
-#
-# Personal Team mode (T3CODE_IOS_PERSONAL_TEAM=1, apps/mobile/app.config.ts) drops the share
-# and widget extensions, push, Sign in with Apple and app groups, which a free team can't
-# hold; scripts/custom/ios-sideload-ipa.sh refuses a build that still has any of them.
-# Over-the-air updates are off (T3CODE_MOBILE_UPDATES_ENABLED=0), so upstream's EAS updates
-# never replace the fork's JavaScript.
-#
-# The .ipa goes to the pre-release `ios-sideload-latest`, one fixed link for Safari:
-# https://github.com/ziyadakl/t3code/releases/download/ios-sideload-latest/T3Code-sideload.ipa
-#
-# GitHub only offers "Run workflow" for files on the default branch, which here is the
-# upstream mirror `main`, so pushes are the real trigger until custom-v2 is the default.
+# Builds an unsigned Personal Team .ipa for SideStore (fork ticket #98; CUSTOM.md has the why)
+# and publishes it to the pre-release `ios-sideload-latest`. No secrets.
+# Pushes are the trigger: "Run workflow" only lists files on the default branch (upstream `main`).
 on:
   workflow_dispatch:
   push:
-    branches: [custom-v2, feat/mobile-context-meter, feat/ctx-meter-ipa]
+    # feat/mobile-context-meter is dropped from this list before #99 lands.
+    branches: [custom-v2, feat/mobile-context-meter]
     paths:
       - apps/mobile/**
       - packages/**
       - package.json
       - pnpm-lock.yaml
       - patches/**
+      - scripts/lib/**
+      - .env.example
       - .github/workflows/custom-ios-sideload.yml
       - scripts/custom/ios-sideload-ipa.sh
+      - scripts/custom/ios-sideload-ipa.test.sh
 
 permissions:
   contents: read
 
-concurrency:
-  group: custom-ios-sideload-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
+  # The packaging script's tests run on Linux in seconds, before an hour of macOS.
+  test-script:
+    name: Test the packaging script
+    if: github.repository == 'ziyadakl/t3code'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/custom
+      - name: Run the tests
+        run: bash scripts/custom/ios-sideload-ipa.test.sh
+
   build:
     name: Build unsigned iOS .ipa
-    if: github.repository == 'ziyadakl/t3code'
-    # Intel, not arm64: GitHub's arm64 macOS pools (macos-15, macos-26) ran dry for hours on
-    # 2026-12-04, -07, -09 and -10 (custom-mac-build.yml), and the Intel image is a separate
-    # pool. Its standard runner also has 14 GB of memory to arm64's 7 GB, which the Release
-    # JS bundle and the Swift compile both want. Its newest Xcode is 26.6; the app gates its
-    # one iOS 27.1 API behind canImport (T3LayoutMetricsView.swift), so the 26 SDK builds it.
-    # If Intel stops building, `xcode-27` (arm64, Xcode 27) matches upstream's EAS image.
+    needs: test-script
+    # Intel: arm64 macOS pools ran dry for hours in December 2026, and Intel has 14 GB to 7 GB.
+    # Xcode 26 is enough (the iOS 27.1 API sits behind canImport). Fallback: `xcode-27` (arm64).
     runs-on: macos-26-intel
     timeout-minutes: 120
+    # A newer push cancels this branch's build; publish has its own group and is never cancelled.
+    concurrency:
+      group: custom-ios-sideload-${{ github.ref }}
+      cancel-in-progress: true
     permissions:
       contents: read
     env:
@@ -74,7 +79,12 @@ jobs:
             echo "ARCHIVE=$RUNNER_TEMP/T3Code.xcarchive"
             echo "IPA=$RUNNER_TEMP/T3Code-sideload.ipa"
           } >> "$GITHUB_ENV"
-          xcode="$(find /Applications -maxdepth 1 -name 'Xcode_*.app' | sort -V | tail -1)"
+          # Release builds only: skip Xcode_26.1_beta.app and Xcode_26.0_Release_Candidate.app.
+          xcode="$(find /Applications -maxdepth 1 -name 'Xcode_*.app' | grep -E '/Xcode_[0-9.]+\.app$' | sort -V | tail -1)"
+          if [ -z "$xcode" ]; then
+            echo "::error::no release Xcode found in /Applications"
+            exit 1
+          fi
           sudo xcode-select -s "$xcode/Contents/Developer"
           xcodebuild -version
           echo "- Runner: \`$ImageOS $(uname -m)\`, Xcode: \`$(basename "$xcode")\`" >> "$GITHUB_STEP_SUMMARY"
@@ -149,10 +159,14 @@ jobs:
           path: ${{ env.IPA }}
           if-no-files-found: error
 
-  # Only this job may write, and it runs no project code.
+  # Only this job may write, and it runs no project code. Every branch writes the one asset, so
+  # publishes queue in one group and never overlap.
   publish:
     name: Publish to ios-sideload-latest
     needs: build
+    concurrency:
+      group: ios-sideload-publish
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -168,14 +182,29 @@ jobs:
           name: T3Code-sideload
           path: ipa
 
+      # Upload under a temporary name, then swap, so the fixed link is missing only for the
+      # moment between the delete and the rename. --clobber would leave it missing for the upload.
       - name: Replace the release asset
         run: |
+          asset=T3Code-sideload.ipa
+          next=T3Code-sideload.next.ipa
           notes="Unsigned build for SideStore (Personal Team). Last built from ${GITHUB_REF_NAME} at ${GITHUB_SHA}."
           if gh release view "$TAG" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/${GH_REPO}/git/refs/tags/${TAG}" -f sha="$GITHUB_SHA" -F force=true >/dev/null
             gh release edit "$TAG" --prerelease --notes "$notes"
           else
             gh release create "$TAG" --target "$GITHUB_SHA" --prerelease \
               --title "iOS sideload build (latest)" --notes "$notes"
           fi
-          gh release upload "$TAG" ipa/T3Code-sideload.ipa --clobber
-          echo "- https://github.com/${GH_REPO}/releases/download/${TAG}/T3Code-sideload.ipa" >> "$GITHUB_STEP_SUMMARY"
+          asset_id() {
+            gh api "repos/${GH_REPO}/releases/tags/${TAG}" --jq ".assets[] | select(.name == \"$1\") | .id"
+          }
+          stale="$(asset_id "$next")"
+          if [ -n "$stale" ]; then gh api -X DELETE "repos/${GH_REPO}/releases/assets/${stale}"; fi
+          cp ipa/T3Code-sideload.ipa "$next"
+          gh release upload "$TAG" "$next"
+          new_id="$(asset_id "$next")"
+          old_id="$(asset_id "$asset")"
+          if [ -n "$old_id" ]; then gh api -X DELETE "repos/${GH_REPO}/releases/assets/${old_id}"; fi
+          gh api -X PATCH "repos/${GH_REPO}/releases/assets/${new_id}" -f name="$asset" >/dev/null
+          echo "- https://github.com/${GH_REPO}/releases/download/${TAG}/${asset}" >> "$GITHUB_STEP_SUMMARY"
