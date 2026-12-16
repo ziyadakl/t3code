@@ -1,4 +1,4 @@
-import type { ModelSelection, ProviderDriverKind } from "@t3tools/contracts";
+import type { ModelSelection, ProviderDriverKind, ScopedThreadRef } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import {
   buildTraitsTriggerDisplay,
@@ -9,6 +9,7 @@ import { resolveProviderOptionDescriptors } from "../lib/providerOptions";
 import { AppText as Text } from "./ui/AppText";
 import { ComposerInlineControl } from "./ComposerToolbar";
 import { ProviderIcon, ProviderInstanceIcon, providerInstanceNameLabel } from "./ProviderIcon";
+import { ContextMeterIcon } from "../features/threads/ContextMeter";
 
 export function ComposerModelControl(props: {
   readonly modelOption: ModelOption | null;
@@ -20,6 +21,8 @@ export function ComposerModelControl(props: {
   readonly disabled?: boolean;
   readonly size?: "regular" | "large";
   readonly iconOnly?: boolean;
+  /** Fork: the thread whose context window rings the icon (CUSTOM.md). */
+  readonly contextThread?: ScopedThreadRef | null;
   readonly onPress: () => void;
 }) {
   const gt = useGT();
@@ -65,25 +68,32 @@ export function ComposerModelControl(props: {
       size={props.size}
       disabled={props.disabled}
       emphasized
-      renderIcon={(size) =>
-        badge?.showBadge ? (
-          <ProviderInstanceIcon
-            iconUrl={props.modelOption?.providerIconUrl}
-            provider={props.modelOption?.providerDriver}
-            displayName={badge.displayName}
-            accentColor={badge.accentColor}
-            showBadge
-            surfaceColor={props.surfaceColor}
-            size={size}
-          />
-        ) : (
-          <ProviderIcon
-            iconUrl={props.modelOption?.providerIconUrl}
-            provider={props.modelOption?.providerDriver}
-            size={size}
-          />
-        )
-      }
+      renderIcon={(iconSize) => (
+        <ContextMeterIcon
+          thread={props.contextThread}
+          provider={props.modelOption?.providerDriver}
+          iconSize={iconSize}
+          renderLogo={(size) =>
+            badge?.showBadge ? (
+              <ProviderInstanceIcon
+                iconUrl={props.modelOption?.providerIconUrl}
+                provider={props.modelOption?.providerDriver}
+                displayName={badge.displayName}
+                accentColor={badge.accentColor}
+                showBadge
+                surfaceColor={props.surfaceColor}
+                size={size}
+              />
+            ) : (
+              <ProviderIcon
+                iconUrl={props.modelOption?.providerIconUrl}
+                provider={props.modelOption?.providerDriver}
+                size={size}
+              />
+            )
+          }
+        />
+      )}
       label={providerNameLabel ?? shortLabel}
       labelEllipsizeMode={providerNameLabel ? "middle" : undefined}
       iconOnly={props.iconOnly}

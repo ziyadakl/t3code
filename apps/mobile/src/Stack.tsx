@@ -98,10 +98,8 @@ import {
   NewTaskEnvironmentPickerRouteScreen,
   NewTaskRepositoriesPickerRouteScreen,
 } from "./features/threads/NewTaskContextPickerScreens";
-import {
-  ExistingThreadSettingsRouteScreen,
-  NewTaskThreadSettingsRouteScreen,
-} from "./features/threads/ThreadSettingsSheet";
+import { NewTaskThreadSettingsRouteScreen } from "./features/threads/ThreadSettingsSheet";
+import { ThreadSettingsWithContextMeterRouteScreen } from "./features/threads/ThreadSettingsContextMeterRoute";
 import { NewTaskFlowProvider } from "./features/threads/new-task-flow-provider";
 import { newTaskFlowKey } from "./features/threads/new-task-flow-state";
 import { NewTaskRouteScreen } from "./features/threads/NewTaskRouteScreen";
@@ -808,7 +806,7 @@ const RootStackConfig = createWorkspaceStackNavigator({
       options: pageRoute({ header: "solid" }),
     }),
     ThreadSettingsSheet: createNativeStackScreen({
-      screen: ExistingThreadSettingsRouteScreen,
+      screen: ThreadSettingsWithContextMeterRouteScreen,
       options: THREAD_SETTINGS_ROUTE,
     }),
     ThreadQueue: createNativeStackScreen({

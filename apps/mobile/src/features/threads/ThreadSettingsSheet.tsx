@@ -128,6 +128,7 @@ import {
 } from "./thread-settings-sheet-state";
 import { formatProviderUpdateRequiredNotice } from "@t3tools/client-runtime/providerUpdateRequiredModels";
 import type { MessageResolver } from "../../i18n/messages";
+import { ThreadSettingsContextFrame } from "./ContextMeter";
 
 /** Keep measured size changes stable; let catalog mutations return underflowing filtered lists to the top. */
 const THREAD_SETTINGS_MAINTAIN_VISIBLE_CONTENT_POSITION = {
@@ -1253,10 +1254,11 @@ function ThreadSettingsModelsScreen() {
         hideBottomBorder
       />
       <ScreenContent surface="screen">
-        <ThreadSettingsMainContent
-          topInset={Math.max(searchToolbarInset ? 12 : 0, overlap)}
-          bottomInset={insets.bottom}
-        />
+        <ThreadSettingsContextFrame topInset={Math.max(searchToolbarInset ? 12 : 0, overlap)}>
+          {(topInset) => (
+            <ThreadSettingsMainContent topInset={topInset} bottomInset={insets.bottom} />
+          )}
+        </ThreadSettingsContextFrame>
       </ScreenContent>
     </>
   );
