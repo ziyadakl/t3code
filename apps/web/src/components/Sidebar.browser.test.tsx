@@ -1485,6 +1485,7 @@ describe("sidebar thread hover card", () => {
 describe("sidebar thread project name", () => {
   // regression: #57096 a thread in a repository's subfolder project showed the repository's name
   it("names a subfolder project, not its repository group, on the thread row", async () => {
+    using _flat = flatInbox();
     const repositoryIdentity = {
       canonicalKey: "github.com/example-org/demo-repo",
       locator: {

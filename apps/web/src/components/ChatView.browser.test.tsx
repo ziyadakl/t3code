@@ -1122,9 +1122,11 @@ it("clicking the open thread's sidebar row again keeps the composer ready to typ
   const alpha = threadWithHistory("refocus-alpha", 1);
   const beta = threadWithHistory("refocus-beta", 1);
   using _environment = installFakeEnvironment([alpha, beta]);
+  // Fork: folded project groups list only the open thread; this test clicks another one.
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    sidebarProjectGroupsEnabled: false,
   });
   const router = getRouter(
     createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${alpha.id}`] }),
