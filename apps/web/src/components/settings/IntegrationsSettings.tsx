@@ -802,6 +802,7 @@ function DeviceIntegrationControls({
     }
   };
 
+  const messages = useMessages();
   const [updateError, setUpdateError] = useState<{ tool: "hub" | "agent"; message: string } | null>(
     null,
   );
@@ -823,7 +824,10 @@ function DeviceIntegrationControls({
                 void list({ environmentId, input: { updateTool: tool } })
                   .then((result) => {
                     if (result._tag === "Failure")
-                      setUpdateError({ tool, message: formatEnvironmentQueryError(result.cause) });
+                      setUpdateError({
+                        tool,
+                        message: formatEnvironmentQueryError(result.cause, messages),
+                      });
                   })
                   .finally(() => setPending(null));
               }}

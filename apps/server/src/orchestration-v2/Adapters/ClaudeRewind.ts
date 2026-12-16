@@ -1,5 +1,5 @@
 /**
- * The Claude side of message rewind. Fork feature (ADR 0003); `ClaudeAdapterV2.ts` keeps
+ * The Claude side of message rewind. Fork feature (ADR 0003); `ClaudeAdapter.ts` keeps
  * one-line seams into this file. It imports that file's types only: values arrive as arguments.
  */
 import type { OrchestrationV2ProviderTurn } from "@t3tools/contracts";
@@ -20,7 +20,7 @@ import type {
   ClaudeAgentSdkQueryRunnerShape,
   ClaudeAgentSdkQuerySession,
   makeClaudeQueryOptions,
-} from "./ClaudeAdapterV2.ts";
+} from "./ClaudeAdapter.ts";
 
 /** Needs the query opened with `enableFileCheckpointing`. */
 export type ClaudeQueryRewindFiles = (
@@ -109,7 +109,7 @@ export const makeClaudeRewindFiles = (deps: {
   readonly settings: NonNullable<Parameters<typeof makeClaudeQueryOptions>[0]["settings"]>;
   readonly environment: NodeJS.ProcessEnv;
 }) =>
-  Effect.fn("ClaudeAdapterV2.rewindFiles")(
+  Effect.fn("ClaudeAdapter.rewindFiles")(
     function* (rewindInput: ProviderAdapter.ProviderAdapterV2RewindFilesInput) {
       const nativeThreadId = yield* deps.getNativeThreadId(rewindInput.providerThread);
       const rewind = (
@@ -213,7 +213,7 @@ export const recordClaudePromptEcho = (
 
 /** Where a rollback to the start of the thread resumes: the rewind's point, else the fork head. */
 export const claudeThreadStartResumeAt = (
-  input: ProviderAdapter.ProviderAdapterV2RollbackThreadInput,
+  input: ProviderAdapter.ProviderAdapterRollbackThreadInput,
 ): string | null =>
   (input.target.type === "thread_start" ? input.target.nativeResumeAt : undefined) ??
   input.providerThread.nativeMetadata?.forkHeadMessageId ??

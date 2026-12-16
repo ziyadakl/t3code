@@ -9,6 +9,7 @@ T3 Code includes a built-in preview browser beside your conversation so you and 
 - **Fast view (web app)**: A streamed tab on a `localhost` port shows the real page, drawn by your own browser, so it scrolls and animates like a normal tab. The button just left of the address field switches the tab between the fast view and the video stream; agents always use the streamed tab, which follows the page you open. The tab falls back to video, with a short notice, when your browser cannot reach the page directly: over T3 Connect, from an `https` page to a plain-`http` environment, or when **Preview tunnel** is off on the host.
 - **Find on page**: Press `mod+f` inside a desktop browser tab (or use its **⋮** menu if the page intercepts `mod+f`).
 - **Default browser (macOS)**: You can set the desktop app as your [default web browser](./default-browser.md).
+- **From the terminal**: On Linux hosts, pages that commands in a thread's terminal open, like sign-in links, can open as tabs here. On the desktop app this follows **Open links in** ([details](./terminal.md#links-that-open-a-browser)).
 
 ## Profiles, viewports, and settings
 

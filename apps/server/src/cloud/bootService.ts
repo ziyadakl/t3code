@@ -23,6 +23,8 @@ import { runStagedServicePreflight } from "./servicePreflight.ts";
 import { acquireServiceSelectionLock } from "./serviceSelectionLock.ts";
 import { RESTORE_OOMD_WATCH_SCRIPT } from "./userManagerOom.ts";
 import {
+  publishServiceLauncher,
+  serviceLauncherDir,
   serviceLauncherIsRunning,
   serviceLauncherLockPath,
   serviceTaskName,
@@ -33,6 +35,7 @@ import {
   launcherOwnsVersionsDir,
   pinnedRuntimePaths,
   pinnedRuntimeVersionsDir,
+  type PinnedRuntimePaths,
   type PinnedRuntimePreflightBlockedError,
   type PinnedRuntimeProgress,
 } from "./pinnedRuntime.ts";
@@ -66,8 +69,6 @@ export const BOOT_SERVICE_UNIT_FILE = `${BOOT_SERVICE_NAME}.service`;
 // (com.t3tools.t3code), so launchd and TCC records never collide.
 export const BOOT_SERVICE_LAUNCHD_LABEL = "com.t3tools.t3code.service";
 export const BOOT_SERVICE_PLIST_FILE = `${BOOT_SERVICE_LAUNCHD_LABEL}.plist`;
-/** macOS only: the launch agent's copy of the runtime, under `<baseDir>/runtime`. */
-const SERVICE_LAUNCHER_DIR = "launcher";
 export const BOOT_SERVICE_LOG_FILE = "boot-service.log";
 /** `schtasks /Query /HRESULT` exits with this when the task is not registered. */
 const WINDOWS_TASK_NOT_FOUND = 0x80070002;
@@ -305,6 +306,8 @@ export interface BootServiceManager {
   readonly handoff?: BootServiceHandoff;
   readonly deactivate: ReadonlyArray<BootServiceStep>;
   readonly finalize: ReadonlyArray<BootServiceStep>;
+  /** The unit starts a copy of the runtime kept here instead of its versioned directory. */
+  readonly launcherDir?: string;
 }
 
 const defaultSystemdUnitDir = (path: Path.Path, homeDir: string, xdgConfigHome: string) =>
@@ -407,6 +410,7 @@ function systemdManager(input: {
 function launchdManager(input: {
   readonly path: Path.Path;
   readonly homeDir: string;
+  readonly baseDir: string;
   readonly uid: number;
   readonly environmentPath: string;
 }): BootServiceManager {
@@ -464,6 +468,8 @@ function launchdManager(input: {
       },
     ],
     finalize: [],
+    // TCC keys the launch agent's privacy grants to its program path, so it must not change.
+    launcherDir: serviceLauncherDir(input.baseDir),
   };
 }
 
@@ -551,6 +557,7 @@ function schtasksManager(input: {
 function selectBootServiceManager(input: {
   readonly platform: NodeJS.Platform;
   readonly homeDir: string;
+  readonly baseDir: string;
   readonly xdgConfigHome: string;
   readonly systemdUnitDir: string | undefined;
   readonly uid: number | undefined;
@@ -576,6 +583,7 @@ function selectBootServiceManager(input: {
     return launchdManager({
       path: input.path,
       homeDir: input.homeDir,
+      baseDir: input.baseDir,
       uid: input.uid,
       environmentPath: input.environmentPath,
     });
@@ -1040,26 +1048,12 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
         new BootServiceCommandError({ step: "stopping the installed service", cause }),
     });
   });
-  // macOS keys Full Disk Access and Files & Folders grants for a non-bundled executable to
-  // its absolute path, and a versioned launcher directory lost them on every update. On macOS
-  // the launch agent therefore runs a copy of the runtime at a path no update changes; the
-  // copy still spawns `versions/<activeVersion>/t3 serve`.
-  const launcherDir = path.join(input.baseDir, "runtime", SERVICE_LAUNCHER_DIR);
-  const launcher =
-    platform === "darwin"
-      ? {
-          dir: launcherDir,
-          stagingDir: `${launcherDir}.next`,
-          retiredDir: `${launcherDir}.prev`,
-          entryPath: path.join(launcherDir, path.basename(runtimePaths.entryPath)),
-          sentinelPath: path.join(launcherDir, path.basename(runtimePaths.sentinelPath)),
-        }
-      : undefined;
   const logPath = path.join(input.logsDir, BOOT_SERVICE_LOG_FILE);
   const resolveTarget = (systemdUnitDir: string | undefined) => {
     const manager = selectBootServiceManager({
       platform,
       homeDir,
+      baseDir: input.baseDir,
       xdgConfigHome,
       systemdUnitDir,
       uid,
@@ -1079,18 +1073,25 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
           }),
     });
     const unitPath = manager?.unitPath ?? "";
-    // The executable hosts the launcher as a hidden subcommand of itself, so
-    // the unit runs the pinned runtime (or, on macOS, its fixed-path copy) directly.
+    const launcherDir = manager?.launcherDir;
+    const launcherPaths: PinnedRuntimePaths =
+      launcherDir === undefined
+        ? runtimePaths
+        : {
+            versionDir: launcherDir,
+            entryPath: path.join(launcherDir, path.basename(runtimePaths.entryPath)),
+            sentinelPath: path.join(launcherDir, path.basename(runtimePaths.sentinelPath)),
+          };
     const plan: BootServicePlan = {
-      program: [launcher?.entryPath ?? runtimePaths.entryPath, "__service-launcher"],
+      program: [launcherPaths.entryPath, "__service-launcher"],
       baseDir: input.baseDir,
       logPath,
       unitPath,
     };
-    return { manager, unitPath, plan };
+    return { manager, unitPath, plan, launcherPaths };
   };
   let systemdUnitDir = platform === "linux" ? yield* readSystemdUnitDirectory(runner) : undefined;
-  let { manager: detectedManager, unitPath, plan } = resolveTarget(systemdUnitDir);
+  let { manager: detectedManager, unitPath, plan, launcherPaths } = resolveTarget(systemdUnitDir);
   const statePath = path.join(input.baseDir, "runtime", SERVICE_STATE_FILE);
   const restartPendingPath = path.join(input.baseDir, "runtime", SERVICE_RESTART_PENDING_FILE);
   const isThisHome = (dir: string) =>
@@ -1127,6 +1128,13 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       installBinDir || serviceUnitEnvironmentValueOf(unit, "T3CODE_INSTALL_BIN_DIR");
     return effectiveInstallBinDir ? { ...plan, installBinDir: effectiveInstallBinDir } : plan;
   };
+  // `__service-launcher` loads only Node built-ins, so the executable alone is the launcher.
+  const publishLauncher = Effect.tryPromise({
+    try: () =>
+      publishServiceLauncher(launcherPaths.versionDir, runtimePaths.entryPath, input.cliVersion),
+    catch: (cause) => new BootServiceInstallError({ cause }),
+  });
+
   const requireManager = Effect.suspend(() =>
     detectedManager === undefined
       ? new BootServiceUnsupportedError({ platform })
@@ -1287,44 +1295,6 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     if (remaining[0]) return yield* new BootServicePrerequisiteError({ problem: remaining[0] });
   });
 
-  // Copies bytes, so the executable keeps its mode and embedded signature.
-  const stageLauncher = Effect.suspend(() =>
-    launcher === undefined
-      ? Effect.void
-      : fs
-          .remove(launcher.stagingDir, { recursive: true, force: true })
-          .pipe(Effect.andThen(fs.copy(runtimePaths.versionDir, launcher.stagingDir))),
-  ).pipe(Effect.mapError((cause) => new BootServiceInstallError({ cause })));
-  // Renames, never overwrites: a running launcher keeps its open executable. The fixed path
-  // holds a complete copy except between the two renames; a failed swap restores the previous
-  // copy. A retired copy that cannot be removed is left for the next install to clear.
-  const publishLauncher = Effect.suspend(() =>
-    launcher === undefined
-      ? Effect.void
-      : Effect.gen(function* () {
-          yield* fs.remove(launcher.retiredDir, { recursive: true, force: true });
-          const retired = yield* fs.exists(launcher.dir);
-          if (retired) yield* fs.rename(launcher.dir, launcher.retiredDir);
-          yield* fs
-            .rename(launcher.stagingDir, launcher.dir)
-            .pipe(
-              Effect.tapError(() =>
-                retired
-                  ? fs.rename(launcher.retiredDir, launcher.dir).pipe(Effect.ignore)
-                  : Effect.void,
-              ),
-            );
-          yield* fs
-            .remove(launcher.retiredDir, { recursive: true, force: true })
-            .pipe(Effect.ignore);
-        }),
-  );
-  const discardStagedLauncher = Effect.suspend(() =>
-    launcher === undefined
-      ? Effect.void
-      : fs.remove(launcher.stagingDir, { recursive: true, force: true }).pipe(Effect.ignore),
-  );
-
   const withSelectionLock = <A, E, R>(selectionPath: string, operation: Effect.Effect<A, E, R>) =>
     Effect.acquireUseRelease(
       Effect.tryPromise({
@@ -1412,7 +1382,12 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       // started may use another config root than this shell's XDG_CONFIG_HOME.
       if (systemdUnitDir === undefined) {
         systemdUnitDir = yield* readSystemdUnitDirectory(runner);
-        ({ manager: detectedManager, unitPath, plan } = resolveTarget(systemdUnitDir));
+        ({
+          manager: detectedManager,
+          unitPath,
+          plan,
+          launcherPaths,
+        } = resolveTarget(systemdUnitDir));
         manager = yield* requireManager;
         yield* refuseOtherBaseDir;
       }
@@ -1449,7 +1424,6 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
           : error,
       ),
     );
-    yield* stageLauncher;
     const installed = yield* fs
       .exists(unitPath)
       .pipe(Effect.mapError((cause) => new BootServiceInstallError({ cause })));
@@ -1558,7 +1532,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
               return yield* new BootServiceUpdatePendingError();
             }
           }
-          yield* publishLauncher;
+          if (manager.launcherDir !== undefined) yield* publishLauncher;
           const unit = manager.render(plan);
           yield* writeDurably(
             unitPath,
@@ -1598,7 +1572,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       ),
     );
     return handoff !== undefined ? { ...installedPlan, handedOff: true } : installedPlan;
-  }, Effect.ensuring(discardStagedLauncher));
+  });
 
   const restart: BootService["Service"]["restart"] = Effect.gen(function* () {
     const manager = yield* requireManager;
@@ -1687,14 +1661,14 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     )
       return false;
     yield* runSteps(manager.deactivate);
-    yield* fs
-      .remove(unitPath)
-      .pipe(Effect.mapError((cause) => new BootServiceInstallError({ cause })));
-    if (launcher !== undefined) {
-      yield* fs
-        .remove(launcher.dir, { recursive: true, force: true })
-        .pipe(Effect.mapError((cause) => new BootServiceInstallError({ cause })));
-    }
+    yield* fs.remove(unitPath).pipe(
+      Effect.andThen(
+        manager.launcherDir === undefined
+          ? Effect.void
+          : fs.remove(manager.launcherDir, { recursive: true, force: true }),
+      ),
+      Effect.mapError((cause) => new BootServiceInstallError({ cause })),
+    );
     yield* runSteps(manager.finalize);
     return true;
   }).pipe(Effect.withSpan("cloud.boot_service.uninstall"));
@@ -1707,24 +1681,22 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     if (!(yield* fs.exists(unitPath))) {
       return { supported: true, installed: false, current: false, unitPath, logPath };
     }
-    const [unit, runtimeEntryExists, runtimeSentinel, stateText, launcherCurrent] =
-      yield* Effect.all([
-        readUnit(),
-        fs.exists(runtimePaths.entryPath),
-        fs.readFileString(runtimePaths.sentinelPath).pipe(Effect.option),
-        fs.readFileString(statePath).pipe(Effect.option),
-        launcher === undefined
-          ? Effect.succeed(true)
-          : Effect.all([
-              fs.exists(launcher.entryPath),
-              fs.readFileString(launcher.sentinelPath).pipe(Effect.option),
-            ]).pipe(
-              Effect.map(
-                ([exists, sentinel]) =>
-                  exists && Option.isSome(sentinel) && sentinel.value.trim() === input.cliVersion,
-              ),
-            ),
-      ]);
+    const runtimeCurrent = (paths: PinnedRuntimePaths) =>
+      Effect.all([
+        fs.exists(paths.entryPath),
+        fs.readFileString(paths.sentinelPath).pipe(Effect.option),
+      ]).pipe(
+        Effect.map(
+          ([entryExists, sentinel]) =>
+            entryExists && Option.isSome(sentinel) && sentinel.value.trim() === input.cliVersion,
+        ),
+      );
+    const [unit, runtimeIsCurrent, launcherIsCurrent, stateText] = yield* Effect.all([
+      readUnit(),
+      runtimeCurrent(runtimePaths),
+      runtimeCurrent(launcherPaths),
+      fs.readFileString(statePath).pipe(Effect.option),
+    ]);
     const state = Option.isSome(stateText) ? parseServiceState(stateText.value) : undefined;
     const installedVersion = Option.isSome(stateText)
       ? serviceStateActiveVersion(stateText.value)
@@ -1758,10 +1730,8 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
         problems.length === 0 &&
         !(manager.kind === "systemd" && systemdUnsafeValue(planForUnit(unit))) &&
         normalizeUnit(thisHomeUnit) === normalizeUnit(manager.render(planForUnit(unit))) &&
-        runtimeEntryExists &&
-        launcherCurrent &&
-        Option.isSome(runtimeSentinel) &&
-        runtimeSentinel.value.trim() === input.cliVersion &&
+        runtimeIsCurrent &&
+        launcherIsCurrent &&
         state?.activeVersion === input.cliVersion &&
         state?.update?.status !== "pending",
       unitPath,

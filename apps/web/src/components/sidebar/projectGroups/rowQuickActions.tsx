@@ -58,6 +58,8 @@ function SidebarRowQuickActions(props: {
   onSnooze: (preset: Pick<SnoozePreset, "snoozedUntil">) => void;
   timestampFormat: TimestampFormat;
   environmentId: EnvironmentId;
+  /** Set while the thread shows Woke; the snooze button offers Dismiss. */
+  onDismissWoke?: (() => void) | null;
   onDiscardDraft: (event: ReactMouseEvent) => void;
   onSettle: (event: ReactMouseEvent) => void;
   onActionPointerDown: (event: ReactPointerEvent) => void;
@@ -100,6 +102,7 @@ function SidebarRowQuickActions(props: {
           onSnooze={props.onSnooze}
           timestampFormat={props.timestampFormat}
           environmentId={props.environmentId}
+          onDismissWoke={props.onDismissWoke ?? null}
         />
       ) : null}
       {actions.includes("settle") ? (
@@ -139,6 +142,8 @@ export function CompactRowSlot(props: {
   onSnooze: (preset: Pick<SnoozePreset, "snoozedUntil">) => void;
   timestampFormat: TimestampFormat;
   environmentId: EnvironmentId;
+  /** Set while the thread shows Woke; the snooze button offers Dismiss. */
+  onDismissWoke?: (() => void) | null;
   onDiscardDraft: (event: ReactMouseEvent) => void;
   onSettle: (event: ReactMouseEvent) => void;
   onActionPointerDown: (event: ReactPointerEvent) => void;
@@ -160,6 +165,7 @@ export function CompactRowSlot(props: {
       onSnooze={props.onSnooze}
       timestampFormat={props.timestampFormat}
       environmentId={props.environmentId}
+      onDismissWoke={props.onDismissWoke ?? null}
       onDiscardDraft={props.onDiscardDraft}
       onSettle={props.onSettle}
       onActionPointerDown={props.onActionPointerDown}

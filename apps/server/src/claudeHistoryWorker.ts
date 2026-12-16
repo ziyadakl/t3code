@@ -9,12 +9,12 @@ import * as Schema from "effect/Schema";
 const decodeHistoryOptions = Schema.decodeSync(
   Schema.fromJsonString(
     Schema.Struct({
-      agentId: Schema.optionalKey(Schema.String),
       dir: Schema.optionalKey(Schema.String),
       includeSystemMessages: Schema.optionalKey(Schema.Boolean),
-      limit: Schema.optionalKey(Schema.Number),
       upToMessageId: Schema.optionalKey(Schema.String),
       title: Schema.optionalKey(Schema.String),
+      agentId: Schema.optionalKey(Schema.String),
+      limit: Schema.optionalKey(Schema.Number),
     }),
   ),
 );
@@ -26,23 +26,20 @@ export async function runClaudeHistoryWorker(
 ): Promise<void> {
   const { agentId, ...options } = decodeHistoryOptions(rawOptions ?? "{}");
   if (!sessionId) throw new Error("Claude history session id is required.");
-  const run = async () => {
-    switch (method) {
-      case "getSessionMessages":
-        return getSessionMessages(sessionId, options);
-      case "forkSession": {
-        const forked = await forkSession(sessionId, options);
-        const headMessageId = await getSessionMessages(forked.sessionId, options)
-          .then((messages) => messages.at(-1)?.uuid)
-          .catch(() => undefined);
-        return headMessageId === undefined ? forked : { ...forked, headMessageId };
-      }
-      case "getSubagentMessages":
-        if (!agentId) throw new Error("Claude subagent id is required.");
-        return getSubagentMessages(sessionId, agentId, options);
-      default:
-        throw new Error("Unknown Claude history operation.");
-    }
-  };
-  process.stdout.write(JSON.stringify(await run()));
+  const result =
+    method === "getSessionMessages"
+      ? await getSessionMessages(sessionId, options)
+      : method === "forkSession"
+        ? await forkSession(sessionId, options).then(async (forked) => {
+            const headMessageId = await getSessionMessages(forked.sessionId, options)
+              .then((messages) => messages.at(-1)?.uuid)
+              .catch(() => undefined);
+            return headMessageId === undefined ? forked : { ...forked, headMessageId };
+          })
+        : method === "getSubagentMessages" && agentId !== undefined
+          ? await getSubagentMessages(sessionId, agentId, options)
+          : (() => {
+              throw new Error("Unknown Claude history operation.");
+            })();
+  process.stdout.write(JSON.stringify(result));
 }

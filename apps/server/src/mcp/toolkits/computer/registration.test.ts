@@ -119,7 +119,7 @@ const layerComputerUse = (calls: WorkerRequest[], failingAction?: number) =>
 const layerTest = (
   calls: WorkerRequest[],
   failingAction?: number,
-  threads: Layer.Layer<ThreadManagement.ThreadManagementService> = liveThreadsLayer,
+  threads: typeof liveThreadsLayer = liveThreadsLayer,
 ) =>
   McpHttpServer.layerComputerTools.pipe(
     Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
