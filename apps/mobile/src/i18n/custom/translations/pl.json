@@ -1,4 +1,6 @@
 {
+  "68247561039789da": "Pole wiadomości nie jest puste",
+  "052d8d68ee62df34": "Najpierw wyślij lub wyczyść wiadomość, a potem ponownie stuknij Kompaktuj kontekst.",
   "44f7841e3ced1839": ["Okno kontekstu ", ["label"]],
   "f70dcd91536eb023": "Okno kontekstu",
   "dc603f5047028d44": "Użycie okna kontekstu",
@@ -6,6 +8,8 @@
   "d57eef71f53204b9": "Koszt",
   "0114626b2f60c7b9": ["Kompaktuje automatycznie przy około ", ["tokens"], " tokenów."],
   "6aa6204471bcf63b": "Kontekst kompaktuje się automatycznie, gdy trzeba.",
+  "a68d5d74846411f7": "Kompaktuj kontekst",
+  "2bd7f8dc556210c3": "Zamyka ustawienia wątku i wysyła /compact do tego wątku",
   "44873e18f9e3354a": "Auto-archive",
   "3e4c09e80ef06226": "Auto-archive settled threads",
   "0a6a8acc8a396549": "Days settled before auto-archive",

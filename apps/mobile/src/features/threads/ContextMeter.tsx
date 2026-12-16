@@ -2,6 +2,8 @@
 // icon and a Context window section at the top of Thread settings. Both read the thread's usage
 // with the same derivation as web and render from `buildContextMeterView`.
 import type { ScopedThreadRef } from "@t3tools/contracts";
+import { useNavigation } from "@react-navigation/native";
+import { Atom } from "effect/reactivity";
 import { useGT } from "gt-react-native";
 import { createContext, use, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
@@ -9,6 +11,9 @@ import { Path, Svg } from "react-native-svg";
 import { useResolveClassNames } from "uniwind";
 
 import { AppText as Text } from "../../components/ui/AppText";
+import { Button } from "../../components/ui/Button";
+import { scopedThreadKey } from "../../lib/scopedEntities";
+import { appAtomRegistry } from "../../state/atom-registry";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import {
@@ -160,6 +165,18 @@ export function ContextMeterPercent(props: {
   );
 }
 
+/** The text the web Compact button sends; the server and providers treat it as a compaction. */
+export const COMPACT_COMMAND = "/compact";
+
+/**
+ * A Compact context tap in Thread settings. The sheet closes and the thread's composer sends
+ * `/compact` through its normal send path, so the tap gets the same checks as a typed one.
+ */
+export const compactRequestAtom = Atom.make<{
+  readonly threadKey: string;
+  readonly requestedAt: number;
+} | null>(null).pipe(Atom.keepAlive, Atom.withLabel("mobile:context-meter-compact-request"));
+
 const ContextMeterThreadContext = createContext<ScopedThreadRef | null>(null);
 
 /** Thread settings is its own navigator, so the thread it belongs to comes down through context. */
@@ -182,13 +199,24 @@ export function ThreadSettingsContextFrame(props: {
   readonly children: (topInset: number) => ReactNode;
 }) {
   const thread = use(ContextMeterThreadContext);
+  const navigation = useNavigation();
   const { snapshot, view, locale } = useContextMeterView(thread, null);
   const showSection = view.kind === "visible" && snapshot !== null;
+  const onCompact =
+    thread === null
+      ? null
+      : () => {
+          appAtomRegistry.set(compactRequestAtom, {
+            threadKey: scopedThreadKey(thread.environmentId, thread.threadId),
+            requestedAt: Date.now(),
+          });
+          navigation.goBack();
+        };
   return (
     <View className="flex-1 bg-screen">
       {showSection ? (
         <View style={{ paddingTop: props.topInset }}>
-          <ContextSection view={view} snapshot={snapshot} locale={locale} />
+          <ContextSection view={view} snapshot={snapshot} locale={locale} onCompact={onCompact} />
         </View>
       ) : null}
       {props.children(showSection ? 0 : props.topInset)}
@@ -200,6 +228,7 @@ function ContextSection(props: {
   readonly view: Extract<ContextMeterView, { kind: "visible" }>;
   readonly snapshot: NonNullable<ReturnType<typeof deriveThreadContextWindow>>;
   readonly locale: string | undefined;
+  readonly onCompact: (() => void) | null;
 }) {
   const gt = useGT();
   const colors = useContextMeterColors(props.view.isWarning);
@@ -247,6 +276,16 @@ function ContextSection(props: {
             ? gt`Compacts automatically at about ${{ tokens: threshold.toLocaleString(locale) }} tokens.`
             : gt`Context compacts automatically when needed.`}
         </Text>
+      ) : null}
+      {props.onCompact ? (
+        <Button
+          label={gt`Compact context`}
+          accessibilityHint={gt`Closes Thread settings and sends /compact to this thread`}
+          icon="arrow.down.right.and.arrow.up.left"
+          tone="secondary"
+          size="compact"
+          onPress={props.onCompact}
+        />
       ) : null}
     </View>
   );
