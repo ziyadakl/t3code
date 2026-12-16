@@ -1,7 +1,11 @@
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import { describe, expect, it } from "vite-plus/test";
 
-import { buildContextMeterView, contextRingGeometry } from "./contextMeterModel";
+import {
+  buildContextMeterView,
+  contextRingGeometry,
+  deriveThreadContextWindow,
+} from "./contextMeterModel";
 
 function snapshot(overrides: Partial<ContextWindowSnapshot> = {}): ContextWindowSnapshot {
   return {
@@ -49,6 +53,60 @@ describe("contextRingGeometry", () => {
   });
 });
 
+describe("deriveThreadContextWindow", () => {
+  // A thread that switched provider conversations: the earlier one reported last, but only the
+  // active one describes the context the next message lands in.
+  const projection = (activeProviderThreadId: string | null) =>
+    ({
+      thread: { id: "thread-1", activeProviderThreadId, forkedFrom: null },
+      providerThreads: [
+        { id: "provider-thread-earlier", contextUsage: null, updatedAt: null },
+        { id: "provider-thread-current", contextUsage: null, updatedAt: null },
+      ],
+      providerTurns: [
+        {
+          providerThreadId: "provider-thread-current",
+          runAttemptId: null,
+          tokenUsage: { usedTokens: 84_000, maxTokens: 200_000, updatedAt: "2026-12-16T10:00:00Z" },
+        },
+        {
+          providerThreadId: "provider-thread-earlier",
+          runAttemptId: null,
+          tokenUsage: {
+            usedTokens: 150_000,
+            maxTokens: 200_000,
+            updatedAt: "2026-12-16T11:00:00Z",
+          },
+        },
+      ],
+      runs: [],
+      attempts: [],
+      contextTransfers: [],
+      visibleTurnItems: [],
+    }) as unknown as Parameters<typeof deriveThreadContextWindow>[0];
+
+  it("reads the active provider conversation's newest report, not a newer one from another", () => {
+    expect(deriveThreadContextWindow(projection("provider-thread-current"))).toMatchObject({
+      usedTokens: 84_000,
+      maxTokens: 200_000,
+      usedPercentage: 42,
+    });
+  });
+
+  it("falls back to the newest report of any conversation when none is active", () => {
+    expect(deriveThreadContextWindow(projection(null))).toMatchObject({ usedTokens: 150_000 });
+  });
+
+  it("is null for a thread with no usage reported", () => {
+    expect(
+      deriveThreadContextWindow({
+        ...projection("provider-thread-current"),
+        providerTurns: [],
+      }),
+    ).toBeNull();
+  });
+});
+
 describe("buildContextMeterView", () => {
   it("is hidden when the provider reported no usage", () => {
     expect(buildContextMeterView(null, "claudeAgent")).toEqual({ kind: "hidden" });
@@ -70,8 +128,20 @@ describe("buildContextMeterView", () => {
       usedFraction: 0.42,
       isWarning: false,
       label: "42% · 84k/200k",
+      percent: 42,
       percentLabel: "42%",
     });
+  });
+
+  it("gives the label, the section bar and the screen reader one percent number", () => {
+    const view = (usedPercentage: number) =>
+      buildContextMeterView(snapshot({ usedTokens: 9_000, usedPercentage }), "claudeAgent");
+    expect(view(4.5)).toMatchObject({
+      percent: 4.5,
+      percentLabel: "4.5%",
+      label: "4.5% · 9k/200k",
+    });
+    expect(view(63.7458)).toMatchObject({ percent: 64, percentLabel: "64%" });
   });
 
   it("gives a short percent label for the composer's two-row layout", () => {
