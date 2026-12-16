@@ -6,7 +6,7 @@ import {
   latestProviderTurnTokenUsage,
   type ContextWindowSnapshot,
 } from "@t3tools/client-runtime/state/context-window";
-import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts";
+import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
 
 export type ContextMeterShape = "circle" | "roundedRect4x5";
 
@@ -20,6 +20,8 @@ export type ContextMeterView =
       readonly isWarning: boolean;
       /** "42% · 84k/200k" */
       readonly label: string;
+      /** "42%" */
+      readonly percentLabel: string;
     };
 
 /** The owner's choice: red from half full. Web keeps its own 90% threshold. */
@@ -36,25 +38,32 @@ export function buildContextMeterView(
   const { maxTokens, usedPercentage } = snapshot;
   if (maxTokens == null || !(maxTokens > 0) || usedPercentage === null) return HIDDEN;
   const clampedPercent = Math.max(0, Math.min(100, usedPercentage));
+  const percentLabel = formatContextPercentage(clampedPercent);
   return {
     kind: "visible",
     shape: provider?.trim().toLowerCase() === "opencode" ? "roundedRect4x5" : "circle",
     usedFraction: clampedPercent / 100,
     isWarning: usedPercentage >= CONTEXT_METER_WARNING_PERCENT,
-    label: `${formatContextPercentage(clampedPercent)} · ${formatContextWindowTokens(
+    label: `${percentLabel} · ${formatContextWindowTokens(
       snapshot.usedTokens,
       locale,
     )}/${formatContextWindowTokens(maxTokens, locale)}`,
+    percentLabel,
   };
 }
 
 /** The same derivation as web's ChatView: the active provider thread's newest report. */
 export function deriveThreadContextWindow(
   projection: Pick<
-    OrchestrationV2ThreadProjection,
-    "thread" | "providerThreads" | "providerTurns" | "runs" | "attempts" | "contextTransfers"
+    ThreadStructure,
+    | "thread"
+    | "providerThreads"
+    | "providerTurns"
+    | "runs"
+    | "attempts"
+    | "contextTransfers"
+    | "visibleTurnItems"
   >,
-  visibleTurnItems: Parameters<typeof deriveLatestContextWindowSnapshot>[0],
 ): ContextWindowSnapshot | null {
   const providerThread = projection.providerThreads.find(
     (thread) => thread.id === projection.thread.activeProviderThreadId,
@@ -64,7 +73,7 @@ export function deriveThreadContextWindow(
     projection,
     providerThread,
   );
-  return deriveLatestContextWindowSnapshot(visibleTurnItems, liveUsage, providerThread);
+  return deriveLatestContextWindowSnapshot(projection.visibleTurnItems, liveUsage, providerThread);
 }
 
 // Ported from web's ContextWindowMeter.tsx and lib/contextWindow.ts, which mobile cannot import.

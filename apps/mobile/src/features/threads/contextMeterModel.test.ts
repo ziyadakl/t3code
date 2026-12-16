@@ -70,7 +70,24 @@ describe("buildContextMeterView", () => {
       usedFraction: 0.42,
       isWarning: false,
       label: "42% · 84k/200k",
+      percentLabel: "42%",
     });
+  });
+
+  it("gives a short percent label for the composer's two-row layout", () => {
+    const short = (usedPercentage: number) =>
+      buildContextMeterView(snapshot({ usedPercentage }), "opencode");
+    expect(short(45)).toMatchObject({ percentLabel: "45%" });
+    expect(short(0.9456)).toMatchObject({ percentLabel: "0.9%" });
+    expect(short(140)).toMatchObject({ percentLabel: "100%" });
+  });
+
+  it("colours the two-row percent text red from half full", () => {
+    const at = (usedPercentage: number) =>
+      buildContextMeterView(snapshot({ usedPercentage }), "claudeAgent");
+    expect(at(45)).toMatchObject({ percentLabel: "45%", isWarning: false });
+    expect(at(49.9)).toMatchObject({ percentLabel: "50%", isWarning: false });
+    expect(at(50)).toMatchObject({ percentLabel: "50%", isWarning: true });
   });
 
   it("turns red from half full, not just below it", () => {
