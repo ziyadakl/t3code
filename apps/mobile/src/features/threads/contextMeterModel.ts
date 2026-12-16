@@ -43,7 +43,8 @@ export function buildContextMeterView(
     kind: "visible",
     shape: provider?.trim().toLowerCase() === "opencode" ? "roundedRect4x5" : "circle",
     usedFraction: clampedPercent / 100,
-    isWarning: usedPercentage >= CONTEXT_METER_WARNING_PERCENT,
+    // Judge the rounded percent the user reads, so a label of "50%" is always red.
+    isWarning: Math.round(clampedPercent) >= CONTEXT_METER_WARNING_PERCENT,
     label: `${percentLabel} · ${formatContextWindowTokens(
       snapshot.usedTokens,
       locale,

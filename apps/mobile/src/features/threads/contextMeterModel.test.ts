@@ -82,19 +82,14 @@ describe("buildContextMeterView", () => {
     expect(short(140)).toMatchObject({ percentLabel: "100%" });
   });
 
-  it("colours the two-row percent text red from half full", () => {
+  it("turns red whenever the label it shows reads 50% or more", () => {
     const at = (usedPercentage: number) =>
       buildContextMeterView(snapshot({ usedPercentage }), "claudeAgent");
     expect(at(45)).toMatchObject({ percentLabel: "45%", isWarning: false });
-    expect(at(49.9)).toMatchObject({ percentLabel: "50%", isWarning: false });
+    expect(at(49.4)).toMatchObject({ percentLabel: "49%", isWarning: false });
+    expect(at(49.5)).toMatchObject({ percentLabel: "50%", isWarning: true });
+    expect(at(49.9)).toMatchObject({ percentLabel: "50%", isWarning: true });
     expect(at(50)).toMatchObject({ percentLabel: "50%", isWarning: true });
-  });
-
-  it("turns red from half full, not just below it", () => {
-    const at = (usedPercentage: number) =>
-      buildContextMeterView(snapshot({ usedPercentage }), "claudeAgent");
-    expect(at(49.9)).toMatchObject({ isWarning: false });
-    expect(at(50)).toMatchObject({ isWarning: true });
   });
 
   it("draws OpenCode's ring as its logo's 4:5 rectangle and every other ring as a circle", () => {
