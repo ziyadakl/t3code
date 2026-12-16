@@ -30,7 +30,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import * as ClaudeAdapterV2 from "./ClaudeAdapterV2.ts";
+import * as ClaudeAdapter from "./ClaudeAdapter.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 
 const ADAPTER_TEST_LAYER = Layer.mergeAll(IdAllocator.layer, McpProviderSessions.layer).pipe(
@@ -40,11 +40,11 @@ const ADAPTER_TEST_LAYER = Layer.mergeAll(IdAllocator.layer, McpProviderSessions
 const DEFAULT_CLAUDE_SETTINGS = Schema.decodeSync(ClaudeSettings)({});
 
 const CLAUDE_TEST_MODEL_SELECTION = {
-  instanceId: ProviderInstanceId.make(ClaudeAdapterV2.CLAUDE_PROVIDER),
+  instanceId: ProviderInstanceId.make(ClaudeAdapter.CLAUDE_PROVIDER),
   model: "claude-sonnet-4-6",
   options: [{ id: "effort", value: "ultrathink" }],
 } satisfies ModelSelection;
-const CLAUDE_TEST_RUNTIME_POLICY = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+const CLAUDE_TEST_RUNTIME_POLICY = ProviderAdapter.ProviderAdapterRuntimePolicy.make({
   runtimeMode: "full-access",
   interactionMode: "default",
   cwd: "/workspace",
@@ -61,7 +61,7 @@ function makeClaudeTestAppThread(input: {
     id: input.threadId,
     projectId: ProjectId.make(`project-${input.threadId}`),
     title: "Claude attachment test",
-    providerInstanceId: ProviderInstanceId.make(ClaudeAdapterV2.CLAUDE_PROVIDER),
+    providerInstanceId: ProviderInstanceId.make(ClaudeAdapter.CLAUDE_PROVIDER),
     modelSelection: CLAUDE_TEST_MODEL_SELECTION,
     runtimeMode: "full-access",
     interactionMode: "default",
@@ -90,14 +90,14 @@ function makeClaudeTestTurnInput(input: {
   readonly now: DateTime.Utc;
   readonly attemptId: RunAttemptId;
   readonly text: string;
-  readonly attachments: ProviderAdapter.ProviderAdapterV2TurnInput["message"]["attachments"];
+  readonly attachments: ProviderAdapter.ProviderAdapterTurnInput["message"]["attachments"];
   readonly providerTurnOrdinal?: number;
   readonly nativeThreadHasTurns?: boolean;
-  readonly messageCreatedBy?: ProviderAdapter.ProviderAdapterV2TurnInput["message"]["createdBy"];
-  readonly messageCreationSource?: ProviderAdapter.ProviderAdapterV2TurnInput["message"]["creationSource"];
+  readonly messageCreatedBy?: ProviderAdapter.ProviderAdapterTurnInput["message"]["createdBy"];
+  readonly messageCreationSource?: ProviderAdapter.ProviderAdapterTurnInput["message"]["creationSource"];
   readonly modelSelection?: ModelSelection;
-  readonly runtimePolicy?: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
-}): ProviderAdapter.ProviderAdapterV2TurnInput {
+  readonly runtimePolicy?: ProviderAdapter.ProviderAdapterRuntimePolicy;
+}): ProviderAdapter.ProviderAdapterTurnInput {
   return {
     appThread: makeClaudeTestAppThread(input),
     threadId: input.threadId,
@@ -122,17 +122,17 @@ function makeClaudeTestTurnInput(input: {
   };
 }
 
-describe("ClaudeAdapterV2 file restore", () => {
+describe("ClaudeAdapter file restore", () => {
   const makeFileRestoreAdapter = Effect.fn("makeFileRestoreAdapter")(function* (sdk: {
-    readonly opened: Array<ClaudeAdapterV2.ClaudeAgentSdkQueryOptions>;
+    readonly opened: Array<ClaudeAdapter.ClaudeAgentSdkQueryOptions>;
     readonly rewinds: Array<{ readonly userMessageId: string; readonly dryRun: boolean }>;
   }) {
     const fileSystem = yield* FileSystem.FileSystem;
     const attachmentsDir = yield* fileSystem.makeTempDirectoryScoped({
       prefix: "t3-claude-rewind-files-",
     });
-    return yield* ClaudeAdapterV2.makeClaudeAdapterV2({
-      instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
+    return yield* ClaudeAdapter.makeClaudeAdapter({
+      instanceId: ClaudeAdapter.CLAUDE_DEFAULT_INSTANCE_ID,
       settings: DEFAULT_CLAUDE_SETTINGS,
       environment: {},
       attachmentsDir,
@@ -189,7 +189,7 @@ describe("ClaudeAdapterV2 file restore", () => {
     Effect.scoped(
       Effect.gen(function* () {
         const sdk = { opened: [], rewinds: [] } as {
-          opened: Array<ClaudeAdapterV2.ClaudeAgentSdkQueryOptions>;
+          opened: Array<ClaudeAdapter.ClaudeAgentSdkQueryOptions>;
           rewinds: Array<{ userMessageId: string; dryRun: boolean }>;
         };
         const adapter = yield* makeFileRestoreAdapter(sdk);
@@ -255,7 +255,7 @@ describe("ClaudeAdapterV2 file restore", () => {
       Effect.scoped(
         Effect.gen(function* () {
           const sdk = { opened: [], rewinds: [] } as {
-            opened: Array<ClaudeAdapterV2.ClaudeAgentSdkQueryOptions>;
+            opened: Array<ClaudeAdapter.ClaudeAgentSdkQueryOptions>;
             rewinds: Array<{ userMessageId: string; dryRun: boolean }>;
           };
           const adapter = yield* makeFileRestoreAdapter(sdk);
@@ -312,7 +312,7 @@ describe("ClaudeAdapterV2 file restore", () => {
       Effect.scoped(
         Effect.gen(function* () {
           const sdk = { opened: [], rewinds: [] } as {
-            opened: Array<ClaudeAdapterV2.ClaudeAgentSdkQueryOptions>;
+            opened: Array<ClaudeAdapter.ClaudeAgentSdkQueryOptions>;
             rewinds: Array<{ userMessageId: string; dryRun: boolean }>;
           };
           const adapter = yield* makeFileRestoreAdapter(sdk);
@@ -363,7 +363,7 @@ describe("ClaudeAdapterV2 file restore", () => {
   );
 });
 
-describe("ClaudeAdapterV2 rewind cursor", () => {
+describe("ClaudeAdapter rewind cursor", () => {
   const providerThreadId = ProviderThreadId.make("provider-thread-claude-rewind-cursor");
   const turn = (ordinal: number, nativeId: string) =>
     ({
@@ -375,7 +375,7 @@ describe("ClaudeAdapterV2 rewind cursor", () => {
       status: "completed",
     }) as unknown as OrchestrationV2ProviderTurn;
   const resolve = (target: OrchestrationV2ProviderTurn, turns: OrchestrationV2ProviderTurn[]) =>
-    ClaudeAdapterV2.resolveClaudeRollbackResumeSessionAt({
+    ClaudeAdapter.resolveClaudeRollbackResumeSessionAt({
       providerThread: { id: providerThreadId } as never,
       target: { type: "provider_turn", appRunOrdinal: target.ordinal, providerTurn: target },
       providerThreadTurns: turns,
@@ -427,7 +427,7 @@ describe("ClaudeAdapterV2 rewind cursor", () => {
   it.effect("starts over at the thread start, or resumes where an import's start is", () =>
     Effect.gen(function* () {
       const resolveStart = (nativeResumeAt?: string) =>
-        ClaudeAdapterV2.resolveClaudeRollbackResumeSessionAt({
+        ClaudeAdapter.resolveClaudeRollbackResumeSessionAt({
           providerThread: { id: providerThreadId } as never,
           target: {
             type: "thread_start",

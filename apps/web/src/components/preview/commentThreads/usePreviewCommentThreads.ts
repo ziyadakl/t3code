@@ -8,9 +8,8 @@ import type {
   PreviewCommentThread,
   ScopedThreadRef,
 } from "@t3tools/contracts";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 
-import { m } from "~/i18n/messages";
 import { newMessageId } from "~/lib/utils";
 import { useQuietThreadShell, useServerConfigs } from "~/state/entities";
 import { useEnvironmentQuery } from "~/state/query";
@@ -54,6 +53,7 @@ export function usePreviewCommentThreads(threadRef: ScopedThreadRef | null): {
 
 export function usePreviewCommentActions(threadRef: ScopedThreadRef) {
   const gt = useGT();
+  const m = useMessages();
   const thread = useQuietThreadShell(threadRef);
   const canOperate = useAtomValue(
     serverEnvironment.replyToPreviewComment.permissionAtom(threadRef.environmentId),

@@ -18,9 +18,9 @@ import {
   threadRewindRestores,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
-import { msg } from "gt-react";
+import { getMessages, mSource, msg } from "gt-react";
 
-import { m } from "~/i18n/messages";
+import type { MessageResolver } from "~/i18n/messages";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { deriveRevertTurnCountByUserMessageId, type TimelineEntry } from "../../session-logic";
 import { orchestrationEnvironment } from "../../state/orchestration";
@@ -64,6 +64,7 @@ export async function waitForThreadToStop(
  */
 export function messageRewindBlockedReason(
   runs: ReadonlyArray<Pick<OrchestrationV2Run, "status" | "queueHeld">>,
+  m: MessageResolver = mSource,
 ): string | null {
   return runs.some((run) => run.status === "queued")
     ? m(msg("Send or remove your queued messages before rewinding."))
@@ -82,12 +83,15 @@ export interface MessageRewindMenuRow {
  * says what a code restore does, or why none. `restoresCodeAlone: false` (T3 Code's
  * checkpoints restore code only with the conversation) keeps "Restore code" disabled.
  */
-export function deriveMessageRewindMenu(input: {
-  /** Null while the dry run is in flight, or when it failed. */
-  readonly preview: OrchestrationV2ThreadRewindPreview | null;
-  readonly error: string | null;
-  readonly restoresCodeAlone?: boolean;
-}): { readonly rows: ReadonlyArray<MessageRewindMenuRow>; readonly note: string | null } {
+export function deriveMessageRewindMenu(
+  input: {
+    /** Null while the dry run is in flight, or when it failed. */
+    readonly preview: OrchestrationV2ThreadRewindPreview | null;
+    readonly error: string | null;
+    readonly restoresCodeAlone?: boolean;
+  },
+  m: MessageResolver = mSource,
+): { readonly rows: ReadonlyArray<MessageRewindMenuRow>; readonly note: string | null } {
   const offersCode = input.preview !== null && threadRewindPreviewOffersCode(input.preview);
   const restoresCodeAlone = input.restoresCodeAlone !== false;
   const rows = THREAD_REWIND_CHOICES.flatMap((choice) => {
@@ -121,7 +125,7 @@ export function deriveMessageRewindMenu(input: {
   };
 }
 
-const noCheckpointReason = () =>
+const noCheckpointReason = (m: MessageResolver) =>
   m(
     msg(
       "T3 Code kept no checkpoint of your files before this message, so code cannot be restored.",
@@ -134,15 +138,18 @@ const noCheckpointReason = () =>
  * undefined when none; `fileRestore`: what `threadRewindFileRestore` allows there. An
  * `unavailableReason` disables the code rows, and the menu asks rather than rewinding at once.
  */
-export function checkpointRewindPreview(input: {
-  readonly checkpoints: ReadonlyArray<ThreadCheckpointSummary>;
-  readonly revertTurnCount: number | undefined;
-  readonly fileRestore: ReturnType<typeof threadRewindFileRestore>;
-  readonly worktreePath: string | null;
-}): OrchestrationV2ThreadRewindPreview {
+export function checkpointRewindPreview(
+  input: {
+    readonly checkpoints: ReadonlyArray<ThreadCheckpointSummary>;
+    readonly revertTurnCount: number | undefined;
+    readonly fileRestore: ReturnType<typeof threadRewindFileRestore>;
+    readonly worktreePath: string | null;
+  },
+  m: MessageResolver = mSource,
+): OrchestrationV2ThreadRewindPreview {
   const nothing = { filesChanged: [], insertions: 0, deletions: 0 };
   if (input.revertTurnCount === undefined) {
-    return { ...nothing, unavailableReason: noCheckpointReason() };
+    return { ...nothing, unavailableReason: noCheckpointReason(m) };
   }
   if (input.worktreePath === null) {
     return {
@@ -155,7 +162,7 @@ export function checkpointRewindPreview(input: {
     };
   }
   if (input.fileRestore === null) {
-    return { ...nothing, unavailableReason: noCheckpointReason() };
+    return { ...nothing, unavailableReason: noCheckpointReason(m) };
   }
   const revertTurnCount = input.revertTurnCount;
   const later = input.checkpoints.filter(
@@ -203,18 +210,21 @@ export function checkpointRewindPreview(input: {
  * code from T3 Code's checkpoints (`codeFromCheckpoints`, OpenCode), Upstream's checkpoint
  * revert with files at `checkpointTurnCount`. `refuse`: no checkpoint to revert to.
  */
-export function routeMessageRewindChoice(input: {
-  readonly choice: ThreadRewindChoice;
-  readonly instructions?: string | undefined;
-  readonly turnCount: number;
-  readonly codeFromCheckpoints: boolean;
-  readonly checkpointTurnCount: number | undefined;
-}):
+export function routeMessageRewindChoice(
+  input: {
+    readonly choice: ThreadRewindChoice;
+    readonly instructions?: string | undefined;
+    readonly turnCount: number;
+    readonly codeFromCheckpoints: boolean;
+    readonly checkpointTurnCount: number | undefined;
+  },
+  m: MessageResolver = mSource,
+):
   | { readonly kind: "run"; readonly turnCount: number; readonly action: RevertAction }
   | { readonly kind: "refuse"; readonly reason: string } {
   if (input.codeFromCheckpoints && threadRewindRestores(input.choice)?.code === true) {
     if (input.choice !== "code-and-conversation" || input.checkpointTurnCount === undefined) {
-      return { kind: "refuse", reason: noCheckpointReason() };
+      return { kind: "refuse", reason: noCheckpointReason(m) };
     }
     return {
       kind: "run",
@@ -267,7 +277,10 @@ export async function loadThreadRewindPreview(
   if (result.waiting) return { preview: null, error: null, release };
   return {
     preview: result._tag === "Success" ? result.value : null,
-    error: result._tag === "Failure" ? formatEnvironmentQueryError(result.cause) : null,
+    error:
+      result._tag === "Failure"
+        ? formatEnvironmentQueryError(result.cause, await getMessages())
+        : null,
     release,
   };
 }
@@ -277,16 +290,21 @@ export async function loadThreadRewindPreview(
  * is refused before any Stop); `check-files`: dry run, then `decideMessageRewindStart`;
  * `ask`: open the dialog (other providers after a Stop); `revert`: rewind now.
  */
-export function planMessageRewind(input: {
-  readonly canInterrupt: boolean;
-  readonly isWorking: boolean;
-  readonly supportsMessageRewind: boolean;
-  readonly afterStop: boolean;
-  readonly runs: ReadonlyArray<Pick<OrchestrationV2Run, "status" | "queueHeld">>;
-}):
+export function planMessageRewind(
+  input: {
+    readonly canInterrupt: boolean;
+    readonly isWorking: boolean;
+    readonly supportsMessageRewind: boolean;
+    readonly afterStop: boolean;
+    readonly runs: ReadonlyArray<Pick<OrchestrationV2Run, "status" | "queueHeld">>;
+  },
+  m: MessageResolver = mSource,
+):
   | { readonly kind: "refuse"; readonly reason: string }
   | { readonly kind: "stop-first" | "check-files" | "ask" | "revert" } {
-  const blockedReason = input.supportsMessageRewind ? messageRewindBlockedReason(input.runs) : null;
+  const blockedReason = input.supportsMessageRewind
+    ? messageRewindBlockedReason(input.runs, m)
+    : null;
   if (blockedReason !== null) return { kind: "refuse", reason: blockedReason };
   if (input.canInterrupt) return { kind: "stop-first" };
   if (input.isWorking) {

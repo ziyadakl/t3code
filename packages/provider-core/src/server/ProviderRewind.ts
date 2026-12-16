@@ -6,7 +6,7 @@ import type { ModelSelection, OrchestrationV2ProviderThread } from "@t3tools/con
 import { ProviderDriverKind, ProviderThreadId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
-import type { ProviderAdapterV2RuntimePolicy } from "./ProviderAdapter.ts";
+import type { ProviderAdapterRuntimePolicy } from "./ProviderAdapter.ts";
 
 export class ProviderAdapterRewindFilesError extends Schema.TaggedError<ProviderAdapterRewindFilesError>()(
   "ProviderAdapterRewindFilesError",
@@ -21,17 +21,17 @@ export class ProviderAdapterRewindFilesError extends Schema.TaggedError<Provider
   }
 }
 
-export interface ProviderAdapterV2RewindFilesInput {
+export interface ProviderAdapterRewindFilesInput {
   readonly providerThread: OrchestrationV2ProviderThread;
   /** The provider's id for the user message whose pre-turn file state is restored. */
   readonly nativeUserMessageId: string;
   /** Reports what a restore would change without touching any file. */
   readonly dryRun: boolean;
   readonly modelSelection: ModelSelection;
-  readonly runtimePolicy: ProviderAdapterV2RuntimePolicy;
+  readonly runtimePolicy: ProviderAdapterRuntimePolicy;
 }
 
-export interface ProviderAdapterV2RewindFilesResult {
+export interface ProviderAdapterRewindFilesResult {
   readonly canRewind: boolean;
   /** Why the provider cannot restore, when `canRewind` is false. */
   readonly error?: string;

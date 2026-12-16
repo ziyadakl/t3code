@@ -7,11 +7,11 @@ import {
   type SidebarFloatToTopStatus,
 } from "@t3tools/contracts/settings";
 import * as Equal from "effect/Equal";
-import { msg, useGT, useMessages, type Msg } from "gt-react";
+import { mSource, msg, useGT, useMessages, type Msg } from "gt-react";
 
 import { Switch } from "../../ui/switch";
 import { SettingResetButton, SettingsRow } from "../../settings/settingsLayout";
-import { m, type MessageResolver } from "../../../i18n/messages";
+import type { MessageResolver } from "../../../i18n/messages";
 import { useSearchableSetting } from "../../settings/settingsSearch";
 import { useScopedSettings, useUpdateScopedSettings } from "../../settings/useScopedSettings";
 
@@ -63,7 +63,7 @@ export function projectGroupsChangedLabels(
     readonly sidebarProjectGroupsEnabled: boolean;
     readonly sidebarFloatToTopStatuses: unknown;
   },
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string[] {
   return [
     ...(settings.sidebarProjectGroupsEnabled !==

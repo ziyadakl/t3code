@@ -5,11 +5,10 @@
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import type { ContextMenuItem } from "@t3tools/contracts";
-import { msg, plural, part } from "gt-react";
+import { msg, plural, part, useMessages } from "gt-react";
 import type { RefObject } from "react";
 
 import { useThreadActions } from "../../hooks/useThreadActions";
-import { m } from "../../i18n/messages";
 import { useClientSettings } from "../../hooks/useSettings";
 import { readLocalApi } from "../../localApi";
 import { useThreadSelectionStore } from "../../threadSelectionStore";
@@ -36,6 +35,7 @@ export function useSidebarBulkArchive(input: {
   const { archiveThread } = useThreadActions();
   const removeFromSelection = useThreadSelectionStore((s) => s.removeFromSelection);
   const clearSelection = useThreadSelectionStore((s) => s.clearSelection);
+  const m = useMessages();
 
   return {
     /** Call once per menu open. */
@@ -45,9 +45,10 @@ export function useSidebarBulkArchive(input: {
       /** Check, confirm, re-read the targets, check again, archive, report. */
       run: () => Promise<void>;
     } {
-      const { item, targets: archivableThreads } = buildBulkArchiveContextMenuItem({
-        threads: selectedThreads,
-      });
+      const { item, targets: archivableThreads } = buildBulkArchiveContextMenuItem(
+        { threads: selectedThreads },
+        m,
+      );
       const currentThread = (thread: SidebarThreadSummary) =>
         threadByKeyRef.current.get(
           scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
@@ -90,10 +91,13 @@ export function useSidebarBulkArchive(input: {
               toastManager.add(stackedThreadToast({ type: "error", title, description })),
             removeFromSelection,
             onAllArchived: (archivedThreadKeys) => {
-              const completion = resolveBulkArchiveCompletion({
-                archivedThreadKeys,
-                skippedCount: archivableThreads.length - stillArchivable.length,
-              });
+              const completion = resolveBulkArchiveCompletion(
+                {
+                  archivedThreadKeys,
+                  skippedCount: archivableThreads.length - stillArchivable.length,
+                },
+                m,
+              );
               if (completion.selection === "clear") {
                 clearSelection();
                 return;

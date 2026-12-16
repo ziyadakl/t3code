@@ -6,8 +6,8 @@ import {
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import type { AsyncResult } from "effect/reactivity";
-import { msg, plural, part } from "gt-react";
-import { m } from "../../i18n/messages";
+import { getMessages, mSource, msg, plural, part } from "gt-react";
+import type { MessageResolver } from "../../i18n/messages";
 import type { SidebarThreadSummary } from "../../types";
 
 /**
@@ -47,7 +47,10 @@ export async function archiveSelectedThreadEntries<
   return { archivedThreadKeys, mutationFailure: null, followupFailures };
 }
 
-function failureMessage(failure: AsyncResult.Failure<unknown, unknown>): string {
+function failureMessage(
+  failure: AsyncResult.Failure<unknown, unknown>,
+  m: MessageResolver,
+): string {
   const error = squashAtomCommandFailure(failure);
   return error instanceof Error ? error.message : m(msg("An error occurred."));
 }
@@ -69,16 +72,17 @@ export async function archiveThreadsAndReport<
     entries: input.entries,
     archive: input.archive,
   });
+  const m = await getMessages();
   for (const failure of outcome.followupFailures) {
     if (isAtomCommandInterrupted(failure)) continue;
-    input.reportError(m(msg("Thread archived, but navigation failed")), failureMessage(failure));
+    input.reportError(m(msg("Thread archived, but navigation failed")), failureMessage(failure, m));
   }
   if (outcome.mutationFailure) {
     input.removeFromSelection(outcome.archivedThreadKeys);
     if (!isAtomCommandInterrupted(outcome.mutationFailure)) {
       input.reportError(
         m(msg("Failed to archive threads")),
-        failureMessage(outcome.mutationFailure),
+        failureMessage(outcome.mutationFailure, m),
       );
     }
     return;
@@ -98,7 +102,10 @@ function isBulkArchivable(thread: Pick<SidebarThreadSummary, "archivedAt" | "run
 
 export function buildBulkArchiveContextMenuItem<
   T extends Pick<SidebarThreadSummary, "archivedAt" | "runtime">,
->(input: { threads: readonly T[] }): { item: ContextMenuItem<"archive">; targets: T[] } {
+>(
+  input: { threads: readonly T[] },
+  m: MessageResolver = mSource,
+): { item: ContextMenuItem<"archive">; targets: T[] } {
   const targets = input.threads.filter(isBulkArchivable);
   return {
     item: {
@@ -115,10 +122,13 @@ export function buildBulkArchiveContextMenuItem<
  * refreshBulkArchiveTargets skipped threads, only the archived ones leave the
  * selection and a notice says what was skipped.
  */
-export function resolveBulkArchiveCompletion(input: {
-  archivedThreadKeys: readonly string[];
-  skippedCount: number;
-}):
+export function resolveBulkArchiveCompletion(
+  input: {
+    archivedThreadKeys: readonly string[];
+    skippedCount: number;
+  },
+  m: MessageResolver = mSource,
+):
   | { selection: "clear" }
   | { selection: "keep-skipped"; notice: { title: string; description: string } } {
   const { archivedThreadKeys, skippedCount } = input;

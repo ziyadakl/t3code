@@ -1,10 +1,9 @@
 import type { BrowserImportSource, EnvironmentId } from "@t3tools/contracts";
-import { msg } from "gt-react";
+import { msg, useMessages } from "gt-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { previewBridge } from "~/components/preview/previewBridge";
 import { toastManager } from "~/components/ui/toast";
-import { m } from "~/i18n/messages";
 
 import {
   browserImportSupported,
@@ -59,6 +58,7 @@ export function usePreviewCookieImport(input: {
   readonly banner: ReactNode;
   readonly wizard: ReactNode;
 } {
+  const m = useMessages();
   const launcher = useBrowserImportLauncher();
   const destination = useBrowserImportDestination(input.environmentId);
   const { dismissed, dismiss } = useCookieImportBannerDismissal();

@@ -103,14 +103,14 @@ export const makeClaudeRewindFiles = (deps: {
     readonly query: ClaudeAgentSdkQuerySession;
   } | null>;
   readonly getNativeThreadId: (
-    providerThread: ProviderAdapter.ProviderAdapterV2RewindFilesInput["providerThread"],
+    providerThread: ProviderAdapter.ProviderAdapterRewindFilesInput["providerThread"],
   ) => Effect.Effect<string, ProviderAdapter.ProviderAdapterProtocolError>;
   readonly makeQueryOptions: typeof makeClaudeQueryOptions;
   readonly settings: NonNullable<Parameters<typeof makeClaudeQueryOptions>[0]["settings"]>;
   readonly environment: NodeJS.ProcessEnv;
 }) =>
   Effect.fn("ClaudeAdapter.rewindFiles")(
-    function* (rewindInput: ProviderAdapter.ProviderAdapterV2RewindFilesInput) {
+    function* (rewindInput: ProviderAdapter.ProviderAdapterRewindFilesInput) {
       const nativeThreadId = yield* deps.getNativeThreadId(rewindInput.providerThread);
       const rewind = (
         session: ClaudeAgentSdkQuerySession,
@@ -162,7 +162,7 @@ export const makeClaudeRewindFiles = (deps: {
         insertions: result.insertions ?? 0,
         deletions: result.deletions ?? 0,
         skippedLinks: result.skippedLinks ?? 0,
-      } satisfies ProviderAdapter.ProviderAdapterV2RewindFilesResult;
+      } satisfies ProviderAdapter.ProviderAdapterRewindFilesResult;
     },
     (effect, rewindInput) =>
       effect.pipe(

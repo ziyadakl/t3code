@@ -1,7 +1,7 @@
 import type { MessageId } from "@t3tools/contracts";
-import { msg, plural, part } from "gt-react";
+import { mSource, msg, plural, part } from "gt-react";
 
-import { m, type MessageResolver } from "~/i18n/messages";
+import type { MessageResolver } from "~/i18n/messages";
 import type { TimelineEntry } from "../../session-logic";
 
 /** Messages are listed oldest first, so the newest is last and starts selected. */
@@ -55,7 +55,7 @@ export interface RewindPickerItem {
 /** A single-line label: the first non-blank line, or what the message carried. */
 export function rewindItemLabel(
   item: Pick<RewindPickerItem, "text" | "attachmentCount">,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string {
   const firstLine = item.text.trimStart().split("\n", 1)[0]?.trimEnd() ?? "";
   if (firstLine.length > 0) return firstLine;

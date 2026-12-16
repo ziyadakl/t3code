@@ -45,7 +45,7 @@ import {
 } from "./ThreadRewindTargets.ts";
 
 type ProviderSessionIdError =
-  | Effect.Error<ReturnType<ProviderAdapter.ProviderAdapterV2["Service"]["getCapabilities"]>>
+  | Effect.Error<ReturnType<ProviderAdapter.ProviderAdapter["Service"]["getCapabilities"]>>
   | Effect.Error<ReturnType<IdAllocator.IdAllocatorV2["Service"]["allocate"]["providerSession"]>>;
 
 type Events = Ref.Ref<Array<OrchestrationV2DomainEvent>>;
@@ -74,7 +74,7 @@ export interface ThreadRewindCommandDeps {
     command: OrchestrationV2ServerCommand,
   ) => <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, OrchestratorDispatchError, R>;
   readonly providerSessionIdFor: (input: {
-    readonly adapter: ProviderAdapter.ProviderAdapterV2["Service"];
+    readonly adapter: ProviderAdapter.ProviderAdapter["Service"];
     readonly providerInstanceId: ProviderInstanceId;
     readonly threadId: ThreadId;
   }) => Effect.Effect<ProviderSessionId, ProviderSessionIdError>;
@@ -122,7 +122,7 @@ export function makeThreadRewindCommands(deps: ThreadRewindCommandDeps) {
     >,
     events: Events,
     input: {
-      readonly adapter: ProviderAdapter.ProviderAdapterV2["Service"];
+      readonly adapter: ProviderAdapter.ProviderAdapter["Service"];
       readonly providerThread: OrchestrationV2ProviderThread;
       readonly now: DateTime.Utc;
     },

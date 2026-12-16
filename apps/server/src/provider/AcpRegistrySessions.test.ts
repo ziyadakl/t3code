@@ -291,6 +291,11 @@ it.effect(
             importRecentAgentThreads: () => Effect.die("unused"),
             importNativeHistory: ({ threadId, workspaceRoot }) =>
               Effect.sync(() => repaired.push({ threadId, workspaceRoot })).pipe(Effect.as(1)),
+            // Fork: the importer's thread-level methods; nothing is imported here.
+            importThread: () => Effect.succeed(false),
+            appendImportedMessages: () => Effect.succeed(0),
+            healImportedThread: () => Effect.succeed(false),
+            isUntouchedImport: () => Effect.succeed(false),
           }),
         ),
       ).pipe(Layer.provideMerge(baseLayer));

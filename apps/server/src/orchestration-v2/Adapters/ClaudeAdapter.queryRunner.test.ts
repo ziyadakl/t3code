@@ -10,7 +10,7 @@ import * as Schema from "effect/Schema";
 
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import * as PortScanner from "../../preview/PortScanner.ts";
-import { ClaudeAgentSdkQueryRunner, layerQueryRunner } from "./ClaudeAdapterV2.ts";
+import { ClaudeAgentSdkQueryRunner, layerQueryRunner } from "./ClaudeAdapter.ts";
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 

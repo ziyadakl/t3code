@@ -1,9 +1,8 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 
-import { m } from "~/i18n/messages";
 import { newMessageId } from "~/lib/utils";
 import { useProject, useQuietThreadShell } from "~/state/entities";
 import { threadEnvironment } from "~/state/threads";
@@ -18,6 +17,7 @@ import { previewCommentsMessage, type PreviewComment } from "./serverElementPick
  */
 export function usePreviewCommentSender(threadRef: ScopedThreadRef) {
   const gt = useGT();
+  const m = useMessages();
   const thread = useQuietThreadShell(threadRef);
   const project = useProject(
     thread ? { environmentId: threadRef.environmentId, projectId: thread.projectId } : null,

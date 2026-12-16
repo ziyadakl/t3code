@@ -6,14 +6,19 @@ import type {
   EnvironmentProject,
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
+import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/thread-list";
+import {
+  getThreadSortTimestamp,
+  toSortableTimestamp,
+} from "@t3tools/client-runtime/state/thread-sort";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { SidebarProjectSortOrder } from "@t3tools/contracts/settings";
-import { msg } from "gt-react";
+import { mSource, msg } from "gt-react";
 
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 import { buildSidebarProjectSnapshots } from "../../sidebarProjectGrouping";
 import { legacyProjectCwdPreferenceKey } from "../../uiStateStore";
-import { orderItemsByPreferredIds, sortSidebarV2ProjectGroups } from "../Sidebar.logic";
+import { orderItemsByPreferredIds } from "../Sidebar.logic";
 
 // The machine the sidebar is actually filtered to. A filter on a machine that
 // is no longer in the saved machine list, or when only one machine is known,
@@ -92,7 +97,7 @@ export function sidebarProjectScopeTriggerLabel(
     readonly savedProjectName: string | null;
     readonly environmentFilterLabel: string | null;
   },
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string {
   if (input.scopedProjectName !== null) {
     return resolve(msg`Filter threads by project: ${{ project: input.scopedProjectName }}`);
@@ -110,10 +115,9 @@ export function sidebarProjectScopeTriggerLabel(
 }
 
 /**
- * The project groups of one machine. A copy of the body of Upstream's
- * `hooks/useSidebarProjectGroups.ts`, run on that machine's projects and
- * threads only; that hook builds the groups for every machine. A sync should
- * diff this against it.
+ * One machine's project groups: a copy of Upstream's `hooks/useSidebarProjectGroups.ts`, its
+ * rank sort (`projectSortRanksAtomFamily`, `sortLogicalProjectsByRanks`) redone on plain
+ * timestamps, which gives the same order. A sync should diff this against it.
  */
 export function buildEnvironmentProjectGroups(input: {
   /** Already narrowed to the machine. */
@@ -128,28 +132,70 @@ export function buildEnvironmentProjectGroups(input: {
   readonly delegatedUnderParent: ReadonlySet<string>;
 }) {
   const { projects, sortOrder } = input;
-  return sortSidebarV2ProjectGroups(
-    buildSidebarProjectSnapshots({
-      projects:
-        sortOrder === "manual"
-          ? orderItemsByPreferredIds({
-              items: projects,
-              preferredIds: input.projectOrder,
-              getId: getProjectOrderKey,
-              getPreferenceIds: (project) => [
-                getProjectOrderKey(project),
-                legacyProjectCwdPreferenceKey(project.workspaceRoot),
-              ],
-            })
-          : projects,
-      groupScratchProjects: true,
-      settings: input.groupingSettings,
-      primaryEnvironmentId: input.primaryEnvironmentId,
-      resolveEnvironmentLabel: (environmentId) =>
-        input.environmentLabelById.get(environmentId) ?? null,
-    }),
-    input.threads,
-    sortOrder,
-    input.delegatedUnderParent,
-  );
+  const groups = buildSidebarProjectSnapshots({
+    projects:
+      sortOrder === "manual"
+        ? orderItemsByPreferredIds({
+            items: projects,
+            preferredIds: input.projectOrder,
+            getId: getProjectOrderKey,
+            getPreferenceIds: (project) => [
+              getProjectOrderKey(project),
+              legacyProjectCwdPreferenceKey(project.workspaceRoot),
+            ],
+          })
+        : projects,
+    groupScratchProjects: true,
+    settings: input.groupingSettings,
+    primaryEnvironmentId: input.primaryEnvironmentId,
+    resolveEnvironmentLabel: (environmentId) =>
+      input.environmentLabelById.get(environmentId) ?? null,
+  });
+  if (sortOrder === "manual") return groups;
+
+  const fallbackByKey = new Map<string, number>();
+  for (const project of projects) {
+    fallbackByKey.set(
+      `${project.environmentId}\0${project.id}`,
+      (sortOrder === "created_at"
+        ? toSortableTimestamp(project.createdAt)
+        : toSortableTimestamp(project.updatedAt ?? project.createdAt)) ?? Number.NEGATIVE_INFINITY,
+    );
+  }
+  const newestThreadByKey = new Map<string, number>();
+  const visibleThreads = filterVisibleThreadListThreads(input.threads, {
+    delegatedUnderParent: input.delegatedUnderParent,
+  });
+  for (const thread of visibleThreads) {
+    if (thread.archivedAt !== null) continue;
+    const key = `${thread.environmentId}\0${thread.projectId}`;
+    if (!fallbackByKey.has(key)) continue;
+    const timestamp = getThreadSortTimestamp(thread, sortOrder);
+    const existing = newestThreadByKey.get(key);
+    if (existing === undefined || timestamp > existing) newestThreadByKey.set(key, timestamp);
+  }
+  const compareDescending = (left: number, right: number) =>
+    left === right ? 0 : left > right ? -1 : 1;
+  return groups
+    .map((group) => {
+      let newestThread: number | null = null;
+      for (const ref of group.memberProjectRefs) {
+        const timestamp = newestThreadByKey.get(`${ref.environmentId}\0${ref.projectId}`);
+        if (timestamp !== undefined) {
+          newestThread = newestThread === null ? timestamp : Math.max(newestThread, timestamp);
+        }
+      }
+      const rank =
+        newestThread ??
+        fallbackByKey.get(`${group.environmentId}\0${group.id}`) ??
+        Number.NEGATIVE_INFINITY;
+      return { group, rank };
+    })
+    .toSorted(
+      (left, right) =>
+        compareDescending(left.rank, right.rank) ||
+        left.group.title.localeCompare(right.group.title) ||
+        left.group.projectKey.localeCompare(right.group.projectKey),
+    )
+    .map(({ group }) => group);
 }

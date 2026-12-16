@@ -1,7 +1,7 @@
 import type { ServerSettings } from "@t3tools/contracts";
-import { msg } from "gt-react-native";
+import { mSource, msg } from "gt-react-native";
 
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 
 import { planAutoSettleSettingsSync, type AutoSettleSettings } from "./autoSettleSettingsSync";
 import type { ScopedMobileSettingsTarget } from "./settings-scoped-server";
@@ -56,7 +56,10 @@ export function planAutoSettleAndArchiveSync(
 }
 
 /** The "defaults differ" banner text: it names auto-archive only where that is synced too. */
-export function autoSettleBannerText(includesAutoArchive: boolean, resolve: MessageResolver = m) {
+export function autoSettleBannerText(
+  includesAutoArchive: boolean,
+  resolve: MessageResolver = mSource,
+) {
   return {
     title: includesAutoArchive
       ? resolve(msg("Auto-settle and auto-archive defaults differ"))

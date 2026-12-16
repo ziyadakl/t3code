@@ -4249,7 +4249,8 @@ const layerWsRpc = (
           [WS_METHODS.serverReclaimDatabaseSpace]: () => databaseStorage.requestReclaim,
           [WS_METHODS.storageGetOverview]: (input) => storageOverview.get(input),
           [WS_METHODS.storageRemoveWorktree]: (input) => storageOverview.removeWorktree(input),
-          [WS_METHODS.previewCommentsSubscribe]: (input) => previewComments.subscribe(input.threadId),
+          [WS_METHODS.previewCommentsSubscribe]: (input) =>
+            previewComments.subscribe(input.threadId),
           [WS_METHODS.previewCommentsReply]: (input) =>
             previewComments
               .reply({ ...input, author: "user" })
@@ -4682,7 +4683,8 @@ const layerWsRpc = (
           [WS_METHODS.attachmentsCreateUploadUrl]: (input) => issueAttachmentUploadUrl(input),
           [WS_METHODS.attachmentsDelete]: (input) => deletePendingAttachment(input.attachmentId),
           [WS_METHODS.agentSessionsScan]: () => agentSessionScanner.scan,
-          [WS_METHODS.agentSessionsListResumable]: (input) => agentSessionResume.listResumable(input),
+          [WS_METHODS.agentSessionsListResumable]: (input) =>
+            agentSessionResume.listResumable(input),
           [WS_METHODS.agentSessionsResume]: (input) => agentSessionResume.resume(input),
           [WS_METHODS.agentSessionsImport]: (input) =>
             agentSessionImporter.importRecentAgentThreads(input),

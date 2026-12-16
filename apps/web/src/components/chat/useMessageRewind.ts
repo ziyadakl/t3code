@@ -2,10 +2,9 @@ import type { EnvironmentThreadShell, ThreadStructure } from "@t3tools/client-ru
 import type { ComposerThreadTarget } from "../../composerDraftStore";
 import type { ComposerHandleRef } from "../../composerHandleContext";
 import type { SessionPhase } from "../../types";
-import { msg } from "gt-react";
+import { msg, useMessages } from "gt-react";
 import { useRef, useState, useEffect, type ComponentProps } from "react";
 import { toastManager } from "../ui/toast";
-import { m } from "../../i18n/messages";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import {
   AuthOrchestrationOperateScope,
@@ -140,6 +139,7 @@ export function useMessageRewind(input: MessageRewindInput) {
     timelineEntries,
     turnDiffSummaries,
   } = input;
+  const m = useMessages();
   // A provider that rewinds only the conversation (OpenCode) gets its code back
   // from T3 Code's checkpoints, through Upstream's checkpoint revert; these are
   // the checkpoint turn counts that revert uses for each message.
@@ -164,20 +164,23 @@ export function useMessageRewind(input: MessageRewindInput) {
     messageId: MessageId,
     taskFolder: Parameters<typeof threadRewindFileRestore>[0]["taskFolder"],
   ) =>
-    checkpointRewindPreview({
-      checkpoints: turnDiffSummaries,
-      revertTurnCount: checkpointRevertTargets?.get(messageId),
-      worktreePath,
-      fileRestore:
-        serverProjection === null
-          ? null
-          : threadRewindFileRestore({
-              projection: serverProjection,
-              checkpoint: revertCheckpointFor(messageId),
-              taskFolder,
-              worktreePath,
-            }),
-    });
+    checkpointRewindPreview(
+      {
+        checkpoints: turnDiffSummaries,
+        revertTurnCount: checkpointRevertTargets?.get(messageId),
+        worktreePath,
+        fileRestore:
+          serverProjection === null
+            ? null
+            : threadRewindFileRestore({
+                projection: serverProjection,
+                checkpoint: revertCheckpointFor(messageId),
+                taskFolder,
+                worktreePath,
+              }),
+      },
+      m,
+    );
   const createAttachmentAssetUrl = useAtomQueryRunner(assetEnvironment.createUrl, {
     reportFailure: false,
     refresh: true,
@@ -225,6 +228,7 @@ export function useMessageRewind(input: MessageRewindInput) {
           error: null,
           restoresCodeAlone: false,
         },
+    m,
   );
 
   // Shows "Rewinding conversation" on this thread while `run` works.
@@ -282,7 +286,7 @@ export function useMessageRewind(input: MessageRewindInput) {
       return;
     }
     const rewindBlockedReason = supportsMessageRewind
-      ? messageRewindBlockedReason(serverProjection?.runs ?? [])
+      ? messageRewindBlockedReason(serverProjection?.runs ?? [], m)
       : null;
     if (rewindBlockedReason !== null) {
       setThreadError(activeThread.id, rewindBlockedReason);
@@ -370,13 +374,16 @@ export function useMessageRewind(input: MessageRewindInput) {
     choice: ThreadRewindChoice,
     instructions?: string,
   ) => {
-    const route = routeMessageRewindChoice({
-      choice,
-      instructions,
-      turnCount,
-      codeFromCheckpoints: checkpointRevertTargets !== null,
-      checkpointTurnCount: checkpointRevertTargets?.get(messageId),
-    });
+    const route = routeMessageRewindChoice(
+      {
+        choice,
+        instructions,
+        turnCount,
+        codeFromCheckpoints: checkpointRevertTargets !== null,
+        checkpointTurnCount: checkpointRevertTargets?.get(messageId),
+      },
+      m,
+    );
     if (route.kind === "refuse") {
       if (activeThread) setThreadError(activeThread.id, route.reason);
       return;
@@ -408,13 +415,16 @@ export function useMessageRewind(input: MessageRewindInput) {
   const requestMessageRewind = async (turnCount: number, messageId: MessageId) => {
     if (!activeThread || isRevertingCheckpoint || messageRewindStartingRef.current) return;
     const threadId = activeThread.id;
-    let step = planMessageRewind({
-      canInterrupt: canInterruptRunningThread,
-      isWorking,
-      supportsMessageRewind,
-      afterStop: false,
-      runs: serverProjection?.runs ?? [],
-    });
+    let step = planMessageRewind(
+      {
+        canInterrupt: canInterruptRunningThread,
+        isWorking,
+        supportsMessageRewind,
+        afterStop: false,
+        runs: serverProjection?.runs ?? [],
+      },
+      m,
+    );
     if (step.kind === "refuse") {
       setThreadError(threadId, step.reason);
       return;
@@ -431,13 +441,16 @@ export function useMessageRewind(input: MessageRewindInput) {
           if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
             throw squashAtomCommandFailure(result);
           }
-          step = planMessageRewind({
-            canInterrupt: false,
-            isWorking: false,
-            supportsMessageRewind,
-            afterStop: true,
-            runs: await waitForThreadToStop(routeThreadRef),
-          });
+          step = planMessageRewind(
+            {
+              canInterrupt: false,
+              isWorking: false,
+              supportsMessageRewind,
+              afterStop: true,
+              runs: await waitForThreadToStop(routeThreadRef),
+            },
+            m,
+          );
         }
         switch (step.kind) {
           case "refuse":
@@ -456,12 +469,15 @@ export function useMessageRewind(input: MessageRewindInput) {
                 if (currentRouteThreadKeyRef.current === routeThreadKey) askInMenu();
                 return;
               }
-              const route = routeMessageRewindChoice({
-                choice: "conversation",
-                turnCount,
-                codeFromCheckpoints: true,
-                checkpointTurnCount: checkpointRevertTargets?.get(messageId),
-              });
+              const route = routeMessageRewindChoice(
+                {
+                  choice: "conversation",
+                  turnCount,
+                  codeFromCheckpoints: true,
+                  checkpointTurnCount: checkpointRevertTargets?.get(messageId),
+                },
+                m,
+              );
               if (route.kind === "refuse") throw new Error(route.reason);
               await performRewind(route.turnCount, messageId, route.action);
               return;

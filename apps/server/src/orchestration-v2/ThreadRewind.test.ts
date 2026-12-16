@@ -18,7 +18,7 @@ import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import { ClaudeProviderCapabilitiesV2 } from "./Adapters/ClaudeAdapterV2.ts";
+import { ClaudeProviderCapabilities } from "./Adapters/ClaudeAdapter.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
@@ -26,17 +26,17 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import { userFacingDispatchErrorMessage } from "./UserFacingErrors.ts";
-import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
+import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 
 const instanceId = ProviderInstanceId.make("claudeAgent");
 const modelSelection = { instanceId, model: "claude-sonnet-4-6" };
 const adapter = {
   instanceId,
   driver: ProviderDriverKind.make("claudeAgent"),
-  getCapabilities: () => Effect.succeed(ClaudeProviderCapabilitiesV2),
+  getCapabilities: () => Effect.succeed(ClaudeProviderCapabilities),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("Runs here never reach a provider"),
-} as ProviderAdapter.ProviderAdapterV2["Service"];
+} as ProviderAdapter.ProviderAdapter["Service"];
 const layerDatabase = SqlitePersistence.layerMemory;
 // No effect worker: runs stay unstarted, so Stop ends them without a provider.
 const layerTest = Layer.mergeAll(
@@ -191,8 +191,8 @@ const sendAndSettle = (
  * `capabilities` stands in another provider's, such as OpenCode's (no code restore).
  */
 const makeRollbackRecordingLayer = (
-  rollbacks: Array<ProviderAdapter.ProviderAdapterV2RollbackTarget>,
-  capabilities: OrchestrationV2ProviderCapabilities = ClaudeProviderCapabilitiesV2,
+  rollbacks: Array<ProviderAdapter.ProviderAdapterRollbackTarget>,
+  capabilities: OrchestrationV2ProviderCapabilities = ClaudeProviderCapabilities,
 ) => {
   const recordingAdapter = {
     ...adapter,
@@ -218,14 +218,14 @@ const makeRollbackRecordingLayer = (
               lastError: null,
             },
             events: Stream.empty,
-            rollbackThread: (input: ProviderAdapter.ProviderAdapterV2RollbackThreadInput) =>
+            rollbackThread: (input: ProviderAdapter.ProviderAdapterRollbackThreadInput) =>
               Effect.sync(() => {
                 rollbacks.push(input.target);
                 return { providerThread: input.providerThread };
               }),
           }) as never,
       ),
-  } as unknown as ProviderAdapter.ProviderAdapterV2["Service"];
+  } as unknown as ProviderAdapter.ProviderAdapter["Service"];
   return Layer.mergeAll(
     layerDatabase,
     ProjectionStore.layer.pipe(Layer.provide(layerDatabase), Layer.provide(NodeCrypto.layerDigest)),
@@ -240,7 +240,7 @@ const makeRollbackRecordingLayer = (
 it.effect(
   "rewinds past cancelled turns Claude never answered, back to the last answered turn",
   () => {
-    const rollbacks: Array<ProviderAdapter.ProviderAdapterV2RollbackTarget> = [];
+    const rollbacks: Array<ProviderAdapter.ProviderAdapterRollbackTarget> = [];
     return Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
       const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
@@ -310,8 +310,8 @@ it.effect("still refuses when the turn before was answered in a different Claude
 it.effect(
   "a provider that rewinds only the conversation (OpenCode) rolls back natively and refuses code",
   () => {
-    const rollbacks: Array<ProviderAdapter.ProviderAdapterV2RollbackTarget> = [];
-    const { canRewindFiles: _claudeOnly, ...threads } = ClaudeProviderCapabilitiesV2.threads;
+    const rollbacks: Array<ProviderAdapter.ProviderAdapterRollbackTarget> = [];
+    const { canRewindFiles: _claudeOnly, ...threads } = ClaudeProviderCapabilities.threads;
     return Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
       const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
@@ -357,7 +357,7 @@ it.effect(
       );
     }).pipe(
       Effect.provide(
-        makeRollbackRecordingLayer(rollbacks, { ...ClaudeProviderCapabilitiesV2, threads }),
+        makeRollbackRecordingLayer(rollbacks, { ...ClaudeProviderCapabilities, threads }),
       ),
     );
   },

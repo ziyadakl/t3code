@@ -10,7 +10,7 @@ import {
   type BrowserImportSource,
   type EnvironmentId,
 } from "@t3tools/contracts";
-import { msg, T } from "gt-react";
+import { msg, T, useMessages } from "gt-react";
 import { useRef, useState, type ReactNode } from "react";
 
 import { resolveEnvironmentOptionLabel } from "~/components/BranchToolbar.logic";
@@ -25,7 +25,6 @@ import {
   useClientSettings,
   useClientSettingsHydrated,
 } from "~/hooks/useSettings";
-import { m } from "~/i18n/messages";
 import { readLocalApi } from "~/localApi";
 import { useEnvironment, usePrimaryEnvironmentId } from "~/state/environments";
 
@@ -106,6 +105,7 @@ const browserProfileStore: BrowserProfileStore = {
  * A refresh keeps the last result on screen so a menu does not reflow as it opens.
  */
 export function useBrowserImportLauncher() {
+  const m = useMessages();
   const userProfiles = useClientSettings((settings) => settings.browserProfiles);
   const settingsHydrated = useClientSettingsHydrated();
   const [sources, setSources] = useState<ReadonlyArray<BrowserImportSource> | null>(null);

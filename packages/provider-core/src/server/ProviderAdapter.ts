@@ -45,8 +45,8 @@ import type * as Stream from "effect/Stream";
 
 import {
   ProviderAdapterRewindFilesError,
-  type ProviderAdapterV2RewindFilesInput,
-  type ProviderAdapterV2RewindFilesResult,
+  type ProviderAdapterRewindFilesInput,
+  type ProviderAdapterRewindFilesResult,
 } from "./ProviderRewind.ts";
 import type {
   ProviderSelectionTransitionInput,
@@ -1028,8 +1028,8 @@ export interface ProviderAdapterSessionRuntime {
    * own file checkpoints (Claude). Absent when the provider keeps none.
    */
   readonly rewindFiles?: (
-    input: ProviderAdapterV2RewindFilesInput,
-  ) => Effect.Effect<ProviderAdapterV2RewindFilesResult, ProviderAdapterError>;
+    input: ProviderAdapterRewindFilesInput,
+  ) => Effect.Effect<ProviderAdapterRewindFilesResult, ProviderAdapterError>;
 }
 
 export interface ViewedIdlePolicy {

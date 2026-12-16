@@ -6,7 +6,7 @@
 import {
   resolveThreadLastVisitedAt,
   type SidebarListItem,
-  type SidebarV2TopStatusKind,
+  type SidebarTopStatusKind,
 } from "../../Sidebar.logic";
 import {
   hasUnseenCompletion,
@@ -14,8 +14,8 @@ import {
   type ThreadListStatus,
 } from "@t3tools/client-runtime/state/thread-status";
 import { sortInboxThreadsByReturn } from "@t3tools/client-runtime/state/thread-inbox";
-import { msg, type Msg } from "gt-react";
-import { m, type MessageResolver } from "../../../i18n/messages";
+import { mSource, msg, type Msg } from "gt-react";
+import type { MessageResolver } from "../../../i18n/messages";
 import { parseTimestampDate } from "../../../timestampFormat";
 import type { SidebarThreadSummary } from "../../../types";
 
@@ -49,7 +49,7 @@ function resolveSidebarV2TopStatus(input: {
   readonly status: ThreadListStatus;
   readonly isUnread: boolean;
   readonly isWoke: boolean;
-}): SidebarV2TopStatusKind | null {
+}): SidebarTopStatusKind | null {
   if (input.status === "working") {
     return "working";
   }
@@ -111,7 +111,7 @@ export interface SidebarActiveProjectGroup<TThread> {
   /** Threads inside the group (floating ones excluded) that still need the
       user, per top status: unread or woke, or waiting on an answer (input,
       approval). A read Failed, Limited or Waiting thread is not counted. */
-  readonly statusCounts: Readonly<Partial<Record<SidebarV2TopStatusKind, number>>>;
+  readonly statusCounts: Readonly<Partial<Record<SidebarTopStatusKind, number>>>;
 }
 
 export interface SidebarGroupedActiveModel<TThread> {
@@ -139,7 +139,7 @@ export function buildSidebarGroupedActiveModel<
       readonly displayName: string;
     }
   >;
-  readonly floatStatuses: ReadonlySet<SidebarV2TopStatusKind>;
+  readonly floatStatuses: ReadonlySet<SidebarTopStatusKind>;
   readonly resolveAttention: (thread: TThread) => SidebarThreadAttention;
 }): SidebarGroupedActiveModel<TThread> {
   const projectKeyOf = buildLogicalProjectKeyLookup(input.projects);
@@ -153,7 +153,7 @@ export function buildSidebarGroupedActiveModel<
       projectKey: string | null;
       displayName: string;
       threads: TThread[];
-      statusCounts: Partial<Record<SidebarV2TopStatusKind, number>>;
+      statusCounts: Partial<Record<SidebarTopStatusKind, number>>;
     }
   >();
   // A project ranks where its newest thread first appears.
@@ -304,7 +304,7 @@ const SIDEBAR_TOP_STATUS_DISPLAY = {
     className: "text-info-foreground",
   },
 } as const satisfies Record<
-  SidebarV2TopStatusKind,
+  SidebarTopStatusKind,
   {
     readonly label: string | Msg;
     readonly icon: SidebarTopStatusIcon | null;
@@ -313,18 +313,18 @@ const SIDEBAR_TOP_STATUS_DISPLAY = {
 >;
 
 // A guest request has no "Float to the top" setting, so it is not counted either.
-export type SidebarCountedStatus = Exclude<SidebarV2TopStatusKind, "working" | "request">;
+export type SidebarCountedStatus = Exclude<SidebarTopStatusKind, "working" | "request">;
 
 const PROJECT_GROUP_COUNT_ORDER = (
-  Object.keys(SIDEBAR_TOP_STATUS_DISPLAY) as SidebarV2TopStatusKind[]
+  Object.keys(SIDEBAR_TOP_STATUS_DISPLAY) as SidebarTopStatusKind[]
 ).filter((status): status is SidebarCountedStatus => status !== "working" && status !== "request");
 
 /** The per-status counts a group header shows: only while folded, since an
     open group's rows carry their own badges. */
 export function resolveSidebarProjectGroupCounts(
-  statusCounts: Readonly<Partial<Record<SidebarV2TopStatusKind, number>>>,
+  statusCounts: Readonly<Partial<Record<SidebarTopStatusKind, number>>>,
   options: { readonly open: boolean },
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): Array<{
   readonly status: SidebarCountedStatus;
   readonly count: number;

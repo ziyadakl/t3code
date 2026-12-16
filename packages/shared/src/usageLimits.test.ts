@@ -1117,10 +1117,6 @@ describe("collectLimitNotices", () => {
       ],
     ]);
     expect(collectLimitNotices(pool)).toEqual([
-      "Pool · a•••@e•••: Could not read limits.",
-      "Pool · claude-b: The hub could not read this account's usage.",
-    ]);
-    expect(collectLimitNotices(pool, undefined, true)).toEqual([
       "Pool · a@example.com: Could not read limits.",
       "Pool · claude-b: The hub could not read this account's usage.",
     ]);

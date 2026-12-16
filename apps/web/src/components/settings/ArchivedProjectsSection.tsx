@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { isProjectArchived } from "@t3tools/client-runtime/state/archived-projects";
 import {
   isAtomCommandInterrupted,
@@ -8,8 +9,9 @@ import { T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { ArchiveX } from "lucide-react";
 
 import { useEnvironments } from "../../state/environments";
-import { useProjects, useThreadShells } from "../../state/entities";
+import { useProjects } from "../../state/entities";
 import { projectEnvironment } from "../../state/projects";
+import { environmentThreadShells } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { ProjectFavicon } from "../ProjectFavicon";
@@ -26,7 +28,8 @@ export function ArchivedProjectsSection({
   const gt = useGT();
   const messages = useMessages();
   const projects = useProjects();
-  const threads = useThreadShells();
+  // Every thread shell, hidden ones included (what the removed `useThreadShells` read).
+  const threads = useAtomValue(environmentThreadShells.threadShellsAtom);
   const { environments } = useEnvironments();
   const updateProject = useAtomCommand(projectEnvironment.update, { reportFailure: false });
 

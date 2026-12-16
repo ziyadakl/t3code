@@ -16,7 +16,6 @@ import * as McpHttpServer from "../../McpHttpServer.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { OrchestratorProjectionError } from "../../../orchestration-v2/Orchestrator.ts";
-import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import { liveThreadShell, liveThreadsLayer, threadsLayer } from "../../McpToolAccess.testkit.ts";
 import * as ComputerHandlers from "./handlers.ts";
 import { ComputerContentToolkit } from "./tools.ts";

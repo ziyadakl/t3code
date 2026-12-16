@@ -2441,9 +2441,9 @@ describe("ClaudeAdapter attachments, native fork & background compaction", () =>
   it.effect("budgets the leading block of a skill dispatch, attachment paths included", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
-      const budget = ClaudeAdapterV2.makeClaudeAttachmentBudget();
+      const budget = ClaudeAdapter.makeClaudeAttachmentBudget();
       const pdfReservation = { budget, pages: 0, bytes: 0, delivered: false, commit() {} };
-      const message = yield* ClaudeAdapterV2.makeClaudeUserMessageWithAttachments({
+      const message = yield* ClaudeAdapter.makeClaudeUserMessageWithAttachments({
         text: "$implement fixes",
         attachments: [
           ChatFileAttachment.make({
@@ -7029,7 +7029,7 @@ describe("ClaudeAdapter rollback", () => {
         status: "completed",
       } as OrchestrationV2ProviderTurn;
       assert.equal(
-        yield* ClaudeAdapterV2.resolveClaudeRollbackResumeSessionAt({
+        yield* ClaudeAdapter.resolveClaudeRollbackResumeSessionAt({
           providerThread: h.providerThread,
           target: { type: "provider_turn", appRunOrdinal: target.ordinal, providerTurn: target },
           providerThreadTurns: [target, laterTurn],

@@ -4,7 +4,7 @@
  * Kept apart from `projectGroups.logic.ts`, which imports from `Sidebar.logic`
  * at runtime, so the two never import each other's values.
  */
-import type { SidebarV2TopStatusKind } from "../../Sidebar.logic";
+import type { SidebarTopStatusKind } from "../../Sidebar.logic";
 
 /** The "Needs you" label above the floating rows. */
 export type ProjectGroupsMarker = "needs-you-header";
@@ -19,7 +19,7 @@ export interface SidebarProjectGroupHeaderItem {
   /** Logical project key; null for the "No project" group. */
   readonly projectKey: string | null;
   readonly displayName: string;
-  readonly statusCounts: Readonly<Partial<Record<SidebarV2TopStatusKind, number>>>;
+  readonly statusCounts: Readonly<Partial<Record<SidebarTopStatusKind, number>>>;
 }
 
 // The same prefix `sidebarMarkerId` gives every other marker.

@@ -1,4 +1,4 @@
-import { msg, useGT } from "gt-react";
+import { mSource, msg, useGT } from "gt-react";
 import { useState } from "react";
 import {
   DEFAULT_UNIFIED_SETTINGS,
@@ -6,7 +6,7 @@ import {
   MIN_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
 } from "@t3tools/contracts/settings";
 
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 import { Input } from "../ui/input";
 import { ScopedSwitch } from "./ScopedSwitch";
 import { useSettingsScope } from "./SettingsScopeContext";
@@ -21,7 +21,7 @@ export function autoArchiveChangedLabels(
   settings: {
     readonly sidebarAutoArchiveSettledAfterDays: number | null;
   },
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): string[] {
   return settings.sidebarAutoArchiveSettledAfterDays !==
     DEFAULT_UNIFIED_SETTINGS.sidebarAutoArchiveSettledAfterDays
