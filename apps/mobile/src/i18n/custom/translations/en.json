@@ -1,4 +1,11 @@
 {
+  "44f7841e3ced1839": ["Context window ", ["label"]],
+  "f70dcd91536eb023": "Context window",
+  "dc603f5047028d44": "Context window usage",
+  "a04302f7b098bd15": "Total processed",
+  "d57eef71f53204b9": "Cost",
+  "0114626b2f60c7b9": ["Compacts automatically at about ", ["tokens"], " tokens."],
+  "6aa6204471bcf63b": "Context compacts automatically when needed.",
   "44873e18f9e3354a": "Auto-archive",
   "3e4c09e80ef06226": "Auto-archive settled threads",
   "0a6a8acc8a396549": "Days settled before auto-archive",

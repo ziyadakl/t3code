@@ -19,6 +19,7 @@ import {
   type EnvironmentId,
   type MessageId,
   type ModelSelection,
+  type ScopedThreadRef,
   type ServerConfig as T3ServerConfig,
   type UsageLimitsReport,
 } from "@t3tools/contracts";
@@ -139,6 +140,7 @@ import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
 import { rawAudioChoiceAtom } from "../voice-input/VoiceInputProvider";
 import { useVoiceInputController } from "../voice-input/useVoiceInputController";
 import { attachVoiceRecording } from "../voice-input/rawAudio";
+import { ContextMeterPercent } from "./ContextMeter";
 import { hasEnvironmentVoiceCapture } from "../voice-input/voiceDestination";
 import { resolveVoiceComposerPresentation } from "../voice-input/voiceInputPresentation";
 import type { ExistingThreadSettingsRouteParams } from "./ThreadSettingsSheet";
@@ -183,6 +185,8 @@ export interface ThreadComposerProps {
   readonly redirectsApproval: boolean;
   readonly canStopThread: boolean;
   readonly environmentId: EnvironmentId;
+  /** The guarded detail ref (null until creation is delivered); the context meter reads only this. */
+  readonly selectedThreadDetailRef: ScopedThreadRef | null;
   readonly projectCwd: string | null;
   readonly sendBlockedReason?: string | null;
   readonly interactionLocked?: boolean;
@@ -852,6 +856,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         prompt={draftMessage}
         surfaceColor={composerPanel}
         iconOnly={!compactEditor.isExpanded}
+        contextThread={props.selectedThreadDetailRef}
         onPress={openSettings}
       />
     </View>
@@ -1025,6 +1030,12 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                 onPickMedia={props.onPickDraftMedia}
                 onPickFiles={props.onPickDraftFiles}
               />
+              {compactEditor.isExpanded && props.selectedThreadDetailRef !== null ? (
+                <ContextMeterPercent
+                  thread={props.selectedThreadDetailRef}
+                  size={usesLargeControls ? "large" : "regular"}
+                />
+              ) : null}
               <Animated.View
                 className="min-w-0 flex-1"
                 onLayout={compactEditor.onEditorLayout}

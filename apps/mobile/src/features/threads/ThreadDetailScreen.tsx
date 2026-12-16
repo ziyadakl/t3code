@@ -2126,6 +2126,7 @@ function ThreadDetailBody(
                         }
                         canStopThread={props.canStopThread}
                         environmentId={props.environmentId}
+                        selectedThreadDetailRef={props.selectedThreadDetailRef}
                         projectCwd={props.threadCwd ?? props.projectWorkspaceRoot}
                         // Keep follow-ups in the draft until server creation succeeds, or rejection strands them in the outbox.
                         sendBlockedReason={

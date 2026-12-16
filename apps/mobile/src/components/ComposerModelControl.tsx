@@ -1,4 +1,4 @@
-import type { ModelSelection, ProviderDriverKind } from "@t3tools/contracts";
+import type { ModelSelection, ProviderDriverKind, ScopedThreadRef } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import {
   buildTraitsTriggerDisplay,
@@ -9,6 +9,7 @@ import { resolveProviderOptionDescriptors } from "../lib/providerOptions";
 import { AppText as Text } from "./ui/AppText";
 import { ComposerInlineControl } from "./ComposerToolbar";
 import { ProviderIcon, ProviderInstanceIcon, providerInstanceNameLabel } from "./ProviderIcon";
+import { ContextMeterIcon, useContextMeter } from "../features/threads/ContextMeter";
 
 export function ComposerModelControl(props: {
   readonly modelOption: ModelOption | null;
@@ -20,6 +21,8 @@ export function ComposerModelControl(props: {
   readonly disabled?: boolean;
   readonly size?: "regular" | "large";
   readonly iconOnly?: boolean;
+  /** Fork: the thread whose context window rings the icon (CUSTOM.md). */
+  readonly contextThread?: ScopedThreadRef | null;
   readonly onPress: () => void;
 }) {
   const gt = useGT();
@@ -52,6 +55,7 @@ export function ComposerModelControl(props: {
       })
     : null;
   const shortLabel = props.modelOption?.shortName ?? label;
+  const contextMeter = useContextMeter(props.contextThread, props.modelOption?.providerDriver);
   return (
     <ComposerInlineControl
       accessibilityLabel={[
@@ -59,31 +63,41 @@ export function ComposerModelControl(props: {
         label,
         badge?.showBadge ? badge.displayName : null,
         summary,
+        // One row has no percent label, so the control speaks the ring; two rows show the label.
+        props.iconOnly ? contextMeter.accessibilityLabel : null,
       ]
         .filter(Boolean)
         .join(", ")}
       size={props.size}
       disabled={props.disabled}
       emphasized
-      renderIcon={(size) =>
-        badge?.showBadge ? (
-          <ProviderInstanceIcon
-            iconUrl={props.modelOption?.providerIconUrl}
-            provider={props.modelOption?.providerDriver}
-            displayName={badge.displayName}
-            accentColor={badge.accentColor}
-            showBadge
-            surfaceColor={props.surfaceColor}
-            size={size}
-          />
-        ) : (
-          <ProviderIcon
-            iconUrl={props.modelOption?.providerIconUrl}
-            provider={props.modelOption?.providerDriver}
-            size={size}
-          />
-        )
-      }
+      renderIcon={(iconSize) => (
+        <ContextMeterIcon
+          view={contextMeter.view}
+          iconSize={iconSize}
+          renderLogo={(size) =>
+            badge?.showBadge ? (
+              <ProviderInstanceIcon
+                iconUrl={props.modelOption?.providerIconUrl}
+                provider={props.modelOption?.providerDriver}
+                displayName={badge.displayName}
+                accentColor={badge.accentColor}
+                showBadge
+                // In the ring, corner keeps the logo centred; without it, upstream's inline tab.
+                badgePlacement={contextMeter.view.kind === "visible" ? "corner" : "inline"}
+                surfaceColor={props.surfaceColor}
+                size={size}
+              />
+            ) : (
+              <ProviderIcon
+                iconUrl={props.modelOption?.providerIconUrl}
+                provider={props.modelOption?.providerDriver}
+                size={size}
+              />
+            )
+          }
+        />
+      )}
       label={providerNameLabel ?? shortLabel}
       labelEllipsizeMode={providerNameLabel ? "middle" : undefined}
       iconOnly={props.iconOnly}
