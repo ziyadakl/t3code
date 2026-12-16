@@ -140,7 +140,7 @@ import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
 import { rawAudioChoiceAtom } from "../voice-input/VoiceInputProvider";
 import { useVoiceInputController } from "../voice-input/useVoiceInputController";
 import { attachVoiceRecording } from "../voice-input/rawAudio";
-import { ContextMeterPercent } from "./ContextMeter";
+import { COMPACT_COMMAND, compactRequestAtom, ContextMeterPercent } from "./ContextMeter";
 import { hasEnvironmentVoiceCapture } from "../voice-input/voiceDestination";
 import { resolveVoiceComposerPresentation } from "../voice-input/voiceInputPresentation";
 import type { ExistingThreadSettingsRouteParams } from "./ThreadSettingsSheet";
@@ -757,6 +757,34 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     voiceInput.queueSend(nativePasteSubmit.afterDictation(followUp));
   };
   const submitDraft = isRecordingDictation ? handleDictationSend : handleSend;
+
+  // Fork (CUSTOM.md, "Context window meter on mobile"): Thread settings' Compact context button.
+  // The request puts /compact in this thread's empty draft; the send waits for that draft to
+  // render, so the send path reads /compact. A draft with text is never replaced.
+  const compactRequest = useAtomValue(compactRequestAtom);
+  const pendingCompactSend = useRef(false);
+  const takeCompactRequest = useEffectEvent((request: typeof compactRequest) => {
+    if (request === null || request.threadKey !== composerOwnerKey) return;
+    appAtomRegistry.set(compactRequestAtom, null);
+    if (draftMessage.trim().length > 0 || draftAttachments.length > 0) {
+      Dialog.alert(
+        gt`Message box not empty`,
+        gt`Send or clear your message first, then tap Compact context again.`,
+      );
+      return;
+    }
+    pendingCompactSend.current = true;
+    onChangeDraftMessage(COMPACT_COMMAND);
+  });
+  const sendPendingCompact = useEffectEvent((draftText: string) => {
+    if (!pendingCompactSend.current || draftText !== COMPACT_COMMAND) return;
+    pendingCompactSend.current = false;
+    void handleSend();
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- takes a Compact context tap from Thread settings
+  useEffect(() => takeCompactRequest(compactRequest), [compactRequest]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- sends /compact once the draft holds it
+  useEffect(() => sendPendingCompact(draftMessage), [draftMessage]);
 
   const lockedProviderInstanceId = props.canSwitchProvider
     ? undefined
