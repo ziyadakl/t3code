@@ -154,7 +154,8 @@ export function ContextMeterThreadProvider(props: {
 
 /**
  * Puts the Context window section above Thread settings' rail and list. The section takes the
- * header inset; with no usage it renders `children(topInset)` alone, as before.
+ * header inset; with no usage the list keeps it. The wrapper is always there, so the list never
+ * remounts when the section appears.
  */
 export function ThreadSettingsContextFrame(props: {
   readonly topInset: number;
@@ -162,13 +163,15 @@ export function ThreadSettingsContextFrame(props: {
 }) {
   const thread = use(ContextMeterThreadContext);
   const { snapshot, view, locale } = useContextMeterView(thread, null);
-  if (view.kind === "hidden" || snapshot === null) return props.children(props.topInset);
+  const showSection = view.kind === "visible" && snapshot !== null;
   return (
     <View className="flex-1 bg-screen">
-      <View style={{ paddingTop: props.topInset }}>
-        <ContextSection view={view} snapshot={snapshot} locale={locale} />
-      </View>
-      {props.children(0)}
+      {showSection ? (
+        <View style={{ paddingTop: props.topInset }}>
+          <ContextSection view={view} snapshot={snapshot} locale={locale} />
+        </View>
+      ) : null}
+      {props.children(showSection ? 0 : props.topInset)}
     </View>
   );
 }
