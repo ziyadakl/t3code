@@ -246,6 +246,15 @@ jobs:
       # ccache's own universal macOS binary, pinned by checksum. `brew install ccache` hung for
       # over 70 minutes on macos-26-intel (run 49972170859). Without ccache the build still runs,
       # uncached: React Native wires it in only when `command -v ccache` finds it.
+      # Its own step, so the cache steps get these even if the install below is killed.
+      - name: Compiler cache settings
+        run: |
+          {
+            echo "CCACHE_BINARY=$RUNNER_TEMP/ccache/ccache"
+            echo "CCACHE_DIR=$HOME/.ccache"
+            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
+          } >> "$GITHUB_ENV"
+
       - name: Install ccache
         timeout-minutes: 3
         continue-on-error: true
@@ -255,12 +264,6 @@ jobs:
         run: |
           dir="$RUNNER_TEMP/ccache"
           mkdir -p "$dir"
-          # Written first, so the cache steps work even when the download fails.
-          {
-            echo "CCACHE_BINARY=$dir/ccache"
-            echo "CCACHE_DIR=$HOME/.ccache"
-            echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
-          } >> "$GITHUB_ENV"
           curl -fsSL --retry 3 -o "$dir/ccache.tar.gz" \
             "https://github.com/ccache/ccache/releases/download/v${CCACHE_VERSION}/ccache-${CCACHE_VERSION}-darwin.tar.gz"
           echo "$CCACHE_SHA256  $dir/ccache.tar.gz" | shasum -a 256 -c -
