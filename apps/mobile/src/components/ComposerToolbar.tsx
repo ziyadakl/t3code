@@ -42,6 +42,9 @@ export function ComposerInlineControl(props: {
   readonly iconOnly?: boolean;
   readonly maxWidth?: ViewStyle["maxWidth"];
   readonly onPress?: () => void;
+  // Fork (CUSTOM.md): a long-press Menu injects onLongPress on Android and onTouchStart on iOS.
+  readonly onLongPress?: PressableProps["onLongPress"];
+  readonly onTouchStart?: PressableProps["onTouchStart"];
   readonly selected?: boolean;
   readonly static?: boolean;
   readonly chevronDirection?: "down" | "right";
@@ -69,6 +72,8 @@ export function ComposerInlineControl(props: {
         className="h-[44px] flex-row items-center gap-2 rounded-xl px-2 active:bg-subtle"
         disabled={props.disabled || props.static}
         onPress={props.onPress}
+        onLongPress={props.onLongPress}
+        onTouchStart={props.onTouchStart}
         style={{ opacity: props.disabled ? 0.45 : 1 }}
       >
         {props.renderIcon ? (

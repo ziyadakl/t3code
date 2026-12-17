@@ -758,14 +758,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   };
   const submitDraft = isRecordingDictation ? handleDictationSend : handleSend;
 
-  // Fork (CUSTOM.md, "Context window meter on mobile"): Thread settings' Compact context button.
-  // The request puts /compact in this thread's empty draft; the send waits for that draft to
-  // render, so the send path reads /compact. A draft with text is never replaced.
+  // Fork (CUSTOM.md, "Context window meter on mobile"): Compact context, from Thread settings'
+  // button or the model icon's long-press menu. It puts /compact in this thread's empty draft;
+  // the send waits for that draft to render, so the send path reads /compact. A draft with text
+  // is never replaced.
   const compactRequest = useAtomValue(compactRequestAtom);
   const pendingCompactSend = useRef(false);
-  const takeCompactRequest = useEffectEvent((request: typeof compactRequest) => {
-    if (request === null || request.threadKey !== composerOwnerKey) return;
-    appAtomRegistry.set(compactRequestAtom, null);
+  const startCompact = () => {
     if (draftMessage.trim().length > 0 || draftAttachments.length > 0) {
       Dialog.alert(
         gt`Message box not empty`,
@@ -775,6 +774,11 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     }
     pendingCompactSend.current = true;
     onChangeDraftMessage(COMPACT_COMMAND);
+  };
+  const takeCompactRequest = useEffectEvent((request: typeof compactRequest) => {
+    if (request === null || request.threadKey !== composerOwnerKey) return;
+    appAtomRegistry.set(compactRequestAtom, null);
+    startCompact();
   });
   const sendPendingCompact = useEffectEvent((draftText: string) => {
     if (!pendingCompactSend.current || draftText !== COMPACT_COMMAND) return;
@@ -872,21 +876,45 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     </>
   ) : null;
 
+  const modelControlButton = (
+    <ComposerModelControl
+      size={usesLargeControls ? "large" : "regular"}
+      modelOption={currentModelOption}
+      selection={currentModelSelection}
+      provider={selectedProviderStatus?.driver}
+      reportedSelection={props.reportedModelSelection}
+      prompt={draftMessage}
+      surfaceColor={composerPanel}
+      iconOnly={!compactEditor.isExpanded}
+      contextThread={props.selectedThreadDetailRef}
+      onPress={openSettings}
+    />
+  );
   const modelControl = (
     // Only the expanded label can truncate; shrinking the icon-only control clips the icon.
     <View className={compactEditor.isExpanded ? "min-w-0 shrink" : "shrink-0"}>
-      <ComposerModelControl
-        size={usesLargeControls ? "large" : "regular"}
-        modelOption={currentModelOption}
-        selection={currentModelSelection}
-        provider={selectedProviderStatus?.driver}
-        reportedSelection={props.reportedModelSelection}
-        prompt={draftMessage}
-        surfaceColor={composerPanel}
-        iconOnly={!compactEditor.isExpanded}
-        contextThread={props.selectedThreadDetailRef}
-        onPress={openSettings}
-      />
+      {props.selectedThreadDetailRef ? (
+        // Fork (CUSTOM.md): hold the model icon, slide to Compact context, release. A tap still
+        // opens settings.
+        <Menu
+          accessibilityLabel={gt`Thread actions`}
+          shouldOpenOnLongPress
+          actions={[
+            {
+              id: "compact",
+              title: gt`Compact context`,
+              image: "arrow.down.right.and.arrow.up.left",
+            },
+          ]}
+          onPressAction={({ nativeEvent }) => {
+            if (nativeEvent.event === "compact") startCompact();
+          }}
+        >
+          {modelControlButton}
+        </Menu>
+      ) : (
+        modelControlButton
+      )}
     </View>
   );
 
