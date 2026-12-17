@@ -241,8 +241,8 @@ expect "the tarball holds the export under dist/" \
   "dist/_expo/static/js/ios/index.hbc dist/expoConfig.json dist/metadata.json" \
   "$(tar -tzf "$tmp/ota/ota-ios-fp123-0123456789ab.tar.gz" | grep -v '/$' | sort | tr '\n' ' ' | sed 's/ $//')"
 expect "latest-ios.json carries the contract fields" \
-  "fp123 $sha ota-ios-fp123-0123456789ab.tar.gz $(sha256sum "$tmp/ota/ota-ios-fp123-0123456789ab.tar.gz" | cut -d' ' -f1) Z" \
-  "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["runtimeVersion"], d["commit"], d["asset"], d["sha256"], d["createdAt"][-1])' "$tmp/ota/latest-ios.json")"
+  "fp123 $sha ota-ios-fp123-0123456789ab.tar.gz $(sha256sum "$tmp/ota/ota-ios-fp123-0123456789ab.tar.gz" | cut -d' ' -f1) .000Z" \
+  "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["runtimeVersion"], d["commit"], d["asset"], d["sha256"], d["createdAt"][-5:])' "$tmp/ota/latest-ios.json")"
 expect "ota-pack fails without expoConfig.json" \
   "1" "$(status "$script" ota-pack "$tmp/unz" fp123 "$sha" "$tmp/ota-bad")"
 expect "ota-pack fails on a short sha" \

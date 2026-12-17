@@ -68,8 +68,9 @@ jobs:
     needs: test-script
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # Weekly and "Run workflow" runs get their own group, so a push can't cancel a forced build.
     concurrency:
-      group: custom-ios-prepare-${{ github.ref }}
+      group: custom-ios-prepare-${{ github.ref }}-${{ github.event_name == 'push' && 'push' || github.run_id }}
       cancel-in-progress: true
     permissions:
       contents: read
@@ -199,7 +200,7 @@ jobs:
     timeout-minutes: 120
     # A newer push cancels this branch's build; publish has its own group and is never cancelled.
     concurrency:
-      group: custom-ios-sideload-${{ github.ref }}
+      group: custom-ios-sideload-${{ github.ref }}-${{ github.event_name == 'push' && 'push' || github.run_id }}
       cancel-in-progress: true
     permissions:
       contents: read

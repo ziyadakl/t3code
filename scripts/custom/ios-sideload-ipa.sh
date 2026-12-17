@@ -264,7 +264,8 @@ record = {
     "runtimeVersion": runtime,
     "commit": sha,
     "asset": os.path.basename(tarball),
-    "createdAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    # Milliseconds are required: the iPhone client parses only yyyy-MM-dd'T'HH:mm:ss.SSSZ.
+    "createdAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
     "sha256": digest,
 }
 with open(out, "w") as f:
