@@ -243,14 +243,30 @@ jobs:
           echo "- Runner: \`$ImageOS $(uname -m)\`, Xcode: \`$(basename "$xcode")\`" >> "$GITHUB_STEP_SUMMARY"
 
       # Before `pod install`: React Native wires ccache in only when it finds the binary.
+      # ccache's own universal macOS binary, pinned by checksum. `brew install ccache` hung for
+      # over 70 minutes on macos-26-intel (run 49972170859). Without ccache the build still runs,
+      # uncached: React Native wires it in only when `command -v ccache` finds it.
       - name: Install ccache
+        timeout-minutes: 3
+        continue-on-error: true
+        env:
+          CCACHE_VERSION: 4.14.4
+          CCACHE_SHA256: de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72
         run: |
-          command -v ccache >/dev/null || brew install ccache
+          dir="$RUNNER_TEMP/ccache"
+          mkdir -p "$dir"
+          # Written first, so the cache steps work even when the download fails.
           {
-            echo "CCACHE_BINARY=$(command -v ccache)"
+            echo "CCACHE_BINARY=$dir/ccache"
             echo "CCACHE_DIR=$HOME/.ccache"
             echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE"
           } >> "$GITHUB_ENV"
+          curl -fsSL --retry 3 -o "$dir/ccache.tar.gz" \
+            "https://github.com/ccache/ccache/releases/download/v${CCACHE_VERSION}/ccache-${CCACHE_VERSION}-darwin.tar.gz"
+          echo "$CCACHE_SHA256  $dir/ccache.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$dir/ccache.tar.gz" -C "$dir" --strip-components 1
+          "$dir/ccache" --version | head -1
+          echo "$dir" >> "$GITHUB_PATH"
 
       # One entry per native build; a run restores the newest for this Xcode and lockfile.
       - name: Restore the compiler cache
@@ -308,7 +324,7 @@ jobs:
             exit 1
           fi
           scheme="${workspaces[0]%.xcworkspace}"
-          ccache -z
+          if command -v ccache >/dev/null; then ccache -z; fi
           xcodebuild -workspace "${workspaces[0]}" -scheme "$scheme" -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" \
             -showBuildTimingSummary CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
@@ -329,6 +345,10 @@ jobs:
         if: always() && steps.archive.outcome != 'skipped'
         run: |
           sed -n '/Build Timing Summary/,$p' "$XCODEBUILD_LOG" | head -60
+          if ! command -v ccache >/dev/null; then
+            echo "::warning::ccache is not installed; this build ran uncached"
+            exit 0
+          fi
           ccache -s
           read -r hits calls < <(ccache --print-stats | awk '
             $1 ~ /^(direct|preprocessed)_cache_hit$/ { h += $2 }
