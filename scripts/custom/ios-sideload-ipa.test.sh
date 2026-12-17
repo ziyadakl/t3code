@@ -116,6 +116,9 @@ echo "$*" >>"$STUB/calls"
 if [ "$1 $2" = "release view" ]; then [ -e "$STUB/release" ]; exit; fi
 if [ "$1 $2" = "release create" ]; then touch "$STUB/release"; exit 0; fi
 if [ "$1 $2" = "release edit" ]; then exit 0; fi
+if [ "$1 $2" = "release download" ]; then [ -e "$STUB/pointer" ] && cat "$STUB/pointer"; exit; fi
+if [ "$1" = api ] && [[ "$2" == */git/ref/tags/* ]]; then [ -e "$STUB/tag_sha" ] && cat "$STUB/tag_sha"; exit; fi
+if [ "$1" = api ] && [[ "$2" == */compare/* ]]; then [ -e "$STUB/compare" ] && cat "$STUB/compare"; exit; fi
 if [ "$1 $2" = "release upload" ]; then
   id=$(($(cat "$STUB/next_id") + 1)); echo "$id" >"$STUB/next_id"
   echo "$id" >"$STUB/assets/$(basename "$4")"; exit 0
@@ -271,6 +274,27 @@ expect "and keeps only the newest OTA_KEEP tarballs, the new one included" \
   "$(assets)"
 expect "ota-publish fails on a directory without a tarball" \
   "1" "$(PATH="$tmp/bin:$PATH" GH_REPO=owner/repo GITHUB_SHA="$sha" status "$script" ota-publish ios-ota "$tmp/dist")"
+
+# A manual or weekly run that finishes after a newer push must not roll the phone back.
+new_stub yes 0
+rm "$STUB/assets/T3Code-sideload.ipa"
+echo 9 >"$STUB/assets/latest-ios.json"
+printf '{"commit": "newer0000"}' >"$STUB/pointer"
+echo behind >"$STUB/compare"
+expect "ota-publish skips when the live update is from a newer commit" "0" "$(ota_publish)"
+expect "and changes nothing on the release" "latest-ios.json=9 " "$(assets)"
+echo ahead >"$STUB/compare"
+expect "ota-publish publishes when this run is newer" "0" "$(ota_publish)"
+expect "and swaps in its pointer" "latest-ios.json=102 ota-ios-fp123-0123456789ab.tar.gz=101 " "$(assets)"
+
+new_stub yes 0
+echo newer0000 >"$STUB/tag_sha"
+echo behind >"$STUB/compare"
+expect "publish skips when the live build is from a newer commit" "0" "$(publish)"
+expect "and keeps the live build" "T3Code-sideload.ipa=7 " "$(assets)"
+echo diverged >"$STUB/compare"
+expect "publish goes ahead when history diverged" "0" "$(publish)"
+expect "and swaps in the new build" "T3Code-sideload.ipa=101 " "$(assets)"
 
 expect "an unknown command fails" "2" "$(status "$script" frobnicate)"
 

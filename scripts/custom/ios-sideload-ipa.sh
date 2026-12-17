@@ -186,12 +186,27 @@ swap_asset() {
   if [ -n "$old_id" ]; then retry delete_asset "$old_id" || echo "warning: $prev left on $tag" >&2; fi
 }
 
+# behind_live <live commit>: true when this run's commit is older than the one already
+# published, so publishing would roll the phone back. A manual or weekly run can finish
+# after a newer push. Unknown (nothing live, an API error, diverged history) means publish.
+behind_live() {
+  local live="$1" status
+  if [ -z "$live" ] || [ "$live" = "$GITHUB_SHA" ]; then return 1; fi
+  status="$(gh api "repos/${GH_REPO}/compare/${live}...${GITHUB_SHA}" --jq .status 2>/dev/null)" || return 1
+  [ "$status" = behind ]
+}
+
 publish() {
-  local tag="$1" ipa="$2" runtime="${3:-}" notes staging
+  local tag="$1" ipa="$2" runtime="${3:-}" notes staging live
   : "${GH_REPO:?GH_REPO is required}" "${GITHUB_SHA:?GITHUB_SHA is required}"
   if [ ! -f "$ipa" ]; then
     echo "error: no ipa at $ipa" >&2
     return 1
+  fi
+  live="$(gh api "repos/${GH_REPO}/git/ref/tags/${tag}" --jq .object.sha 2>/dev/null || true)"
+  if behind_live "$live"; then
+    echo "skipped: $tag already holds $live, which is newer than $GITHUB_SHA" >&2
+    return 0
   fi
   notes="Unsigned build for SideStore (Personal Team). Last built from ${GITHUB_REF_NAME:-?} at ${GITHUB_SHA}."
   if [ -n "$runtime" ]; then notes="$notes Runtime version: ${runtime}."; fi
@@ -276,7 +291,7 @@ PY
 }
 
 ota_publish() {
-  local tag="$1" dir="$2" keep="${OTA_KEEP:-10}" tarballs name old
+  local tag="$1" dir="$2" keep="${OTA_KEEP:-10}" tarballs name old live
   : "${GH_REPO:?GH_REPO is required}" "${GITHUB_SHA:?GITHUB_SHA is required}"
   shopt -s nullglob
   tarballs=("$dir"/ota-ios-*.tar.gz)
@@ -286,6 +301,12 @@ ota_publish() {
     return 1
   fi
   name="$(basename "${tarballs[0]}")"
+  live="$(gh release download "$tag" -p latest-ios.json -O - 2>/dev/null |
+    python3 -I -c 'import json,sys; print(json.load(sys.stdin).get("commit", ""))' 2>/dev/null || true)"
+  if behind_live "$live"; then
+    echo "skipped: latest-ios.json on $tag already names $live, which is newer than $GITHUB_SHA" >&2
+    return 0
+  fi
   if ! gh release view "$tag" >/dev/null 2>&1; then
     gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "iOS over-the-air updates" \
       --notes "JavaScript updates for the sideload app; latest-ios.json names the newest." >/dev/null
