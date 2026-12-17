@@ -1,3 +1,4 @@
+import type { PressableProps } from "react-native";
 import type { ModelSelection, ProviderDriverKind, ScopedThreadRef } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import {
@@ -24,6 +25,9 @@ export function ComposerModelControl(props: {
   /** Fork: the thread whose context window rings the icon (CUSTOM.md). */
   readonly contextThread?: ScopedThreadRef | null;
   readonly onPress: () => void;
+  /** Fork: forwarded for the long-press Compact menu (CUSTOM.md). */
+  readonly onLongPress?: PressableProps["onLongPress"];
+  readonly onTouchStart?: PressableProps["onTouchStart"];
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -130,6 +134,8 @@ export function ComposerModelControl(props: {
       }
       maxWidth="100%"
       onPress={props.onPress}
+      onLongPress={props.onLongPress}
+      onTouchStart={props.onTouchStart}
     />
   );
 }
