@@ -38,6 +38,19 @@ if (
   );
 }
 
+// Fork (CUSTOM.md): the sideload build takes over-the-air updates from the owner's own server.
+// The runtime version is the iOS fingerprint CI computes on Linux. A string runtimeVersion is
+// left out of the fingerprint (balanced preset), so any value here keeps the fingerprint stable.
+const personalTeamUpdatesUrl = isIosPersonalTeamBuild
+  ? repoEnv.T3CODE_IOS_UPDATES_URL?.trim() || undefined
+  : undefined;
+const personalTeamRuntimeVersion = repoEnv.T3CODE_IOS_RUNTIME_VERSION?.trim();
+if (personalTeamUpdatesUrl && !personalTeamRuntimeVersion) {
+  throw new Error(
+    "T3CODE_IOS_RUNTIME_VERSION must be set when T3CODE_IOS_UPDATES_URL is set for a Personal Team build.",
+  );
+}
+
 const DEVELOPMENT_ASSETS = {
   appIcon: fromRepoRoot(BRAND_ASSET_PATHS.developmentIosIconPng),
   iosIcon: fromRepoRoot(BRAND_ASSET_PATHS.developmentIconComposerProject),
@@ -242,16 +255,19 @@ const config: ExpoConfig = {
   platforms: ["ios", "android"],
   scheme: variant.scheme,
   version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.6.2",
-  runtimeVersion: {
-    // Skip costly fingerprinting on dev launches; preview and production OTAs require matching native projects.
-    policy: runtimeVersionPolicy,
-  },
+  runtimeVersion:
+    personalTeamUpdatesUrl && personalTeamRuntimeVersion
+      ? personalTeamRuntimeVersion
+      : {
+          // Skip costly fingerprinting on dev launches; preview and production OTAs require matching native projects.
+          policy: runtimeVersionPolicy,
+        },
   orientation: "portrait",
   icon: variant.assets.appIcon,
   userInterfaceStyle: "automatic",
   updates: {
-    enabled: repoEnv.T3CODE_MOBILE_UPDATES_ENABLED !== "0",
-    url: "https://u.expo.dev/d763fcb8-d37c-41ea-a773-b54a0ab4a454",
+    enabled: personalTeamUpdatesUrl ? true : repoEnv.T3CODE_MOBILE_UPDATES_ENABLED !== "0",
+    url: personalTeamUpdatesUrl ?? "https://u.expo.dev/d763fcb8-d37c-41ea-a773-b54a0ab4a454",
     checkAutomatically: "ON_LOAD",
     fallbackToCacheTimeout: 0,
   },
@@ -466,6 +482,8 @@ const config: ExpoConfig = {
         },
         ios: {
           deploymentTarget: "18.0",
+          // Fork (CUSTOM.md): the sideload CI build caches C, C++ and Objective-C compiles.
+          ...(isIosPersonalTeamBuild ? { ccacheEnabled: true } : {}),
           // AppCheckCore 11.3+ includes Swift and needs module maps for these Objective-C dependencies.
           extraPods: [
             { name: "GoogleUtilities", modular_headers: true },

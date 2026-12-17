@@ -2,6 +2,8 @@
 # Tests for ios-sideload-ipa.sh. Runs on Linux, no Xcode needed: it fakes the archive and
 # the prebuild output. Run: bash scripts/custom/ios-sideload-ipa.test.sh
 set -uo pipefail
+# Byte order for every sort and glob, whatever the machine's locale.
+export LC_ALL=C
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 script="$here/ios-sideload-ipa.sh"
@@ -134,6 +136,12 @@ if [ "$1" = api ] && [ "$2" = -X ]; then
       mv "$file" "$STUB/assets/$name"; exit 0 ;;
   esac
 fi
+if [ "$1" = api ] && [[ "$4" == *startswith* ]]; then # list: "<created_at> <id> <name>"
+  for f in "$STUB"/assets/ota-ios-*; do
+    [ -e "$f" ] && printf '2026-12-17T00:00:%03dZ %s %s\n' "$(cat "$f")" "$(cat "$f")" "${f##*/}"
+  done
+  exit 0
+fi
 if [ "$1" = api ]; then # asset id lookup: --jq '.assets[] | select(.name == "X") | .id'
   name="$(printf '%s' "$4" | sed -n 's/.*name == "\([^"]*\)".*/\1/p')"
   [ -e "$STUB/assets/$name" ] && cat "$STUB/assets/$name"
@@ -185,6 +193,84 @@ echo 55 >"$STUB/assets/T3Code-sideload.next.ipa"
 echo 56 >"$STUB/assets/T3Code-sideload.prev.ipa"
 expect "publish clears leftovers of a failed run first" "0" "$(publish)"
 expect "and ends with only the new build" "T3Code-sideload.ipa=101 " "$(assets)"
+
+publish_rv() { # publish with a runtime version
+  PATH="$tmp/bin:$PATH" GH_REPO=owner/repo GITHUB_SHA=abc123 GITHUB_REF_NAME=custom-v2 \
+    GITHUB_STEP_SUMMARY="$STUB/summary" RETRY_DELAY=0 \
+    "$script" publish ios-sideload-latest "$tmp/T3Code-sideload.ipa" "$1" >/dev/null 2>&1
+  echo "$?"
+}
+new_stub yes 0
+echo 8 >"$STUB/assets/runtime-version.txt"
+expect "publish with a runtime version succeeds" "0" "$(publish_rv fp123)"
+expect "and records the runtime version beside the new build" \
+  "T3Code-sideload.ipa=101 runtime-version.txt=102 " "$(assets)"
+
+new_stub yes 9
+echo 8 >"$STUB/assets/runtime-version.txt"
+expect "a failed build swap does not record the new runtime version" "1" "$(publish_rv fp123)"
+expect "and keeps the old record" "8" "$(cat "$STUB/assets/runtime-version.txt")"
+
+# --- native-needed ---
+printf 'fp123\n' >"$tmp/recorded.txt"
+expect "native-needed is false when the recorded runtime version matches" \
+  "false" "$("$script" native-needed fp123 "$tmp/recorded.txt" false 2>/dev/null)"
+expect "native-needed is true when it differs" \
+  "true" "$("$script" native-needed fp456 "$tmp/recorded.txt" false 2>/dev/null)"
+expect "native-needed is true when nothing is recorded" \
+  "true" "$("$script" native-needed fp123 "$tmp/none.txt" false 2>/dev/null)"
+: >"$tmp/empty.txt"
+expect "native-needed is true when the record is empty" \
+  "true" "$("$script" native-needed fp123 "$tmp/empty.txt" false 2>/dev/null)"
+expect "native-needed is true when forced" \
+  "true" "$("$script" native-needed fp123 "$tmp/recorded.txt" true 2>/dev/null)"
+expect "native-needed fails on an empty runtime version" \
+  "1" "$(status "$script" native-needed "" "$tmp/recorded.txt" false)"
+
+# --- ota-pack ---
+sha=0123456789abcdef0123456789abcdef01234567
+mkdir -p "$tmp/dist/_expo/static/js/ios" "$tmp/dist/assets"
+printf '{"version":0}' >"$tmp/dist/metadata.json"
+printf '{"name":"T3"}' >"$tmp/dist/expoConfig.json"
+printf 'hbc' >"$tmp/dist/_expo/static/js/ios/index.hbc"
+expect "ota-pack succeeds on an export" \
+  "0" "$(status "$script" ota-pack "$tmp/dist" fp123 "$sha" "$tmp/ota")"
+expect "ota-pack names the tarball by runtime version and short sha" \
+  "latest-ios.json ota-ios-fp123-0123456789ab.tar.gz" "$(cd "$tmp/ota" && echo *)"
+expect "the tarball holds the export at its root" \
+  "./_expo/static/js/ios/index.hbc ./expoConfig.json ./metadata.json" \
+  "$(tar -tzf "$tmp/ota/ota-ios-fp123-0123456789ab.tar.gz" | grep -v '/$' | sort | tr '\n' ' ' | sed 's/ $//')"
+expect "latest-ios.json carries the contract fields" \
+  "fp123 $sha ota-ios-fp123-0123456789ab.tar.gz $(sha256sum "$tmp/ota/ota-ios-fp123-0123456789ab.tar.gz" | cut -d' ' -f1) Z" \
+  "$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["runtimeVersion"], d["commit"], d["asset"], d["sha256"], d["createdAt"][-1])' "$tmp/ota/latest-ios.json")"
+expect "ota-pack fails without expoConfig.json" \
+  "1" "$(status "$script" ota-pack "$tmp/unz" fp123 "$sha" "$tmp/ota-bad")"
+expect "ota-pack fails on a short sha" \
+  "1" "$(status "$script" ota-pack "$tmp/dist" fp123 abc123 "$tmp/ota-bad")"
+expect "ota-pack fails on an unsafe runtime version" \
+  "1" "$(status "$script" ota-pack "$tmp/dist" "../x" "$sha" "$tmp/ota-bad")"
+
+# --- ota-publish ---
+ota_publish() {
+  PATH="$tmp/bin:$PATH" GH_REPO=owner/repo GITHUB_SHA="$sha" GITHUB_STEP_SUMMARY="$STUB/summary" \
+    RETRY_DELAY=0 OTA_KEEP=3 "$script" ota-publish ios-ota "$tmp/ota" >/dev/null 2>&1
+  echo "$?"
+}
+new_stub no 0
+expect "ota-publish creates the release when there is none" "0" "$(ota_publish)"
+expect "with the tarball and latest-ios.json" \
+  "latest-ios.json=102 ota-ios-fp123-0123456789ab.tar.gz=101 " "$(assets)"
+
+new_stub yes 0
+rm "$STUB/assets/T3Code-sideload.ipa"
+for i in 11 12 13 14; do echo "$i" >"$STUB/assets/ota-ios-old-$i.tar.gz"; done
+echo 9 >"$STUB/assets/latest-ios.json"
+expect "ota-publish on an existing release succeeds" "0" "$(ota_publish)"
+expect "and keeps only the newest OTA_KEEP tarballs, the new one included" \
+  "latest-ios.json=102 ota-ios-fp123-0123456789ab.tar.gz=101 ota-ios-old-13.tar.gz=13 ota-ios-old-14.tar.gz=14 " \
+  "$(assets)"
+expect "ota-publish fails on a directory without a tarball" \
+  "1" "$(PATH="$tmp/bin:$PATH" GH_REPO=owner/repo GITHUB_SHA="$sha" status "$script" ota-publish ios-ota "$tmp/dist")"
 
 expect "an unknown command fails" "2" "$(status "$script" frobnicate)"
 
