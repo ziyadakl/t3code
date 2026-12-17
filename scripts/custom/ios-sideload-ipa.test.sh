@@ -237,8 +237,8 @@ expect "ota-pack succeeds on an export" \
   "0" "$(status "$script" ota-pack "$tmp/dist" fp123 "$sha" "$tmp/ota")"
 expect "ota-pack names the tarball by runtime version and short sha" \
   "latest-ios.json ota-ios-fp123-0123456789ab.tar.gz" "$(cd "$tmp/ota" && echo *)"
-expect "the tarball holds the export at its root" \
-  "./_expo/static/js/ios/index.hbc ./expoConfig.json ./metadata.json" \
+expect "the tarball holds the export under dist/" \
+  "dist/_expo/static/js/ios/index.hbc dist/expoConfig.json dist/metadata.json" \
   "$(tar -tzf "$tmp/ota/ota-ios-fp123-0123456789ab.tar.gz" | grep -v '/$' | sort | tr '\n' ' ' | sed 's/ $//')"
 expect "latest-ios.json carries the contract fields" \
   "fp123 $sha ota-ios-fp123-0123456789ab.tar.gz $(sha256sum "$tmp/ota/ota-ios-fp123-0123456789ab.tar.gz" | cut -d' ' -f1) Z" \

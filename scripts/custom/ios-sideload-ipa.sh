@@ -20,7 +20,7 @@
 #       print true when the native app must be rebuilt: forced, nothing recorded, or the
 #       recorded runtime version differs; false otherwise. The reason goes to stderr
 #   ios-sideload-ipa.sh ota-pack <dist dir> <runtime version> <commit sha> <out dir>
-#       tar the `expo export` output (metadata.json and expoConfig.json at the root) as
+#       tar the `expo export` output under dist/ (dist/metadata.json, dist/expoConfig.json) as
 #       ota-ios-<runtime>-<sha12>.tar.gz and write latest-ios.json beside it
 #   ios-sideload-ipa.sh ota-publish <tag> <dir from ota-pack>
 #       upload the tarball to the pre-release <tag> (created if missing), swap its
@@ -253,7 +253,8 @@ ota_pack() {
   fi
   name="ota-ios-${runtime}-${sha:0:12}.tar.gz"
   mkdir -p "$out"
-  tar -czf "$out/$name" -C "$dist" .
+  # The update server (tokenmaxxing tools/t3_ota) unpacks only entries under dist/.
+  tar -czf "$out/$name" -C "$dist" --transform 's,^\./,dist/,;s,^\.$,dist,' .
   python3 -I - "$out/$name" "$runtime" "$sha" "$out/latest-ios.json" <<'PY'
 import datetime, hashlib, json, os, sys
 tarball, runtime, sha, out = sys.argv[1:5]
