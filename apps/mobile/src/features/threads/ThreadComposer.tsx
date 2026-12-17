@@ -765,7 +765,8 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const compactRequest = useAtomValue(compactRequestAtom);
   const pendingCompactSend = useRef(false);
   const startCompact = () => {
-    if (draftMessage.trim().length > 0 || draftAttachments.length > 0) {
+    // A queued-message edit owns the box; /compact there would rewrite that message.
+    if (queuedEdit !== null || draftMessage.trim().length > 0 || draftAttachments.length > 0) {
       Dialog.alert(
         gt`Message box not empty`,
         gt`Send or clear your message first, then tap Compact context again.`,
