@@ -34,7 +34,7 @@ native_rest='|^package\.json$|^\.github/workflows/ci\.yml$|^\.github/scripts/ci-
 # change Upstream makes to it fails the check instead of leaving native_pattern stale.
 native_rule_matches() { # native_rule_matches <ci-changes.cjs>
   local js
-  js="$(sed -n '/^const MOBILE_NATIVE =$/{n;p;}' "$1" | sed -E 's#^[[:space:]]*/##; s#/;[[:space:]]*$##; s#\\/#/#g')"
+  js="$(sed -n '/^const MOBILE_NATIVE =$/{n;p;}' "$1" | sed -E 's#^[[:space:]]*/##; s#/[a-z]*;[[:space:]]*$##; s#\\/#/#g')"
   [ "$js" = "$native_pattern$native_rest" ]
 }
 
