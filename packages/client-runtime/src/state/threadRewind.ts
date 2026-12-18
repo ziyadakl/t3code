@@ -1,40 +1,13 @@
 /**
- * The rewind menu's atoms: the `rewind` thread command and the code-restore
- * preview query. Fork feature (docs/adr/0003-fork-features-in-own-files.md);
- * `threadCommands.ts` and `orchestration.ts` each spread one builder.
+ * The rewind menu's code-restore preview query. Fork feature
+ * (docs/adr/0003-fork-features-in-own-files.md); `orchestration.ts` spreads it.
+ * The `rewind` thread command is one `threadCommand` line in `threadCommands.ts`.
  */
-import { ORCHESTRATION_V2_WS_METHODS, type EnvironmentId } from "@t3tools/contracts";
-import type * as SecureRandom from "effect/crypto/SecureRandom";
+import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts";
 import type { Atom } from "effect/reactivity";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
-import { type RewindThreadInput, rewindThread } from "../operations/threadRewind.ts";
-import {
-  type AtomCommandConcurrency,
-  type AtomCommandScheduler,
-  createEnvironmentCommand,
-  createEnvironmentRpcQueryAtomFamily,
-} from "./runtime.ts";
-
-export function threadRewindCommandAtoms<R, E>(
-  runtime: Atom.AtomRuntime<EnvironmentRegistry | SecureRandom.SecureRandom | R, E>,
-  options: {
-    readonly scheduler: AtomCommandScheduler;
-    readonly concurrency: AtomCommandConcurrency<{
-      readonly environmentId: EnvironmentId;
-      readonly input: RewindThreadInput;
-    }>;
-  },
-) {
-  return {
-    rewind: createEnvironmentCommand(runtime, {
-      label: "environment-data:commands:thread:rewind",
-      execute: (input: RewindThreadInput) => rewindThread(input),
-      scheduler: options.scheduler,
-      concurrency: options.concurrency,
-    }),
-  };
-}
+import { createEnvironmentRpcQueryAtomFamily } from "./runtime.ts";
 
 export function threadRewindQueryAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,

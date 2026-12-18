@@ -86,6 +86,7 @@ export function ComposerModelControl(props: {
                 provider={props.modelOption?.providerDriver}
                 displayName={badge.displayName}
                 accentColor={badge.accentColor}
+                badgeText={badge.initials}
                 showBadge
                 // In the ring, corner keeps the logo centred; without it, upstream's inline tab.
                 badgePlacement={contextMeter.view.kind === "visible" ? "corner" : "inline"}

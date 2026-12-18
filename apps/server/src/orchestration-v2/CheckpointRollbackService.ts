@@ -494,7 +494,9 @@ export const layer: Layer.Layer<
         // hold until its Git timeout. Still before this effect ends, so the next turn's baseline
         // is taken after them.
         for (const scope of source.scopes) {
-          const staleRefs = staleCheckpoints.filter((candidate) => candidate.scopeId === scope.id);
+          const staleRefs = staleCheckpoints.filter(
+            (candidate) => candidate.scopeId === scope.id && candidate.status !== "missing",
+          );
           if (staleRefs.length > 0) {
             yield* checkpoints.deleteStaleRefs({ scope, checkpoints: staleRefs }).pipe(
               Effect.catch((cause) =>
@@ -734,6 +736,7 @@ export const layer: Layer.Layer<
             (candidate) =>
               candidate.scopeId === repository.id &&
               candidate.ordinalWithinScope > targetOrdinal &&
+              candidate.status !== "stale" &&
               (candidate.status === "ready" || candidate.runId !== null),
           ),
       );

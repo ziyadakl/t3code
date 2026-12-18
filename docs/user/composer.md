@@ -173,6 +173,8 @@ If you stop the agent or the server restarts, queued messages pause in order. Cl
 
 Type `/` for commands or `$` for skills from the selected environment and provider.
 
+Type `:skill-name` to use the same skill picker as a text expander on web, desktop, or mobile. Choosing a local skill inserts its instructions into your draft, without the YAML metadata. Edit or remove the text before sending; the skill file stays available for reuse. Unreadable or truncated files leave your draft unchanged. Remote-only skills still use `$` invocation.
+
 - Skills also appear in the `/` menu unless you disable **Settings → Chat → Show skills in slash menu** (under Advanced).
 - Provider commands must start the message; T3 Code commands (like `/model`) and `$` skills work on any line. With Claude, a typed skill such as `/review` or a plugin skill such as `/plugin:skill` also runs from anywhere in the message.
 - `/compact` reduces context usage when supported by the provider. With Claude and Pi you can add what the summary should focus on, for example `/compact keep the auth rewrite`; other providers compact without it.
