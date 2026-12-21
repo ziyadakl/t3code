@@ -336,6 +336,24 @@ describe("ScheduledTasksSettings", () => {
     );
   });
 
+  it("groups one machine's tasks into Active and a folded Paused", async () => {
+    setup();
+    state.tasks = [
+      task,
+      { ...task, id: ScheduledTaskId.make("paused"), title: "Old cleanup", enabled: false },
+    ];
+    await using screen = await render(<ScheduledTasksSettings />);
+    await openTaskList();
+    const active = screen.getByRole("region", { name: "Active" });
+    await expect.element(active.getByText("Review issues", { exact: true })).toBeVisible();
+    await expect.element(active.getByText("Laptop", { exact: true })).toBeVisible();
+    const paused = screen.getByRole("button", { name: /^Paused/ });
+    await expect.element(paused).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("Old cleanup", { exact: true }).query()).toBeNull();
+    await userEvent.click(paused);
+    await expect.element(screen.getByText("Old cleanup", { exact: true })).toBeVisible();
+  });
+
   it("cancels a rename with Escape", async () => {
     setup();
     await using screen = await render(<ScheduledTasksSettings />);

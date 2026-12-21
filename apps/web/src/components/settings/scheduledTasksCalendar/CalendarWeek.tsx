@@ -336,9 +336,15 @@ export function CalendarWeek({
       )}
     >
       <div className="flex items-center gap-1 py-3 pr-2 pl-4">
-        <Button size="sm" variant="outline" className="mr-2" onClick={onZoomOut}>
+        <Button
+          size={compact ? "icon-sm" : "sm"}
+          variant="outline"
+          className="mr-2"
+          aria-label={gt`Back to overview`}
+          onClick={onZoomOut}
+        >
           <ChevronLeftIcon />
-          <T>Back to overview</T>
+          {!compact && gt`Back to overview`}
         </Button>
         <h2 className="min-w-0 flex-1 truncate text-base font-semibold tracking-tight tabular-nums sm:text-lg">
           {title.main}

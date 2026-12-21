@@ -636,22 +636,92 @@ function ScheduledTaskEnvironmentList({
 
   const empty = populated.length === 0 && loaded.length > 0 && !loading;
   const hiddenBySelection = loaded.some((state) => state.hasAnyTask);
-  // Owner 2026-12-20: "the enabled and disabled ones need to be grouped". Active first, paused
-  // below, each group keeps its machine cards.
+  return (
+    <>
+      <ScheduledTaskGroups
+        machines={populated.map(({ environment, tasks, timeZone }) => ({
+          environment,
+          tasks: tasks ?? [],
+          timeZone,
+        }))}
+        onEdit={onEdit}
+      />
+      <SettingsGroup className="empty:hidden">
+        {taskId && linkedState?.tasks && linkedState.error === null && !linkedTask ? (
+          <SettingsRow
+            title={gt`Task unavailable`}
+            description={gt`This task was deleted or belongs to a different project. Check your project filter.`}
+            role="status"
+          />
+        ) : null}
+        {placeholder ? <ScheduledTaskRowsSkeleton /> : null}
+        {empty ? (
+          <SettingsRow
+            title={gt`No scheduled tasks`}
+            description={gt`No tasks match this environment and project selection.`}
+          />
+        ) : null}
+        {Object.entries(summaries).map(([label, entries]) => {
+          if (entries.length === 0) return null;
+          const summary = messages(
+            SCOPE_SUMMARY_TEMPLATES[label]?.({ environments: entries.join(", ") }) ?? label,
+          );
+          return (
+            <SharedTooltipTrigger
+              key={label}
+              render={
+                <p
+                  className="truncate px-3 py-2.5 text-xs text-muted-foreground sm:px-4"
+                  role="status"
+                />
+              }
+              label={summary}
+            >
+              {summary}
+            </SharedTooltipTrigger>
+          );
+        })}
+      </SettingsGroup>
+      {empty && !hiddenBySelection && onUseTemplate ? (
+        <ScheduledTaskTemplates onUseTemplate={onUseTemplate} />
+      ) : null}
+      {empty && !hiddenBySelection ? <ScheduledTaskRunTiles /> : null}
+    </>
+  );
+}
+
+interface ScheduledTaskMachine {
+  readonly environment: EnvironmentPresentation;
+  readonly tasks: ReadonlyArray<ScheduledTask>;
+  readonly timeZone: string | undefined;
+}
+
+// Owner 2026-12-20: "the enabled and disabled ones need to be grouped". Active first, paused
+// below, each group keeps one card per machine, however many machines are in scope.
+function ScheduledTaskGroups({
+  machines,
+  onEdit,
+}: {
+  readonly machines: ReadonlyArray<ScheduledTaskMachine>;
+  readonly onEdit: (environmentId: EnvironmentId, task: ScheduledTask) => void;
+}) {
+  const gt = useGT();
+  const messages = useMessages();
+  const { environments } = useSettingsScope();
   const taskGroups = [
     { key: "active", title: gt`Active`, keep: (task: ScheduledTask) => task.enabled },
     { key: "paused", title: gt`Paused`, keep: (task: ScheduledTask) => !task.enabled },
   ]
     .map((group) => ({
       ...group,
-      machines: populated
+      machines: machines
         .map((state) => ({ ...state, tasks: state.tasks?.filter(group.keep) ?? [] }))
         .filter((state) => state.tasks.length > 0),
     }))
     .filter((group) => group.machines.length > 0);
-  const renderMachineCards = (machines: (typeof taskGroups)[number]["machines"]) => (
+  const renderMachineCards = (cards: (typeof taskGroups)[number]["machines"]) => (
     <div className="space-y-4">
-      {machines.map(({ environment, tasks, timeZone }) => {
+      {cards.map(({ environment, tasks, timeZone }) => {
         const { primary, secondary } = settingsScopeEnvironmentLabels(environment, environments);
         const status = connectionStatusTitle(environment.connection, messages);
         return (
@@ -722,46 +792,6 @@ function ScheduledTaskEnvironmentList({
           </section>
         );
       })}
-      <SettingsGroup className="empty:hidden">
-        {taskId && linkedState?.tasks && linkedState.error === null && !linkedTask ? (
-          <SettingsRow
-            title={gt`Task unavailable`}
-            description={gt`This task was deleted or belongs to a different project. Check your project filter.`}
-            role="status"
-          />
-        ) : null}
-        {placeholder ? <ScheduledTaskRowsSkeleton /> : null}
-        {empty ? (
-          <SettingsRow
-            title={gt`No scheduled tasks`}
-            description={gt`No tasks match this environment and project selection.`}
-          />
-        ) : null}
-        {Object.entries(summaries).map(([label, entries]) => {
-          if (entries.length === 0) return null;
-          const summary = messages(
-            SCOPE_SUMMARY_TEMPLATES[label]?.({ environments: entries.join(", ") }) ?? label,
-          );
-          return (
-            <SharedTooltipTrigger
-              key={label}
-              render={
-                <p
-                  className="truncate px-3 py-2.5 text-xs text-muted-foreground sm:px-4"
-                  role="status"
-                />
-              }
-              label={summary}
-            >
-              {summary}
-            </SharedTooltipTrigger>
-          );
-        })}
-      </SettingsGroup>
-      {empty && !hiddenBySelection && onUseTemplate ? (
-        <ScheduledTaskTemplates onUseTemplate={onUseTemplate} />
-      ) : null}
-      {empty && !hiddenBySelection ? <ScheduledTaskRunTiles /> : null}
     </>
   );
 }
@@ -813,9 +843,11 @@ function ScheduledTaskEnvironmentSection({
   );
   const hasAnyTask = (tasksQuery.data?.tasks.length ?? 0) > 0;
   const linkedTask = tasks?.find((task) => task.id === taskId);
+  const grouped = connected && !tasksQuery.error && tasks !== undefined && tasks.length > 0;
   return (
     <>
       <SettingsSection
+        className={grouped && (!taskId || linkedTask) ? "hidden" : undefined}
         title={environment.label}
         hideTitle
         icon={
@@ -855,20 +887,16 @@ function ScheduledTaskEnvironmentSection({
                 title={gt`No scheduled tasks yet`}
                 description={gt`A task runs a prompt on a schedule, in a project checkout or a new worktree, and shows up in the sidebar as a thread when it runs.`}
               />
-            ) : (
-              tasks.map((task) => (
-                <ScheduledTaskRow
-                  key={task.id}
-                  environmentId={environment.environmentId}
-                  task={task}
-                  timeZone={tasksQuery.data?.timeZone}
-                  onEdit={() => onEdit(environment.environmentId, task)}
-                />
-              ))
-            )}
+            ) : null}
           </>
         )}
       </SettingsSection>
+      {grouped ? (
+        <ScheduledTaskGroups
+          machines={[{ environment, tasks, timeZone: tasksQuery.data?.timeZone }]}
+          onEdit={onEdit}
+        />
+      ) : null}
       {connected && !tasksQuery.error && tasks?.length === 0 && !hasAnyTask && onUseTemplate ? (
         <ScheduledTaskTemplates onUseTemplate={onUseTemplate} />
       ) : null}
