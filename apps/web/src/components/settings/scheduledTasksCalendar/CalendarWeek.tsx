@@ -41,9 +41,9 @@ import {
   isTimedSchedule,
   movedSchedule,
   nextRun,
-  occurrencesBetween,
   type TaskColor,
   taskColorVar,
+  taskOccurrences,
 } from "./calendarData";
 import { addDays, type CalendarFormat, startOfDay, useCalendarFormat } from "./calendarFormat";
 
@@ -165,9 +165,11 @@ function dropTarget(
 /** Runs whose blocks (tail included) overlap share the column side by side, like Google Calendar. */
 function placeRuns(timed: readonly CalendarTask[], fromMs: number, days: number): Placed[] {
   const raw = timed.flatMap((task) =>
-    occurrencesBetween(task.schedule, new Date(fromMs), new Date(fromMs + days * DAY_MS)).map(
-      (at) => ({ task, at, day: Math.floor((startOfDay(at).getTime() - fromMs) / DAY_MS) }),
-    ),
+    taskOccurrences(task, new Date(fromMs), new Date(fromMs + days * DAY_MS)).map((at) => ({
+      task,
+      at,
+      day: Math.floor((startOfDay(at).getTime() - fromMs) / DAY_MS),
+    })),
   );
   const out: Placed[] = [];
   for (let day = 0; day < days; day += 1) {
@@ -275,11 +277,9 @@ export function CalendarWeek({
 
   // Runs from the day before and after count too, so a late run spilling past midnight is caught.
   const nearbyRuns = timed.flatMap((task) =>
-    occurrencesBetween(
-      task.schedule,
-      new Date(fromMs - DAY_MS),
-      new Date(fromMs + (days + 1) * DAY_MS),
-    ).map((at) => ({ task, at })),
+    taskOccurrences(task, new Date(fromMs - DAY_MS), new Date(fromMs + (days + 1) * DAY_MS)).map(
+      (at) => ({ task, at }),
+    ),
   );
   const segments = buildSegments(activeHours, showAll, rowPx);
   const last = segments[segments.length - 1];

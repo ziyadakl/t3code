@@ -18,8 +18,8 @@ import {
   type CalendarTask,
   isTimedSchedule,
   nextRun,
-  occurrencesBetween,
   taskColorVar,
+  taskOccurrences,
 } from "./calendarData";
 import {
   addDays,
@@ -59,7 +59,8 @@ function describeLastRun(task: CalendarTask, format: CalendarFormat): string {
 
 /** A clock task with no weekday filter would dot every cell of the month. */
 function runsEveryDay(task: CalendarTask): boolean {
-  return task.schedule.type === "fixed_time" && !task.schedule.weekdays;
+  const { schedule } = task;
+  return schedule.type === "fixed_time" && (schedule.weekdays ?? []).length === 0;
 }
 
 interface Run {
@@ -75,7 +76,7 @@ function runsBetween(
 ): Run[] {
   return tasks
     .filter((task) => task.enabled && include(task))
-    .flatMap((task) => occurrencesBetween(task.schedule, from, to).map((at) => ({ task, at })))
+    .flatMap((task) => taskOccurrences(task, from, to).map((at) => ({ task, at })))
     .toSorted((a, b) => a.at.getTime() - b.at.getTime());
 }
 
@@ -88,6 +89,10 @@ function monthGrid(monthStart: Date) {
     cellCount: Math.ceil((lead + daysInMonth) / 7) * 7,
   };
 }
+
+const MAX_LISTED_INTERVAL_RUNS = 24;
+/** Past this many runs a day the timeline is a solid line, not a dot per run. */
+const MAX_DRAWN_TICKS = 48;
 
 const tileClass = "rounded-2xl border border-border bg-card";
 const tileTitleClass = "font-medium text-sm";
@@ -398,7 +403,20 @@ function AgendaTile({
   const gt = useGT();
   const format = useCalendarFormat();
   // Interval runs are listed too: on a single day they are real, countable events.
-  const runs = runsBetween(tasks, day, addDays(day, 1), (task) => task.schedule.type !== "webhook");
+  const dayEnd = addDays(day, 1);
+  // An interval that runs more often than this is named once instead of listed run by run.
+  const frequent = tasks.filter(
+    (task) =>
+      task.enabled &&
+      task.schedule.type === "interval" &&
+      taskOccurrences(task, day, dayEnd).length > MAX_LISTED_INTERVAL_RUNS,
+  );
+  const runs = runsBetween(
+    tasks,
+    day,
+    dayEnd,
+    (task) => task.schedule.type !== "webhook" && !frequent.includes(task),
+  );
   const isToday = sameDay(day, now);
   const nowIndex = isToday ? runs.findIndex((run) => run.at > now) : -1;
   const nowAt = nowIndex === -1 ? runs.length : nowIndex;
@@ -415,7 +433,7 @@ function AgendaTile({
           {gt`${plural({ count }, { one: part`${{ count }} run`, other: part`${{ count }} runs` })}`}
         </span>
       </header>
-      {runs.length === 0 ? (
+      {runs.length === 0 && frequent.length > 0 ? null : runs.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-1 py-6 text-center">
           <p className="text-sm">
             <T>Nothing runs on this day</T>
@@ -469,6 +487,14 @@ function AgendaTile({
           {isToday && nowAt === runs.length ? <NowLine now={now} /> : null}
         </ol>
       )}
+      {frequent.map((task) => (
+        <p key={task.key} className="flex items-center gap-2 text-muted-foreground text-xs">
+          <RepeatIcon className="size-3.5 shrink-0" aria-hidden />
+          <span className="truncate">
+            {gt`${{ schedule: format.schedule(task.schedule) }}: ${{ task: task.title }}`}
+          </span>
+        </p>
+      ))}
     </section>
   );
 }
@@ -522,7 +548,7 @@ function AlwaysOnTile({
             const color = chart(task);
             const next = nextRun(task, now);
             const isWebhook = task.schedule.type === "webhook";
-            const ticks = isWebhook ? [] : occurrencesBetween(task.schedule, today, tomorrow);
+            const ticks = isWebhook ? [] : taskOccurrences(task, today, tomorrow);
             const failed = task.lastRunStatus === "failed";
             const count = ticks.length;
             return (
@@ -581,7 +607,7 @@ function AlwaysOnTile({
                         style={{ width: `${nowPercent}%`, backgroundColor: tint(color, 45) }}
                         aria-hidden
                       />
-                      {ticks.map((at) => (
+                      {(ticks.length > MAX_DRAWN_TICKS ? [] : ticks).map((at) => (
                         <span
                           key={at.getTime()}
                           className="absolute top-1/2 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full"

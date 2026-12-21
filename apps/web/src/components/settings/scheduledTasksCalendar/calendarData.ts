@@ -1,4 +1,9 @@
-import type { EnvironmentId, ScheduledTask, ScheduledTaskSchedule } from "@t3tools/contracts";
+import {
+  type EnvironmentId,
+  MIN_SCHEDULED_TASK_INTERVAL_MS,
+  type ScheduledTask,
+  type ScheduledTaskSchedule,
+} from "@t3tools/contracts";
 import { msg } from "gt-react";
 
 import type { MessageResolver } from "../../../i18n/messages";
@@ -112,8 +117,17 @@ export function isTimedSchedule(schedule: ScheduledTaskSchedule): boolean {
   return schedule.type === "fixed_time" || schedule.type === "once";
 }
 
-/** Every run of `schedule` (viewer's clock) in [from, to). Webhook tasks never have one. */
-export function occurrencesBetween(schedule: ScheduledTaskSchedule, from: Date, to: Date): Date[] {
+/**
+ * Every run of `schedule` (viewer's clock) in [from, to). Webhook tasks never have one. An
+ * interval steps from `anchor` (the server's next run), as the server does, never faster than
+ * the server's one-minute floor; without an anchor it steps from local midnight.
+ */
+export function occurrencesBetween(
+  schedule: ScheduledTaskSchedule,
+  from: Date,
+  to: Date,
+  anchor?: string | null,
+): Date[] {
   const out: Date[] = [];
   if (schedule.type === "once") {
     const at = new Date(schedule.runAt);
@@ -122,7 +136,9 @@ export function occurrencesBetween(schedule: ScheduledTaskSchedule, from: Date, 
     const [hours = 0, minutes = 0] = schedule.timeOfDay.split(":").map(Number);
     const cursor = new Date(from.getFullYear(), from.getMonth(), from.getDate() - 1);
     while (cursor < to) {
-      if (!schedule.weekdays || schedule.weekdays.includes(cursor.getDay())) {
+      // An empty weekday list runs every day, as the server reads it.
+      const days = schedule.weekdays;
+      if (!days || days.length === 0 || days.includes(cursor.getDay())) {
         const at = new Date(
           cursor.getFullYear(),
           cursor.getMonth(),
@@ -135,19 +151,28 @@ export function occurrencesBetween(schedule: ScheduledTaskSchedule, from: Date, 
       cursor.setDate(cursor.getDate() + 1);
     }
   } else if (schedule.type === "interval" && schedule.everyMs > 0) {
-    const start = new Date(from);
-    start.setHours(0, 0, 0, 0);
-    for (let at = start.getTime(); at < to.getTime(); at += schedule.everyMs) {
-      if (at >= from.getTime()) out.push(new Date(at));
-    }
+    const step = Math.max(schedule.everyMs, MIN_SCHEDULED_TASK_INTERVAL_MS);
+    const parsed = anchor ? Date.parse(anchor) : Number.NaN;
+    const origin = Number.isFinite(parsed)
+      ? parsed
+      : new Date(from.getFullYear(), from.getMonth(), from.getDate()).getTime();
+    const first = origin + Math.ceil((from.getTime() - origin) / step) * step;
+    for (let at = first; at < to.getTime(); at += step) out.push(new Date(at));
   }
   return out;
 }
 
 /** The next run after `now`, or undefined for webhook, paused and past one-time tasks. */
+/** Every run of `task` in [from, to), intervals stepping from the server's next run. */
+export function taskOccurrences(task: CalendarTask, from: Date, to: Date): Date[] {
+  return occurrencesBetween(task.schedule, from, to, task.source.nextRunAt);
+}
+
+/** The server's next run when it sent one; otherwise the next computed run within two weeks. */
 export function nextRun(task: CalendarTask, now: Date): Date | undefined {
   if (!task.enabled) return undefined;
-  return occurrencesBetween(task.schedule, now, new Date(now.getTime() + 14 * 86_400_000))[0];
+  if (task.source.nextRunAt) return new Date(task.source.nextRunAt);
+  return taskOccurrences(task, now, new Date(now.getTime() + 14 * 86_400_000))[0];
 }
 
 function zonedParts(time: number, tz: string) {

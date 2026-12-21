@@ -1,4 +1,3 @@
-// The time-zone cases assume the viewer is in New York; run with TZ=America/New_York.
 import {
   EnvironmentId,
   ProjectId,
@@ -7,7 +6,7 @@ import {
   type ScheduledTask,
 } from "@t3tools/contracts";
 import { mSource } from "gt-react";
-import { describe, expect, it } from "vite-plus/test";
+import { afterAll, describe, expect, it } from "vite-plus/test";
 
 import {
   type CalendarTask,
@@ -16,12 +15,21 @@ import {
   HEAVY_RUN_MS,
   heavyClash,
   movedSchedule,
+  nextRun,
+  occurrencesBetween,
   runLengthOf,
   toServerSchedule,
   toViewerSchedule,
 } from "./calendarData";
 
-const inNewYork = Intl.DateTimeFormat().resolvedOptions().timeZone === "America/New_York";
+// Dates below are read on a New York clock (the owner's; the VPS runs Europe/Berlin), so the
+// file pins the zone itself instead of relying on how CI is started.
+const startingZone = process.env.TZ;
+process.env.TZ = "America/New_York";
+afterAll(() => {
+  process.env.TZ = startingZone;
+});
+
 const DECEMBER = new Date(2026, 11, 21, 12, 0);
 
 describe("drag-to-reschedule schedule math", () => {
@@ -49,7 +57,9 @@ describe("drag-to-reschedule schedule math", () => {
     ).toEqual({ type: "once", runAt: to.toISOString() });
   });
 
-  it.runIf(inNewYork)("round-trips the server's clock through the viewer's", () => {
+  it("round-trips the server's clock through the viewer's", () => {
+    // 2:00 AM in New York is 07:00 UTC in December: the pinned zone is in effect.
+    expect(new Date(2026, 11, 21, 2).toISOString()).toBe("2026-12-21T07:00:00.000Z");
     const server = { type: "fixed_time", timeOfDay: "08:00", weekdays: [1, 3, 5] } as const;
     const viewer = toViewerSchedule(server, "Europe/Berlin", DECEMBER);
     expect(viewer).toEqual({ type: "fixed_time", timeOfDay: "02:00", weekdays: [1, 3, 5] });
@@ -186,5 +196,46 @@ describe("heavy-run overlap warning", () => {
     expect(heavyClash(task("Paused", "vps", 60, 90, false), at, [syncRun])).toBeUndefined();
     const paused = { task: task("Old", "vps", 120, 300, false), at: new Date(2026, 11, 21, 1, 0) };
     expect(heavyClash(task("New", "vps", 30, 60), at, [paused])).toBeUndefined();
+  });
+});
+
+describe("occurrences", () => {
+  const day = new Date(2026, 11, 21);
+  const nextDay = new Date(2026, 11, 22);
+  const clock = (dates: Date[]) =>
+    dates.map(
+      (at) =>
+        `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`,
+    );
+
+  it("steps an interval from the server's next run, not from midnight", () => {
+    const anchor = new Date(2026, 11, 21, 16, 17).toISOString();
+    expect(
+      clock(occurrencesBetween({ type: "interval", everyMs: 6 * 3_600_000 }, day, nextDay, anchor)),
+    ).toEqual(["04:17", "10:17", "16:17", "22:17"]);
+  });
+
+  it("never steps faster than the server's one-minute floor", () => {
+    const runs = occurrencesBetween({ type: "interval", everyMs: 1000 }, day, nextDay, null);
+    expect(runs).toHaveLength(1440);
+  });
+
+  it("runs a fixed time every day when its weekday list is empty", () => {
+    const runs = occurrencesBetween(
+      { type: "fixed_time", timeOfDay: "09:00", weekdays: [] },
+      day,
+      new Date(2026, 11, 28),
+    );
+    expect(runs).toHaveLength(7);
+  });
+
+  it("takes the next run the server sent", () => {
+    const sent = task("Watcher", "vps", 1, 17);
+    const withNext = {
+      ...sent,
+      schedule: { type: "interval", everyMs: 1_800_000 } as const,
+      source: { ...sent.source, nextRunAt: "2026-12-21T21:13:00.000Z" },
+    };
+    expect(nextRun(withNext, DECEMBER)?.toISOString()).toBe("2026-12-21T21:13:00.000Z");
   });
 });
