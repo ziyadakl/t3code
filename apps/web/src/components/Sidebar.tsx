@@ -170,7 +170,10 @@ import {
 import { environmentPresentations } from "../state/presentation";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { environmentProjects, projectIconFallbacksByKeyAtom } from "../state/projects";
-import { withoutArchivedProjects } from "@t3tools/client-runtime/state/archived-projects";
+import {
+  isProjectArchived,
+  withoutArchivedProjects,
+} from "@t3tools/client-runtime/state/archived-projects";
 import { threadEnvironment } from "../state/threads";
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../state/olderSettledShelf";
 import { useThreadSearch } from "../state/queries";
@@ -947,6 +950,9 @@ function isOptimisticDropReleased(input: {
 // Build maps in a hook so the compiler can prove they are frozen and cache them.
 function useSidebarLookups(excludedEnvironmentIds: ReadonlySet<EnvironmentId>) {
   const projects = useProjects();
+  // Fork: with every project archived the sidebar reads as empty (CUSTOM.md, archived projects).
+  // `projectByKey` keeps the full list: an open archived thread still needs its project.
+  const activeProjects = projects.filter((project) => !isProjectArchived(project));
   const environments = useEnvironmentIdentities();
   const allServerConfigs = useServerConfigEnvironmentIds();
   const serverConfigs =
@@ -980,6 +986,7 @@ function useSidebarLookups(excludedEnvironmentIds: ReadonlySet<EnvironmentId>) {
   return {
     environments,
     projects,
+    activeProjects,
     serverConfigs,
     projectGroups,
     environmentLabelById,
@@ -1047,6 +1054,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const {
     environments,
     projects,
+    activeProjects,
     serverConfigs,
     projectGroups,
     environmentLabelById,
@@ -3828,7 +3836,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             }}
           >
             <SidebarThreadHeader
-              hasProjects={projects.length > 0 || excludedIds.length > 0}
+              hasProjects={activeProjects.length > 0 || excludedIds.length > 0}
               projectScope={
                 <SidebarProjectScopeMenu
                   environments={environments}
@@ -3848,7 +3856,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 />
               }
               onNewThread={handleNewThreadClick}
-              newThreadDisabled={projects.length === 0}
+              newThreadDisabled={activeProjects.length === 0}
               newThreadShortcutLabel={newThreadShortcutLabel}
               newThreadInProjectShortcutLabel={newThreadInProjectShortcutLabel}
               showNewThreadInProjectHint={!canReuseCurrentProject}
@@ -4029,7 +4037,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           {/* A scope can hide every active thread; say so even when its project still has settled ones. */}
           {showEmptyState ? (
             <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60">
-              {projects.length === 0 ? (
+              {activeProjects.length === 0 ? (
                 <>
                   <span>
                     <T>No projects yet</T>

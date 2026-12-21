@@ -543,12 +543,14 @@ describe("ScheduledTasksSettings", () => {
   });
 
   it("shows loading instead of disconnected while a machine's config is pending", async () => {
+    // Each keyed rerender remounts the calendar, which folds the list closed again.
     setup();
     state.connected = false;
     await using screen = await render(<ScheduledTasksSettings />);
     for (const phase of ["connecting", "connected"] as const) {
       state.pendingPhase = phase;
       await screen.rerender(<ScheduledTasksSettings key={phase} />);
+      await openTaskList();
       await expect
         .element(screen.getByRole("status", { name: "Loading scheduled tasks…" }))
         .toBeVisible();
@@ -556,9 +558,11 @@ describe("ScheduledTasksSettings", () => {
     }
     state.secondary = true;
     await screen.rerender(<ScheduledTasksSettings key="multi" />);
+    await openTaskList();
     await expect.element(screen.getByText(/Not connected/)).not.toBeInTheDocument();
     state.pendingPhase = null;
     await screen.rerender(<ScheduledTasksSettings key="disconnected" />);
+    await openTaskList();
     await expect.element(screen.getByText(/Not connected: Laptop/)).toBeVisible();
   });
 

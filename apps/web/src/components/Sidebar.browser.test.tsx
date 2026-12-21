@@ -162,8 +162,31 @@ describe("sidebar header new thread", () => {
   });
 });
 
+// Fork: with every project archived the sidebar offers Add project, not a new thread.
+it("reads as empty when every project is archived", async () => {
+  using stack = new DisposableStack();
+  const archived = { ...project("web"), archivedAt: "2026-02-01T00:00:00.000Z" };
+  vi.mocked(useProjects).mockReturnValue([archived]);
+  vi.mocked(useQuietThreadShells).mockReturnValue([threadShell(archived.id, 0)]);
+  stack.defer(() => vi.mocked(useProjects).mockRestore());
+  stack.defer(() => vi.mocked(useQuietThreadShells).mockRestore());
+
+  await using screen = await render(
+    <SidebarProvider>
+      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+    </SidebarProvider>,
+  );
+  await expect.element(screen.getByText("No projects yet")).toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("button", { name: "New thread", exact: true }))
+    .toBeDisabled();
+  await expect.element(screen.getByText("Thread 0")).not.toBeInTheDocument();
+});
+
 it("hides and restores an environment's threads and drafts from the project picker", async () => {
   using stack = new DisposableStack();
+  // Fork: folded project groups hide these threads; use the flat list.
+  using _flat = flatInbox();
   const style = document.createElement("style");
   style.textContent = appCss;
   document.head.append(style);
@@ -215,6 +238,8 @@ it("hides and restores an environment's threads and drafts from the project pick
 
 it("offers a way back when the environment filter hides every thread", async () => {
   using stack = new DisposableStack();
+  // Fork: folded project groups hide these threads; use the flat list.
+  using _flat = flatInbox();
   const ui = useUiStateStore.getState();
   stack.defer(() => useUiStateStore.setState(ui, true));
   const local = project("web");
