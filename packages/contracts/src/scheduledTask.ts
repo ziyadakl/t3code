@@ -292,6 +292,12 @@ export const ScheduledTask = Schema.Struct({
   /** The last run was sent and its turn has not ended, so its status is not final yet. */
   lastRunInProgress: Schema.optional(Schema.Boolean),
   runCount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  /**
+   * Median and longest length of recent completed runs, helper agents included. Absent when no
+   * run has completed, and from older servers.
+   */
+  typicalRunMs: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  longestRunMs: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
   /** Shell command run before each scheduled run; the run starts only if it exits 0. */
   gateScript: Schema.optional(TrimmedNonEmptyString),
   webhook: Schema.optional(ScheduledTaskWebhookEndpoint),
