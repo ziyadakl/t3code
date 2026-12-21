@@ -21,6 +21,7 @@ import { createModelCapabilities } from "@t3tools/shared/model";
 import { act, render } from "../../../test/render";
 import { ScheduledTasksSettings } from "./ScheduledTasksSettings";
 import { ConfirmDialogHost } from "../ConfirmDialogHost";
+import { ToastProvider } from "../ui/toast";
 
 const environmentId = EnvironmentId.make("laptop");
 const projectId = ProjectId.make("project");
@@ -250,7 +251,204 @@ async function fillTitleAndPrompt() {
   await userEvent.fill(page.getByRole("textbox", { name: "Prompt", exact: true }), "Review issues");
 }
 
+// The task list folds under the calendar and starts closed.
+async function openTaskList() {
+  await userEvent.click(page.getByRole("button", { name: /^Scheduled tasks/ }));
+}
+
+// The calendar reads every machine's streamed list; the server zone is the browser's own.
+function streamTasks(registry: AtomRegistry.AtomRegistry, tasks: ReadonlyArray<ScheduledTask>) {
+  registry.set(
+    taskList(environmentId),
+    AsyncResult.success({ tasks, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+  );
+}
+
+const dailyTask: ScheduledTask = {
+  ...task,
+  id: ScheduledTaskId.make("daily"),
+  title: "Upstream sync",
+  schedule: { type: "fixed_time", timeOfDay: "02:00" },
+  typicalRunMs: 49 * 60_000,
+  longestRunMs: 111 * 60_000,
+};
+
+/** Clicks the month cell the calendar marks as today, which zooms into its week. */
+async function zoomIntoToday() {
+  await expect.element(page.getByRole("button", { name: "Previous month" })).toBeVisible();
+  const today = page.getByRole("button", { name: /, \d+ runs?$/ }).elements();
+  const cell = today.find((element) => element.getAttribute("aria-current") === "date");
+  expect(cell).toBeDefined();
+  await userEvent.click(cell!);
+}
+
+async function drag(element: HTMLElement, dx: number, dy: number) {
+  const box = element.getBoundingClientRect();
+  const x = box.left + box.width / 2;
+  const y = box.top + 10;
+  const init = { bubbles: true, isPrimary: true, pointerId: 1, button: 0, buttons: 1 };
+  await act(() => {
+    element.dispatchEvent(new PointerEvent("pointerdown", { ...init, clientX: x, clientY: y }));
+  });
+  for (let step = 1; step <= 8; step += 1) {
+    await act(() => {
+      document.dispatchEvent(
+        new PointerEvent("pointermove", {
+          ...init,
+          clientX: x + (dx * step) / 8,
+          clientY: y + (dy * step) / 8,
+        }),
+      );
+    });
+  }
+  await act(() => {
+    document.dispatchEvent(
+      new PointerEvent("pointerup", { ...init, buttons: 0, clientX: x + dx, clientY: y + dy }),
+    );
+  });
+}
+
 describe("ScheduledTasksSettings", () => {
+  it("renames a task on double-click and keeps its other settings", async () => {
+    setup();
+    await page.viewport(1280, 900);
+    await using screen = await render(<ScheduledTasksSettings />);
+    await openTaskList();
+    await userEvent.dblClick(screen.getByText("Review issues", { exact: true }));
+    const field = screen.getByRole("textbox", { name: "Task name" });
+    // The whole name must fit in the field, not scroll inside a sliver (owner 2026-12-20).
+    await userEvent.fill(field, "halal-income: nightly opportunity pipeline cycle");
+    const input = field.element() as HTMLInputElement;
+    expect(input.scrollWidth).toBeLessThanOrEqual(input.clientWidth);
+    await userEvent.fill(field, "Renamed task");
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() =>
+      expect(state.upsert).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+        environmentId,
+        input: expect.objectContaining({
+          id: task.id,
+          requireExisting: true,
+          title: "Renamed task",
+          prompt: task.prompt,
+          schedule: task.schedule,
+          modelSelection: task.modelSelection,
+        }),
+      }),
+    );
+  });
+
+  it("groups one machine's tasks into Active and a folded Paused", async () => {
+    setup();
+    state.tasks = [
+      task,
+      { ...task, id: ScheduledTaskId.make("paused"), title: "Old cleanup", enabled: false },
+    ];
+    await using screen = await render(<ScheduledTasksSettings />);
+    await openTaskList();
+    const active = screen.getByRole("region", { name: "Active" });
+    await expect.element(active.getByText("Review issues", { exact: true })).toBeVisible();
+    await expect.element(active.getByText("Laptop", { exact: true })).toBeVisible();
+    const paused = screen.getByRole("button", { name: /^Paused/ });
+    await expect.element(paused).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("Old cleanup", { exact: true }).query()).toBeNull();
+    await userEvent.click(paused);
+    await expect.element(screen.getByText("Old cleanup", { exact: true })).toBeVisible();
+  });
+
+  it("cancels a rename with Escape", async () => {
+    setup();
+    await using screen = await render(<ScheduledTasksSettings />);
+    await openTaskList();
+    await userEvent.dblClick(screen.getByText("Review issues", { exact: true }));
+    await userEvent.fill(screen.getByRole("textbox", { name: "Task name" }), "Not saved");
+    await userEvent.keyboard("{Escape}");
+    await expect.element(screen.getByText("Review issues", { exact: true })).toBeVisible();
+    expect(state.upsert).not.toHaveBeenCalled();
+  });
+
+  it("zooms from the month into a day's week and back", async () => {
+    setup();
+    await page.viewport(1280, 900);
+    const registry = AtomRegistry.make();
+    using _registry = { [Symbol.dispose]: () => registry.dispose() };
+    streamTasks(registry, [dailyTask]);
+    await using screen = await render(
+      <RegistryContext.Provider value={registry}>
+        <ScheduledTasksSettings />
+      </RegistryContext.Provider>,
+    );
+    await zoomIntoToday();
+    const back = screen.getByRole("button", { name: "Back to overview" });
+    await expect.element(back).toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: /^Upstream sync, 2:00/ }).first())
+      .toBeVisible();
+    await userEvent.click(back);
+    await expect.element(screen.getByRole("button", { name: "Previous month" })).toBeVisible();
+  });
+
+  it("dragging a run one hour down saves the series one hour later", async () => {
+    setup();
+    await page.viewport(1280, 900);
+    const registry = AtomRegistry.make();
+    using _registry = { [Symbol.dispose]: () => registry.dispose() };
+    streamTasks(registry, [dailyTask]);
+    await using screen = await render(
+      <RegistryContext.Provider value={registry}>
+        <ToastProvider>
+          <ScheduledTasksSettings />
+        </ToastProvider>
+      </RegistryContext.Provider>,
+    );
+    await zoomIntoToday();
+    const run = screen.getByRole("button", { name: /^Upstream sync, 2:00/ }).first();
+    await expect.element(run).toBeVisible();
+    await drag(run.element() as HTMLElement, 0, 56);
+    await vi.waitFor(() =>
+      expect(state.upsert).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+        environmentId,
+        input: expect.objectContaining({
+          id: dailyTask.id,
+          requireExisting: true,
+          title: dailyTask.title,
+          enabled: true,
+          schedule: { type: "fixed_time", timeOfDay: "03:00" },
+        }),
+      }),
+    );
+  });
+
+  it("Undo after a drag saves the task as it was", async () => {
+    setup();
+    await page.viewport(1280, 900);
+    const registry = AtomRegistry.make();
+    using _registry = { [Symbol.dispose]: () => registry.dispose() };
+    streamTasks(registry, [dailyTask]);
+    await using screen = await render(
+      <RegistryContext.Provider value={registry}>
+        <ToastProvider>
+          <ScheduledTasksSettings />
+        </ToastProvider>
+      </RegistryContext.Provider>,
+    );
+    await zoomIntoToday();
+    const run = screen.getByRole("button", { name: /^Upstream sync, 2:00/ }).first();
+    await expect.element(run).toBeVisible();
+    await drag(run.element() as HTMLElement, 0, 56);
+    await vi.waitFor(() => expect(state.upsert).toHaveBeenCalledTimes(1));
+    await userEvent.click(page.getByRole("button", { name: "Undo" }));
+    await vi.waitFor(() => expect(state.upsert).toHaveBeenCalledTimes(2));
+    expect(state.upsert).toHaveBeenLastCalledWith(expect.anything(), {
+      environmentId,
+      input: expect.objectContaining({
+        id: dailyTask.id,
+        title: dailyTask.title,
+        enabled: true,
+        schedule: dailyTask.schedule,
+      }),
+    });
+  });
+
   it("only deletes a scheduled task after confirmation, including after cancelling", async () => {
     setup();
     await using screen = await render(
@@ -259,6 +457,7 @@ describe("ScheduledTasksSettings", () => {
         <ConfirmDialogHost />
       </>,
     );
+    await openTaskList();
     await userEvent.click(screen.getByRole("button", { name: "Actions for Review issues" }));
     await userEvent.click(page.getByRole("menuitem", { name: "Delete", exact: true }));
     await expect.element(page.getByRole("alertdialog")).toBeVisible();

@@ -93,6 +93,7 @@ import {
   dedupeError,
 } from "./webhookDedupe.ts";
 import { describeFailedWebhookFilter, findFailedWebhookFilter } from "./webhookFilter.ts";
+import { readScheduledTaskRunLengths, type ScheduledTaskRunLength } from "./runLengths.ts";
 import { constantTimeEquals, verifyWebhookSignature } from "./webhookVerification.ts";
 import { withLocalTracing } from "@t3tools/shared/relayTracing";
 import { routineSpan } from "@t3tools/shared/observability";
@@ -1987,10 +1988,24 @@ export const layer = Layer.effect(
 
     yield* scheduler.register("scheduled-tasks", runDueTasks());
 
+    // Lengths move only when a run completes, and every task change re-sends the list.
+    const runLengths = yield* readScheduledTaskRunLengths().pipe(
+      Effect.provideService(SqlClient.SqlClient, sql),
+      Effect.catch((cause) =>
+        Effect.logWarning("Could not read scheduled task run lengths", { cause }).pipe(
+          Effect.as(new Map<string, ScheduledTaskRunLength>()),
+        ),
+      ),
+      Effect.cachedWithTTL("5 minutes"),
+    );
+
     const list: ScheduledTaskService["Service"]["list"] = () =>
-      listRows().pipe(
-        Effect.map((tasks) => ({
-          tasks,
+      Effect.all([listRows(), runLengths]).pipe(
+        Effect.map(([tasks, lengths]) => ({
+          tasks: tasks.map((task) => {
+            const length = lengths.get(task.id);
+            return length === undefined ? task : { ...task, ...length };
+          }),
           timeZone: DateTime.zoneToString(DateTime.zoneMakeLocal()),
         })),
         Effect.mapError((cause) => taskError("Could not list schedule tasks.", { cause })),
