@@ -21,6 +21,7 @@ import { createModelCapabilities } from "@t3tools/shared/model";
 import { act, render } from "../../../test/render";
 import { ScheduledTasksSettings } from "./ScheduledTasksSettings";
 import { ConfirmDialogHost } from "../ConfirmDialogHost";
+import { ToastProvider } from "../ui/toast";
 
 const environmentId = EnvironmentId.make("laptop");
 const projectId = ProjectId.make("project");
@@ -394,7 +395,9 @@ describe("ScheduledTasksSettings", () => {
     streamTasks(registry, [dailyTask]);
     await using screen = await render(
       <RegistryContext.Provider value={registry}>
-        <ScheduledTasksSettings />
+        <ToastProvider>
+          <ScheduledTasksSettings />
+        </ToastProvider>
       </RegistryContext.Provider>,
     );
     await zoomIntoToday();
@@ -413,6 +416,37 @@ describe("ScheduledTasksSettings", () => {
         }),
       }),
     );
+  });
+
+  it("Undo after a drag saves the task as it was", async () => {
+    setup();
+    await page.viewport(1280, 900);
+    const registry = AtomRegistry.make();
+    using _registry = { [Symbol.dispose]: () => registry.dispose() };
+    streamTasks(registry, [dailyTask]);
+    await using screen = await render(
+      <RegistryContext.Provider value={registry}>
+        <ToastProvider>
+          <ScheduledTasksSettings />
+        </ToastProvider>
+      </RegistryContext.Provider>,
+    );
+    await zoomIntoToday();
+    const run = screen.getByRole("button", { name: /^Upstream sync, 2:00/ }).first();
+    await expect.element(run).toBeVisible();
+    await drag(run.element() as HTMLElement, 0, 56);
+    await vi.waitFor(() => expect(state.upsert).toHaveBeenCalledTimes(1));
+    await userEvent.click(page.getByRole("button", { name: "Undo" }));
+    await vi.waitFor(() => expect(state.upsert).toHaveBeenCalledTimes(2));
+    expect(state.upsert).toHaveBeenLastCalledWith(expect.anything(), {
+      environmentId,
+      input: expect.objectContaining({
+        id: dailyTask.id,
+        title: dailyTask.title,
+        enabled: true,
+        schedule: dailyTask.schedule,
+      }),
+    });
   });
 
   it("only deletes a scheduled task after confirmation, including after cancelling", async () => {
