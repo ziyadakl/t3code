@@ -170,6 +170,7 @@ import {
 import { environmentPresentations } from "../state/presentation";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { environmentProjects, projectIconFallbacksByKeyAtom } from "../state/projects";
+import { withoutArchivedProjects } from "@t3tools/client-runtime/state/archived-projects";
 import { threadEnvironment } from "../state/threads";
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../state/olderSettledShelf";
 import { useThreadSearch } from "../state/queries";
@@ -1261,7 +1262,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
   const showRecentSearches = searchFocused && !isSearchingThreads && recentSearches.length > 0;
   const showThreadList = !isSearchingThreads && !showRecentSearches;
-  const allThreads = useQuietThreadShells(isSearchingThreads);
+  // Fork: an archived project's threads leave the sidebar (CUSTOM.md, archived projects).
+  const { threads: allThreads } = withoutArchivedProjects(
+    useProjects(),
+    useQuietThreadShells(isSearchingThreads),
+  );
   const threads =
     excludedEnvironmentIds.size === 0
       ? allThreads
