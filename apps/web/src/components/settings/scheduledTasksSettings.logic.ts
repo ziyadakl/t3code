@@ -10,6 +10,7 @@ import {
   type ScheduledTaskSchedule,
   type ScheduledTaskThreadMode,
   type ScheduledTaskSendMode,
+  type ScheduledTaskUpsertInput,
   type ScheduledTaskUpsertSchedule,
   scheduledTaskThreadMode,
   type ModelSelection,
@@ -90,6 +91,35 @@ export function scheduleLabel(
   return zone === undefined
     ? resolve(msg`${{ days }} at ${{ time }}`)
     : resolve(msg`${{ days }} at ${{ time }} ${{ zone }}`);
+}
+
+/**
+ * A save of `task` that changes only the given fields. Webhook tasks are left out: their stored
+ * schedule carries a signing secret this save would not resend.
+ */
+export function quickEditUpsertInput(
+  task: ScheduledTask,
+  change: {
+    readonly title?: string;
+    readonly enabled?: boolean;
+    readonly schedule?: Exclude<ScheduledTaskSchedule, { type: "webhook" }>;
+  },
+): ScheduledTaskUpsertInput | null {
+  if (task.schedule.type === "webhook") return null;
+  return {
+    id: task.id,
+    requireExisting: true,
+    title: change.title ?? task.title,
+    prompt: task.prompt,
+    enabled: change.enabled ?? task.enabled,
+    schedule: change.schedule ?? task.schedule,
+    projectId: task.projectId,
+    ...(task.threadMode ? { threadMode: task.threadMode } : {}),
+    workspaceStrategy: task.workspaceStrategy,
+    modelSelection: task.modelSelection,
+    runtimeMode: task.runtimeMode,
+    interactionMode: task.interactionMode,
+  };
 }
 
 export function matchesScheduledTaskScope(

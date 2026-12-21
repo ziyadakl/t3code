@@ -10,6 +10,7 @@ import {
   ArrowRightIcon,
   CalendarClockIcon,
   ChevronDownIcon,
+  ChevronRightIcon,
   Clock3Icon,
   CopyIcon,
   FlaskConicalIcon,
@@ -78,6 +79,7 @@ import { requestConfirmDialog } from "../../confirmDialog";
 import { webhookAddress } from "@t3tools/client-runtime/webhook-address";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
+import { useNowMinute } from "../../hooks/useNowMinute";
 import { ScheduledRelativeLabel } from "./ScheduledRelativeLabel";
 import {
   useEnvironment,
@@ -91,7 +93,7 @@ import {
 } from "../../state/entities";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { environmentAtomList, environmentIdsKey } from "../../state/environmentAtomList";
+import { environmentIdsKey } from "../../state/environmentAtomList";
 import { usePaginatedBranches, useThreadSearch } from "../../state/queries";
 import { formatEnvironmentQueryError, useEnvironmentQuery } from "../../state/query";
 import { providersIgnoringCheckedAtAtom, serverEnvironment } from "../../state/server";
@@ -108,7 +110,10 @@ import { useManagedPolicy } from "~/state/managedPolicy";
 import { ManagedNotice } from "../ManagedPolicy";
 import { readEnvironmentScope } from "~/state/session";
 import { useSettingsScope } from "./SettingsScopeContext";
-import { EnvironmentRow, useEnvironmentTransportLabel } from "./EnvironmentRow";
+import { scheduledTaskCreatePermissionsAtom, scheduledTasksListAtom } from "./scheduledTasksAtoms";
+import { ScheduledTasksCalendar } from "./scheduledTasksCalendar/ScheduledTasksCalendar";
+import { toViewerSchedule } from "./scheduledTasksCalendar/calendarData";
+import { useEnvironmentTransportLabel } from "./EnvironmentRow";
 import { SettingsGroup } from "./SettingsGroup";
 import { settingsScopeEnvironmentLabel, settingsScopeEnvironmentLabels } from "./settingsScopeAxis";
 import {
@@ -119,6 +124,7 @@ import {
   webhookDeliveryLabel,
   defaultScheduledTaskProjectId,
   matchesScheduledTaskScope,
+  quickEditUpsertInput,
   scheduleFromDraft,
   scheduleLabel,
   scheduledTaskDefaultModel,
@@ -129,6 +135,7 @@ import {
   type ScheduleMode,
   type WorkspaceMode,
 } from "./scheduledTasksSettings.logic";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Label } from "../ui/label";
 import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuSeparator } from "../ui/menu";
 import { ToggleGroup, Toggle } from "../ui/toggle-group";
@@ -167,6 +174,7 @@ import { useSearchableSetting } from "./settingsSearch";
 import {
   SettingsPageContainer,
   SettingsRow,
+  SettingsSearchTarget,
   SettingsSection,
   SETTINGS_PICKER_TRIGGER_CLASSNAME,
 } from "./settingsLayout";
@@ -491,67 +499,64 @@ export function ScheduledTasksSettings(target: {
     ? (template: Partial<DraftState>) =>
         setEditor({ environmentId: creationEnvironment.environmentId, task: null, template })
     : undefined;
-  return (
-    <SettingsPageContainer>
-      <SettingsSection
-        {...setting("scheduled-tasks")}
-        variant="plain"
-        headerAction={
-          <Button
-            size="xs"
-            variant="ghost-muted"
-            disabled={!creationEnvironment}
-            onClick={() =>
-              creationEnvironment &&
-              setEditor({ environmentId: creationEnvironment.environmentId, task: null })
-            }
-          >
-            <PlusIcon className="size-3" />
-            <T>New task</T>
-          </Button>
-        }
-      >
-        {scope.kind === "unavailable" ? (
-          <SettingsSection title={gt`Unavailable selection`}>
-            <SettingsRow title={scope.message} />
-          </SettingsSection>
-        ) : environments.length === 0 ? (
-          <Empty>
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <Clock3Icon />
-              </EmptyMedia>
-              <EmptyTitle>
-                <T>No environments available</T>
-              </EmptyTitle>
-              <EmptyDescription>
-                <T>Connect an environment to manage scheduled tasks.</T>
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        ) : environments.length > 1 ? (
-          <div className="space-y-8">
-            <ScheduledTaskEnvironmentList
-              environmentId={linkedEnvironmentId}
-              taskId={target.taskId}
-              onEdit={openForEdit}
-              onUseTemplate={openCreationTemplate}
-            />
-          </div>
-        ) : (
-          <div className="space-y-8">
-            {environments.map((entry) => (
-              <ScheduledTaskEnvironmentSection
-                key={entry.environmentId}
-                environment={entry}
-                taskId={linkedEnvironmentId === entry.environmentId ? target.taskId : undefined}
-                onEdit={openForEdit}
-                onUseTemplate={openCreationTemplate}
-              />
-            ))}
-          </div>
-        )}
+  const onNewTask = creationEnvironment
+    ? () => setEditor({ environmentId: creationEnvironment.environmentId, task: null })
+    : undefined;
+  const taskList =
+    scope.kind === "unavailable" ? (
+      <SettingsSection title={gt`Unavailable selection`}>
+        <SettingsRow title={scope.message} />
       </SettingsSection>
+    ) : environments.length === 0 ? (
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Clock3Icon />
+          </EmptyMedia>
+          <EmptyTitle>
+            <T>No environments available</T>
+          </EmptyTitle>
+          <EmptyDescription>
+            <T>Connect an environment to manage scheduled tasks.</T>
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    ) : environments.length > 1 ? (
+      <div className="space-y-8">
+        <ScheduledTaskEnvironmentList
+          environmentId={linkedEnvironmentId}
+          taskId={target.taskId}
+          onEdit={openForEdit}
+          onUseTemplate={openCreationTemplate}
+        />
+      </div>
+    ) : (
+      <div className="space-y-8">
+        {environments.map((entry) => (
+          <ScheduledTaskEnvironmentSection
+            key={entry.environmentId}
+            environment={entry}
+            taskId={linkedEnvironmentId === entry.environmentId ? target.taskId : undefined}
+            onEdit={openForEdit}
+            onUseTemplate={openCreationTemplate}
+          />
+        ))}
+      </div>
+    );
+  return (
+    <SettingsPageContainer className="pb-4">
+      <SettingsSearchTarget {...setting("scheduled-tasks")}>
+        <h2 className="sr-only">{setting("scheduled-tasks").title}</h2>
+        {scope.kind === "unavailable" || environments.length === 0 ? (
+          taskList
+        ) : (
+          <ScheduledTasksCalendar
+            taskList={taskList}
+            onNewTask={onNewTask}
+            onEditTask={openForEdit}
+          />
+        )}
+      </SettingsSearchTarget>
       {editor ? (
         <ScheduledTaskEditorDialog
           key={`${editor.environmentId}:${editor.task?.id ?? "new"}`}
@@ -564,15 +569,6 @@ export function ScheduledTasksSettings(target: {
     </SettingsPageContainer>
   );
 }
-
-const scheduledTaskCreatePermissionsAtom = environmentAtomList(
-  "web-scheduled-task-create-permissions",
-  serverEnvironment.upsertScheduledTask.permissionAtom,
-);
-
-const scheduledTasksListAtom = environmentAtomList("web-scheduled-tasks-list", (environmentId) =>
-  serverEnvironment.scheduledTasksLive({ environmentId, input: {} }),
-);
 
 function ScheduledTaskEnvironmentList({
   environmentId,
@@ -640,43 +636,93 @@ function ScheduledTaskEnvironmentList({
 
   const empty = populated.length === 0 && loaded.length > 0 && !loading;
   const hiddenBySelection = loaded.some((state) => state.hasAnyTask);
-  return (
-    <>
-      <SettingsGroup>
-        {populated.map(({ environment, tasks, timeZone }) => {
-          const { primary, secondary } = settingsScopeEnvironmentLabels(environment, environments);
-          return (
-            <div key={environment.environmentId} className="divide-y divide-border/50">
-              <EnvironmentRow
+  // Owner 2026-12-20: "the enabled and disabled ones need to be grouped". Active first, paused
+  // below, each group keeps its machine cards.
+  const taskGroups = [
+    { key: "active", title: gt`Active`, keep: (task: ScheduledTask) => task.enabled },
+    { key: "paused", title: gt`Paused`, keep: (task: ScheduledTask) => !task.enabled },
+  ]
+    .map((group) => ({
+      ...group,
+      machines: populated
+        .map((state) => ({ ...state, tasks: state.tasks?.filter(group.keep) ?? [] }))
+        .filter((state) => state.tasks.length > 0),
+    }))
+    .filter((group) => group.machines.length > 0);
+  const renderMachineCards = (machines: (typeof taskGroups)[number]["machines"]) => (
+    <div className="space-y-4">
+      {machines.map(({ environment, tasks, timeZone }) => {
+        const { primary, secondary } = settingsScopeEnvironmentLabels(environment, environments);
+        const status = connectionStatusTitle(environment.connection, messages);
+        return (
+          <SettingsGroup key={environment.environmentId} className="bg-card">
+            {/* The machine is a small grey strip on its own card, below the group title. */}
+            <div className="flex min-w-0 items-center gap-1.5 px-3 py-2 text-xs text-muted-foreground sm:px-4">
+              <EnvironmentMachineIcon
+                aria-hidden
                 kind={resolveEnvironmentMachineKind(environment.serverConfig)}
-                label={primary}
-                subtitle={
-                  <ScheduledTaskEnvironmentSubtitle
-                    environment={environment}
-                    secondary={secondary}
-                  />
-                }
-              >
+                className="size-3.5 shrink-0"
+              />
+              <span className="shrink-0">{primary}</span>
+              <span className="min-w-0 truncate opacity-75">
+                <ScheduledTaskEnvironmentSubtitle environment={environment} secondary={secondary} />
+              </span>
+              <span className="ml-auto flex shrink-0 items-center gap-1.5">
                 <ConnectionStatusDot
                   dotClassName={connectionPhaseDotClassName(environment.connection.phase)}
-                  tooltipText={connectionStatusTitle(environment.connection, messages)}
+                  tooltipText={status}
                 />
-                <span className="text-xs text-muted-foreground">
-                  {connectionStatusTitle(environment.connection, messages)}
-                </span>
-              </EnvironmentRow>
-              {tasks?.map((task) => (
-                <ScheduledTaskRow
-                  key={task.id}
-                  environmentId={environment.environmentId}
-                  task={task}
-                  timeZone={timeZone}
-                  onEdit={() => onEdit(environment.environmentId, task)}
-                />
-              ))}
+                {status}
+              </span>
             </div>
-          );
-        })}
+            {tasks.map((task) => (
+              <ScheduledTaskRow
+                key={task.id}
+                environmentId={environment.environmentId}
+                task={task}
+                timeZone={timeZone}
+                onEdit={() => onEdit(environment.environmentId, task)}
+              />
+            ))}
+          </SettingsGroup>
+        );
+      })}
+    </div>
+  );
+  return (
+    <>
+      {/* Owner 2026-12-20, on the "Paused" heading: "make collapsable". It starts folded. */}
+      {taskGroups.map((group) => {
+        const count = group.machines.reduce((sum, machine) => sum + machine.tasks.length, 0);
+        return group.key === "paused" ? (
+          <Collapsible key={group.key} aria-label={group.title}>
+            <CollapsibleTrigger className="group flex w-full items-center gap-1.5 rounded-md px-1 py-0.5 text-base font-semibold text-foreground after:ml-0.5 after:h-px after:flex-1 after:bg-border outline-none hover:text-foreground/80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+              <ChevronRightIcon
+                aria-hidden
+                className="size-4 text-muted-foreground transition-transform duration-200 group-data-[panel-open]:rotate-90 motion-reduce:transition-none"
+              />
+              {group.title}
+              <span className="text-xs font-normal tabular-nums text-muted-foreground">
+                {count}
+              </span>
+            </CollapsibleTrigger>
+            <CollapsiblePanel>
+              <div className="pt-3">{renderMachineCards(group.machines)}</div>
+            </CollapsiblePanel>
+          </Collapsible>
+        ) : (
+          <section key={group.key} aria-label={group.title} className="space-y-3">
+            <h3 className="flex items-center gap-2 px-1 text-base font-semibold text-foreground after:h-px after:flex-1 after:bg-border">
+              {group.title}
+              <span className="text-xs font-normal tabular-nums text-muted-foreground">
+                {count}
+              </span>
+            </h3>
+            {renderMachineCards(group.machines)}
+          </section>
+        );
+      })}
+      <SettingsGroup className="empty:hidden">
         {taskId && linkedState?.tasks && linkedState.error === null && !linkedTask ? (
           <SettingsRow
             title={gt`Task unavailable`}
@@ -942,6 +988,7 @@ function ScheduledTaskRow({
     serverEnvironment.upsertScheduledTask.permissionAtom(environmentId),
   );
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const nowMinute = useNowMinute();
   const [busy, setBusy] = useState(false);
   const [deliveriesOpen, setDeliveriesOpen] = useState(false);
   const isWebhook = task.schedule.type === "webhook";
@@ -955,6 +1002,35 @@ function ScheduledTaskRow({
   const remove = useAtomCommand(serverEnvironment.deleteScheduledTask, {
     label: "scheduled task delete",
   });
+  // Owner 2026-12-20: "i want to double click to edit the names". Enter or leaving the field
+  // saves; Escape cancels. Webhook tasks open the full editor: their schedule holds a secret.
+  const upsert = useAtomCommand(serverEnvironment.upsertScheduledTask, {
+    label: "scheduled task rename",
+  });
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const startRename = () => {
+    if (isWebhook) return onEdit();
+    if (canOperate) setRenaming(task.title);
+  };
+  const saveRename = async () => {
+    const title = renaming?.trim();
+    setRenaming(null);
+    if (!title || title === task.title) return;
+    const input = quickEditUpsertInput(task, { title });
+    if (!input || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return;
+    setBusy(true);
+    const result = await upsert({ environmentId, input });
+    setBusy(false);
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: gt`Could not rename scheduled task`,
+          description: String(squashAtomCommandFailure(result)),
+        }),
+      );
+    }
+  };
   const act = async (action: "toggle" | "run" | "delete") => {
     if (busy || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return;
     if (action === "delete") {
@@ -984,15 +1060,60 @@ function ScheduledTaskRow({
   };
   return (
     <SettingsRow
-      title={<span dir={textDirection(task.title)}>{task.title}</span>}
-      description={<span className="line-clamp-2">{task.prompt}</span>}
+      title={
+        renaming !== null ? (
+          // The title slot sizes to its text, so an invisible copy of the name shares the field's
+          // grid cell and the field grows with it; the whole name always shows.
+          <span className="-mx-1.5 -my-0.5 inline-grid max-w-full align-middle">
+            <span
+              aria-hidden
+              className="invisible col-start-1 row-start-1 overflow-hidden whitespace-pre border px-2.5 text-xs"
+            >
+              {`${renaming}   `}
+            </span>
+            <Input
+              autoFocus
+              nativeInput
+              size="compact"
+              aria-label={gt`Task name`}
+              className="col-start-1 row-start-1 min-w-48"
+              value={renaming}
+              onChange={(event) => setRenaming(event.target.value)}
+              onBlur={() => void saveRename()}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+                if (event.key === "Escape") {
+                  event.stopPropagation();
+                  setRenaming(null);
+                }
+              }}
+            />
+          </span>
+        ) : (
+          <SharedTooltipTrigger
+            label={isWebhook ? gt`Double-click to edit` : gt`Double-click to rename`}
+            disabled={!canOperate}
+            render={
+              <span
+                dir={textDirection(task.title)}
+                onDoubleClick={startRename}
+                className="cursor-text"
+              />
+            }
+          >
+            {task.title}
+          </SharedTooltipTrigger>
+        )
+      }
+      // Owner 2026-12-20, on the task's prompt under its name: "i dont want to see this".
       status={
         <div className="flex flex-wrap items-center gap-2">
           <span>
+            {/* Owner 2026-12-20: "that timestamp is not my timezone". The viewer's clock. */}
             {scheduleLabel(
-              task.schedule,
+              toViewerSchedule(task.schedule, timeZone, new Date(`${nowMinute}:00.000Z`)),
               timestampFormat,
-              timeZone,
+              undefined,
               task.nextRunAt,
               messages,
               locale,
