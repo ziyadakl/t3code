@@ -4,7 +4,7 @@ import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useState, type KeyboardEvent } from "react";
 
 import { cn } from "~/lib/utils";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { CommandFooter } from "../ui/command";
 import {
   Dialog,
@@ -140,7 +140,7 @@ function RewindPickerList(props: {
       >
         {items.map((item, position) => {
           const active = position === selected;
-          const time = formatRelativeTimeLabel(item.createdAt);
+          const time = formatRelativeTimeLabel(item.createdAt, m);
           return (
             <div
               key={item.messageId}

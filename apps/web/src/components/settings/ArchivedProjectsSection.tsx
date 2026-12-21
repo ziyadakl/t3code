@@ -13,7 +13,7 @@ import { useProjects } from "../../state/entities";
 import { projectEnvironment } from "../../state/projects";
 import { environmentThreadShells } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { Button } from "../ui/button";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -70,11 +70,7 @@ export function ArchivedProjectsSection({
                 <T>
                   Archived{" "}
                   <Var>
-                    {formatRelativeTimeLabel(
-                      project.archivedAt ?? project.updatedAt,
-                      undefined,
-                      messages,
-                    )}
+                    {formatRelativeTimeLabel(project.archivedAt ?? project.updatedAt, messages)}
                   </Var>
                 </T>
                 {" · "}

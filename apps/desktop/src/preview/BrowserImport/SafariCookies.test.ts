@@ -174,9 +174,11 @@ describe("parseBinaryCookies", () => {
     };
 
     expect(
-      parseBinaryCookies(withOffsets([third!, first!, second!])).map((cookie) => cookie.name),
+      parseBinaryCookies(withOffsets([third!, first!, second!]), () => true).map(
+        (cookie) => cookie.name,
+      ),
     ).toEqual(["three", "one", "two"]);
-    expect(() => parseBinaryCookies(withOffsets([third!, first!, third!]))).toThrow();
+    expect(() => parseBinaryCookies(withOffsets([third!, first!, third!]), () => true)).toThrow();
   });
 });
 

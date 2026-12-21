@@ -339,6 +339,7 @@ export function useChatTerminalActions(input: ChatTerminalActionsInput) {
     const result = await terminalActions.writeToTerminal(
       DEV_SERVER_TERMINAL_ID,
       DEV_SERVER_STOP_INPUT,
+      () => setThreadError(activeThreadId, m(msg("Failed to stop the dev server."))),
     );
     if (result && result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);

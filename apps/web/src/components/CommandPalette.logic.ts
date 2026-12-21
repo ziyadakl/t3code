@@ -74,7 +74,7 @@ export function buildResumeSessionItems(input: {
       searchTerms: [session.title, origin, session.providerSessionId],
       title: session.title,
       description: notes.join(" · "),
-      timestamp: formatRelativeTimeLabel(session.updatedAt),
+      timestamp: formatRelativeTimeLabel(session.updatedAt, mSource),
       icon: input.icon,
       run: () => input.resume(session),
     };

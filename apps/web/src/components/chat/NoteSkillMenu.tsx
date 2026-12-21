@@ -1,5 +1,6 @@
 import { getProviderSkillsForSlashMenu } from "@t3tools/client-runtime/providerSkills";
 import {
+  createRef,
   use,
   useId,
   useLayoutEffect,
@@ -29,6 +30,10 @@ import { searchSlashCommandItems } from "./composerSlashCommandSearch";
 type MenuPlacement = { side: "above" | "below"; maxHeight: number };
 
 const VIEWPORT_MARGIN_PX = 8;
+
+/** The note box has no composer form; its blur already closes the list (see `onBlur`). */
+const NO_COMPOSER_FORM = createRef<HTMLFormElement>();
+const KEEP_OPEN_ON_OUTSIDE_POINTER = () => {};
 
 /**
  * The composer's skill list for a quote's note: `/` at a word start lists the selected provider's
@@ -145,6 +150,8 @@ export function useNoteSkillMenu({
           activeItemId={activeItem?.id ?? null}
           onHighlightedItemChange={setHighlightedId}
           onSelect={select}
+          composerFormRef={NO_COMPOSER_FORM}
+          onDismiss={KEEP_OPEN_ON_OUTSIDE_POINTER}
         />
       </NoteSkillMenuLayer>
     ) : null,
