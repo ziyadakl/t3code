@@ -1,9 +1,52 @@
+import { useRef, useState } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { render } from "../../../test/render";
 import { ComposerCommandMenu, type ComposerCommandItem } from "./ComposerCommandMenu";
+
+const UNAVAILABLE = "Pull requests are not available for this project.";
+
+function Composer() {
+  const composerFormRef = useRef<HTMLFormElement>(null);
+  const [open, setOpen] = useState(true);
+  return (
+    <div>
+      <button type="button">Conversation</button>
+      <form ref={composerFormRef}>
+        <textarea aria-label="Message" defaultValue="#" />
+      </form>
+      {open && (
+        <ComposerCommandMenu
+          listId="composer-suggestions"
+          composerFormRef={composerFormRef}
+          items={[]}
+          resolvedTheme="light"
+          isLoading={false}
+          triggerKind="pull-request"
+          emptyStateText={UNAVAILABLE}
+          activeItemId={null}
+          onHighlightedItemChange={() => {}}
+          onSelect={() => {}}
+          onDismiss={() => setOpen(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+it("closes on a click outside the drawer and the composer, and stays open on clicks inside them", async () => {
+  await using _ = await render(<Composer />);
+  const notice = page.getByText(UNAVAILABLE);
+
+  await notice.click();
+  await page.getByRole("textbox", { name: "Message" }).click();
+  await expect.element(notice).toBeVisible();
+
+  await page.getByRole("button", { name: "Conversation" }).click();
+  await expect.element(notice).not.toBeInTheDocument();
+});
 
 const LONG = "A description long enough to be cut off in a narrow menu row";
 const items: ComposerCommandItem[] = Array.from({ length: 30 }, (_, index) => ({
@@ -15,12 +58,14 @@ const items: ComposerCommandItem[] = Array.from({ length: 30 }, (_, index) => ({
 }));
 
 function Menu(props: { activeItemId: string | null; loading?: boolean }) {
+  const composerFormRef = useRef<HTMLFormElement>(null);
   return (
     <div className="w-80">
       {/* The composer editor holds focus, as in the app: a menu that mounts while focus is elsewhere keeps its tooltip closed. */}
       <input aria-label="Composer" aria-controls="suggestions" autoFocus />
       <ComposerCommandMenu
         listId="suggestions"
+        composerFormRef={composerFormRef}
         items={props.loading ? [] : items}
         resolvedTheme="light"
         isLoading={props.loading ?? false}
@@ -28,6 +73,7 @@ function Menu(props: { activeItemId: string | null; loading?: boolean }) {
         activeItemId={props.activeItemId}
         onHighlightedItemChange={() => {}}
         onSelect={() => {}}
+        onDismiss={() => {}}
       />
     </div>
   );

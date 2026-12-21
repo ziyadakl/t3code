@@ -1,101 +1,96 @@
-/**
- * Header control that narrows the sidebar to one machine (environment). Its
- * icon swaps to the selected machine's icon while a filter is active. The
- * caller renders it only when more than one machine is known.
- */
 import type { EnvironmentId, EnvironmentMachineKind } from "@t3tools/contracts";
-import { T, useGT } from "gt-react";
-import { ComputerIcon } from "lucide-react";
+import { useGT } from "gt-react";
+import { ChevronDownIcon, ChevronUpIcon, ServerIcon } from "lucide-react";
+import { useId, useState } from "react";
 
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
-import {
-  Menu,
-  MenuPopup,
-  MenuRadioGroup,
-  MenuRadioItem,
-  MenuSeparator,
-  MenuTrigger,
-} from "../ui/menu";
-import { SidebarHeaderIconButton } from "./SidebarThreadHeader";
+import { Checkbox } from "../ui/checkbox";
 
 export function SidebarEnvironmentFilter(props: {
-  readonly environments: ReadonlyArray<{
+  readonly label: string;
+  readonly selectedCount: number;
+  readonly environments: readonly {
     readonly environmentId: EnvironmentId;
     readonly label: string;
-  }>;
+  }[];
+  readonly excludedEnvironmentIds: ReadonlySet<EnvironmentId>;
   readonly machineByEnvironmentId: ReadonlyMap<EnvironmentId, EnvironmentMachineKind>;
-  /** The effective filter: null means all machines. */
-  readonly selectedEnvironmentId: EnvironmentId | null;
-  readonly onSelect: (environmentId: EnvironmentId | null) => void;
+  readonly primaryEnvironmentId: EnvironmentId | null;
+  readonly onChange: (excludedIds: ReadonlySet<EnvironmentId>) => void;
 }) {
   const gt = useGT();
-  const selected =
-    props.selectedEnvironmentId === null
-      ? null
-      : (props.environments.find(
-          (environment) => environment.environmentId === props.selectedEnvironmentId,
-        ) ?? null);
-  // Same fallback the thread rows use when a machine has not reported its kind.
-  const machineOf = (environmentId: EnvironmentId) =>
-    props.machineByEnvironmentId.get(environmentId) ?? "server";
+  const allSelected = props.selectedCount === props.environments.length;
+  const [expanded, setExpanded] = useState(!allSelected);
+  const panelId = useId();
 
   return (
-    <Menu>
-      <MenuTrigger
-        render={
-          <SidebarHeaderIconButton
-            label={
-              selected
-                ? gt`Filter threads by machine: ${{ machine: selected.label }}`
-                : gt`Filter threads by machine`
-            }
-          />
-        }
+    <div className="shrink-0 border-t border-border/70 p-1">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        aria-controls={panelId}
+        onClick={() => setExpanded((value) => !value)}
+        className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-left text-base outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:min-h-7 sm:text-sm"
       >
-        {selected ? (
-          <EnvironmentMachineIcon
-            aria-hidden
-            kind={machineOf(selected.environmentId)}
-            className="size-4"
-          />
+        <ServerIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1 truncate">{props.label}</span>
+        {expanded ? (
+          <ChevronUpIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
         ) : (
-          <ComputerIcon aria-hidden className="size-4" />
+          <ChevronDownIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
         )}
-      </MenuTrigger>
-      <MenuPopup align="start" className="max-w-[min(18rem,var(--available-width))]">
-        {/* null is "All machines": Base UI radio values compare by identity and
-            accept null, so no sentinel string shares the environment id space. */}
-        <MenuRadioGroup
-          value={selected?.environmentId ?? null}
-          onValueChange={(value: EnvironmentId | null) => props.onSelect(value)}
+      </button>
+      {expanded ? (
+        <div
+          id={panelId}
+          role="group"
+          aria-label={gt`Filter environments`}
+          className="max-h-[min(14rem,calc(var(--available-height)-10rem))] overflow-y-auto"
         >
-          <MenuRadioItem value={null} closeOnClick>
-            <span className="flex min-w-0 items-center gap-2">
-              <ComputerIcon aria-hidden className="size-4" />
-              <span className="min-w-0 truncate">
-                <T>All machines</T>
-              </span>
-            </span>
-          </MenuRadioItem>
-          <MenuSeparator />
+          <label className="flex min-h-8 cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-base hover:bg-accent sm:min-h-7 sm:text-sm">
+            <Checkbox
+              checked={allSelected}
+              indeterminate={!allSelected && props.selectedCount > 0}
+              onCheckedChange={(checked) =>
+                props.onChange(
+                  checked
+                    ? new Set()
+                    : new Set([
+                        ...props.excludedEnvironmentIds,
+                        ...props.environments.map((environment) => environment.environmentId),
+                      ]),
+                )
+              }
+            />
+            <span>{gt`All environments`}</span>
+          </label>
           {props.environments.map((environment) => (
-            <MenuRadioItem
+            <label
               key={environment.environmentId}
-              value={environment.environmentId}
-              closeOnClick
+              className="flex min-h-8 cursor-pointer items-center gap-2 rounded-sm px-2 py-1 text-base hover:bg-accent sm:min-h-7 sm:text-sm"
             >
-              <span className="flex min-w-0 items-center gap-2">
-                <EnvironmentMachineIcon
-                  aria-hidden
-                  kind={machineOf(environment.environmentId)}
-                  className="size-4"
-                />
-                <span className="min-w-0 truncate">{environment.label}</span>
-              </span>
-            </MenuRadioItem>
+              <Checkbox
+                checked={!props.excludedEnvironmentIds.has(environment.environmentId)}
+                onCheckedChange={(checked) => {
+                  const next = new Set(props.excludedEnvironmentIds);
+                  if (checked) next.delete(environment.environmentId);
+                  else next.add(environment.environmentId);
+                  props.onChange(next);
+                }}
+              />
+              <EnvironmentMachineIcon
+                aria-hidden
+                kind={props.machineByEnvironmentId.get(environment.environmentId) ?? "server"}
+                className="size-3.5 shrink-0 text-muted-foreground"
+              />
+              <span className="min-w-0 flex-1 truncate">{environment.label}</span>
+              {environment.environmentId === props.primaryEnvironmentId ? (
+                <span className="text-xs text-muted-foreground">{gt`This machine`}</span>
+              ) : null}
+            </label>
           ))}
-        </MenuRadioGroup>
-      </MenuPopup>
-    </Menu>
+        </div>
+      ) : null}
+    </div>
   );
 }

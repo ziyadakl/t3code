@@ -158,6 +158,11 @@ export type RollbackSource = {
   readonly discardedPlans?: ProjectionCheckpointRollbackContext["discardedPlans"];
 };
 
+export interface RefreshedRollbackSource {
+  readonly source: RollbackSource;
+  readonly rewindHandoff?: ProjectionCheckpointRollbackContext["rewindHandoff"];
+}
+
 export interface RollbackConversationInput {
   readonly threadId: ThreadId;
   readonly source: RollbackSource;
@@ -176,8 +181,14 @@ export interface RollbackConversationInput {
   readonly afterSessionOpen?: Effect.Effect<void, unknown>;
   /** File work that runs once the provider rewound. */
   readonly restoreFiles: Effect.Effect<void, unknown>;
+  /**
+   * Re-reads the source under the thread lock, before the rewind commits: a concurrent
+   * checkpoint capture can commit between the first read and the lock. `null` means the
+   * thread was deleted, so nothing is committed.
+   */
+  readonly refreshSource?: Effect.Effect<RefreshedRollbackSource | null, unknown>;
   /** Cleanup that runs after the rewind commits, once stale checkpoint refs are gone. */
-  readonly afterCommit?: Effect.Effect<void, unknown>;
+  readonly afterCommit?: (committed: RollbackSource) => Effect.Effect<void, unknown>;
   /** Repositories a rewind command left as they were, reported on the thread first. */
   readonly unrestored?: {
     readonly requestId: CommandId;
@@ -346,14 +357,24 @@ export const layer: Layer.Layer<
                 providerThreadTurns,
               });
         yield* input.restoreFiles;
-        const { staleCheckpoints } = source;
 
         // Thread commands write full provider thread rows under this lock. Without
         // it, a message sent during the rollback can plan against the old native
         // session and commit after this, undoing the provider's fork.
-        yield* threadCommands.withLock(
+        const committed = yield* threadCommands.withLock(
           input.threadId,
           Effect.gen(function* () {
+            const refreshed: RefreshedRollbackSource | null =
+              input.refreshSource === undefined
+                ? {
+                    source,
+                    ...(input.rewindHandoff === undefined
+                      ? {}
+                      : { rewindHandoff: input.rewindHandoff }),
+                  }
+                : yield* input.refreshSource;
+            if (refreshed === null) return null;
+            const current = refreshed.source;
             const now = yield* DateTime.now;
             const makeEvent = <Event extends OrchestrationV2DomainEvent>(
               event: Omit<Event, "id">,
@@ -396,6 +417,9 @@ export const layer: Layer.Layer<
                 occurredAt: now,
                 payload: {
                   ...snapshot.providerThread,
+                  // A rewind can replace the native session. Queued and starting runs still point at this row.
+                  id: providerThread.id,
+                  createdAt: providerThread.createdAt,
                   // Usage measured before the rewind counts discarded turns; the kept turns' reports remain.
                   contextUsage: null,
                   ...(input.intermediateBaseline === true
@@ -406,10 +430,10 @@ export const layer: Layer.Layer<
                 },
               }),
             );
-            const { rewindHandoff } = input;
+            const { rewindHandoff } = refreshed;
             const handoffsToClear = [
               ...(rewindHandoff === undefined ? [] : [rewindHandoff]),
-              ...(source.discardedInlineHandoffs ?? []).filter(
+              ...(current.discardedInlineHandoffs ?? []).filter(
                 (candidate) => candidate.id !== rewindHandoff?.id,
               ),
             ];
@@ -424,13 +448,13 @@ export const layer: Layer.Layer<
                   occurredAt: now,
                   payload: {
                     ...handoff,
-                    toProviderThreadId: snapshot.providerThread.id,
+                    toProviderThreadId: providerThread.id,
                     updatedAt: now,
                   },
                 }),
               );
             }
-            for (const staleCheckpoint of staleCheckpoints) {
+            for (const staleCheckpoint of current.staleCheckpoints) {
               events.push(
                 yield* makeEvent({
                   type: "checkpoint.captured",
@@ -444,7 +468,7 @@ export const layer: Layer.Layer<
               );
             }
             // Every reader skips superseded plans, so the discarded turn's tasks and plan stop showing.
-            for (const plan of source.discardedPlans ?? []) {
+            for (const plan of current.discardedPlans ?? []) {
               events.push(
                 yield* makeEvent({
                   type: "plan.updated",
@@ -457,8 +481,8 @@ export const layer: Layer.Layer<
                 }),
               );
             }
-            const rootNodesById = new Map(source.rootNodes.map((node) => [node.id, node]));
-            for (const run of runsToRollback) {
+            const rootNodesById = new Map(current.rootNodes.map((node) => [node.id, node]));
+            for (const run of current.runsToRollback) {
               const rootNode =
                 run.rootNodeId === null ? undefined : rootNodesById.get(run.rootNodeId);
               events.push(
@@ -487,14 +511,16 @@ export const layer: Layer.Layer<
               }
             }
             yield* eventSink.write({ events });
+            return current;
           }),
         );
+        if (committed === null) return;
 
         // After the rewind commits: these wait on the folder's lock, which a turn-end capture can
         // hold until its Git timeout. Still before this effect ends, so the next turn's baseline
         // is taken after them.
         for (const scope of source.scopes) {
-          const staleRefs = staleCheckpoints.filter(
+          const staleRefs = committed.staleCheckpoints.filter(
             (candidate) => candidate.scopeId === scope.id && candidate.status !== "missing",
           );
           if (staleRefs.length > 0) {
@@ -508,7 +534,7 @@ export const layer: Layer.Layer<
             );
           }
         }
-        if (input.afterCommit !== undefined) yield* input.afterCommit;
+        if (input.afterCommit !== undefined) yield* input.afterCommit(committed);
       },
     );
 
@@ -548,7 +574,7 @@ export const layer: Layer.Layer<
           checkpointId: input.checkpointId,
         });
       }
-      const { providerThread, checkpoint, scope, targetAttempt, runsToRollback } = context;
+      const { providerThread, checkpoint, scope, targetAttempt } = context;
       const restoreFiles = input.restoreFiles !== false;
       const { worktreePath, branch } = context.thread;
       const taskFolder = worktreePath === null ? null : yield* taskFolders.find(worktreePath);
@@ -752,25 +778,51 @@ export const layer: Layer.Layer<
       ];
       if (restoreFiles && restoreTargets.length === 0) return yield* invalidTarget();
 
+      const sourceFromContext = (loaded: ProjectionCheckpointRollbackContext): RollbackSource => ({
+        thread: loaded.thread,
+        providerSessions: loaded.providerSession === undefined ? [] : [loaded.providerSession],
+        providerTurns: loaded.providerTurns,
+        targetAttempt: loaded.targetAttempt,
+        rolledBackAttemptIds: new Set(loaded.rolledBackAttemptIds),
+        runsToRollback: loaded.runsToRollback,
+        rootNodes: loaded.rootNodes,
+        staleCheckpoints: loaded.staleCheckpoints,
+        scopes: [scope],
+        ...(loaded.discardedInlineHandoffs === undefined
+          ? {}
+          : { discardedInlineHandoffs: loaded.discardedInlineHandoffs }),
+        ...(loaded.discardedPlans === undefined ? {} : { discardedPlans: loaded.discardedPlans }),
+      });
+
       yield* rollbackConversation({
         threadId: input.threadId,
-        source: {
-          thread: context.thread,
-          providerSessions: context.providerSession === undefined ? [] : [context.providerSession],
-          providerTurns: context.providerTurns,
-          targetAttempt,
-          rolledBackAttemptIds: new Set(context.rolledBackAttemptIds),
-          runsToRollback,
-          rootNodes: context.rootNodes,
-          staleCheckpoints: context.staleCheckpoints,
-          scopes: [scope],
-          ...(context.discardedInlineHandoffs === undefined
-            ? {}
-            : { discardedInlineHandoffs: context.discardedInlineHandoffs }),
-          ...(context.discardedPlans === undefined
-            ? {}
-            : { discardedPlans: context.discardedPlans }),
-        },
+        source: sourceFromContext(context),
+        refreshSource: Effect.gen(function* () {
+          const freshContext = yield* projections.getCheckpointRollbackContext(
+            input.threadId,
+            input,
+          );
+          if (freshContext.thread.deletedAt !== null) return null;
+          if (
+            freshContext.providerThread === undefined ||
+            freshContext.providerThread.id !== freshContext.thread.activeProviderThreadId ||
+            freshContext.providerThread.providerInstanceId !==
+              freshContext.thread.modelSelection.instanceId
+          ) {
+            return yield* new CheckpointRollbackExecutionError({
+              reason: "active-provider-changed",
+              threadId: input.threadId,
+              providerThreadId: input.providerThreadId,
+              checkpointId: input.checkpointId,
+            });
+          }
+          return {
+            source: sourceFromContext(freshContext),
+            ...(freshContext.rewindHandoff === undefined
+              ? {}
+              : { rewindHandoff: freshContext.rewindHandoff }),
+          };
+        }),
         providerThread,
         providerSessionId: providerThread.providerSessionId,
         targetOrdinal,
@@ -803,11 +855,12 @@ export const layer: Layer.Layer<
             });
           }
         }),
-        afterCommit: checkpoints.discardRepositorySnapshots({
-          rootScope: scope,
-          thread: context.thread,
-          ordinals: runsToRollback.map((run) => run.ordinal),
-        }),
+        afterCommit: (committed) =>
+          checkpoints.discardRepositorySnapshots({
+            rootScope: scope,
+            thread: committed.thread,
+            ordinals: committed.runsToRollback.map((run) => run.ordinal),
+          }),
         ...(input.requestId !== undefined && unrestorable.length > 0
           ? {
               unrestored: {

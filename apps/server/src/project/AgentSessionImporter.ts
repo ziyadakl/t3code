@@ -268,6 +268,11 @@ const make = Effect.gen(function* () {
       const synced = yield* threadCommands.withLock(
         threadId,
         Effect.gen(function* () {
+          // The thread can be deleted or run between the first read and this lock.
+          const { thread: lockedThread } = yield* orchestrator.getThreadRecords(threadId, []);
+          if (lockedThread.deletedAt !== null || lockedThread.historyOrigin !== "v1_import") {
+            return false;
+          }
           const untouched = yield* untouchedImport(threadId);
           if (Option.isNone(untouched)) {
             // Turns run here shift positions against a capped transcript window, so match
@@ -294,12 +299,12 @@ const make = Effect.gen(function* () {
             records: untouched.value,
             append: true,
           });
+          yield* persistRuntime;
+          yield* runtimes.recordImportedTranscript({ threadId, source });
           return true;
         }),
       );
       if (synced !== true) return synced;
-      yield* persistRuntime;
-      yield* runtimes.recordImportedTranscript({ threadId, source });
       return "updated" as const;
     }
 
@@ -601,6 +606,7 @@ const make = Effect.gen(function* () {
     const pendingThread = Effect.map(
       orchestrator.getThreadRecords(input.threadId, ["providerThreads", "runs"]),
       (records) =>
+        records.thread.deletedAt === null &&
         isNativeHistoryPending({
           historyOrigin: records.thread.historyOrigin,
           hasRun: records.runs.length > 0,

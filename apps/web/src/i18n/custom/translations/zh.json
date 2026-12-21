@@ -373,9 +373,6 @@
   "b94a6a0740ec18f9": "原生 macOS 允许列表 白名单 所有 任意 应用 计算机操控 审批",
   "cf11bc0f60185194": "原生 macOS 允许列表 计算机操控",
   "70b3188eb73c0b6a": "截图 屏幕录制 计算机操控",
-  "d848075cec832a18": ["Filter threads by machine: ", ["machine"]],
-  "085fe97dcaedce43": "Filter threads by machine",
-  "19f49d6dd1bd57a7": "All machines",
   "8d8b0e129dd2f920": "Failed to archive threads",
   "9880288bddc83b5a": ["Archive (", ["count"], ")"],
   "2ead7fb0632afe31": "Nothing archived",
@@ -400,10 +397,6 @@
       }
     ]
   ],
-  "9890094ca3498f49": ["Filter threads by project: ", ["project"]],
-  "0d1cfdc96764ea54": ["Project filter paused: the saved project is not on ", ["machine"]],
-  "3610a9e266c36fde": ["Project filter paused: ", ["project"], " is not on ", ["machine"]],
-  "52df2c66071357de": "Filter threads by project",
   "09f903630758b13d": [
     [
       "count",
@@ -414,11 +407,6 @@
       }
     ]
   ],
-  "fa9fd768201be684": ["No threads found on ", ["machine"]],
-  "05d625ed191b6393": ["No threads in these projects on ", ["machine"]],
-  "27620547a1ad0ce3": ["No threads in ", ["project"], " on ", ["machine"]],
-  "61fc963ade33e92e": ["No threads on ", ["machine"]],
-  "f0a6baaf59a9236d": "Show all machines",
   "66fb68c4ac3ddcdd": "已由智能体解决",
   "2263d9174fc07d1d": "已解决",
   "a5be37a470510bc0": "未解决",
