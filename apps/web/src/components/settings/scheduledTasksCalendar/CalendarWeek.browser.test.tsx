@@ -173,6 +173,24 @@ describe("CalendarWeek", () => {
     });
   });
 
+  it("restarts the quick editor when the task is saved elsewhere", async () => {
+    await page.viewport(1280, 900);
+    await using screen = await render(week([sync], { onQuickEdit: () => {} }));
+    await userEvent.click(screen.getByRole("button", { name: /^T3 Sync, 2:00/ }).first());
+    await expect.element(screen.getByLabelText("Time")).toHaveValue("02:00");
+    // A drag (or Undo, a rename, another machine) saves 3:00; the list streams the new task.
+    const schedule = { type: "fixed_time", timeOfDay: "03:00", weekdays: [1, 3, 5] } as const;
+    const moved: CalendarTask = {
+      ...sync,
+      schedule,
+      source: { ...sync.source, schedule, updatedAt: "2026-12-21T10:00:00.000Z" },
+    };
+    await screen.rerender(week([moved], { onQuickEdit: () => {} }));
+    await expect.element(screen.getByLabelText("Time")).toHaveValue("03:00");
+    await expect.element(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Discard" }).query()).toBeNull();
+  });
+
   it("shows a task read-only to a viewer who may not change it", async () => {
     await page.viewport(1280, 900);
     await using screen = await render(

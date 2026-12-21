@@ -684,7 +684,9 @@ export function CalendarWeek({
       <div className="shrink-0 border-t border-border px-4 py-3 text-sm">
         {selected && onQuickEdit && canEdit(selected) ? (
           <QuickEdit
-            key={selected.key}
+            // A save from anywhere (a drag, Undo, a rename, another machine) restarts the draft,
+            // so Save can never write back the schedule the task had before.
+            key={savedVersion(selected)}
             task={selected}
             now={now}
             onSave={(change) => onQuickEdit(selected.key, change)}
@@ -803,6 +805,11 @@ function DraggableRun({
       {children}
     </button>
   );
+}
+
+/** Changes whenever the fields the quick editor shows change on the server. */
+function savedVersion(task: CalendarTask): string {
+  return JSON.stringify([task.key, task.source.updatedAt, task.title, task.enabled, task.schedule]);
 }
 
 const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6] as const;
