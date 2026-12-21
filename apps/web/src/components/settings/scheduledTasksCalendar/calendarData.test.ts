@@ -27,7 +27,8 @@ import {
 const startingZone = process.env.TZ;
 process.env.TZ = "America/New_York";
 afterAll(() => {
-  process.env.TZ = startingZone;
+  if (startingZone === undefined) delete process.env.TZ;
+  else process.env.TZ = startingZone;
 });
 
 const DECEMBER = new Date(2026, 11, 21, 12, 0);

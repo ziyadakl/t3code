@@ -420,7 +420,10 @@ function AgendaTile({
   const isToday = sameDay(day, now);
   const nowIndex = isToday ? runs.findIndex((run) => run.at > now) : -1;
   const nowAt = nowIndex === -1 ? runs.length : nowIndex;
-  const count = runs.length;
+  // Folded intervals still count toward the day's total.
+  const count =
+    runs.length +
+    frequent.reduce((sum, task) => sum + taskOccurrences(task, day, dayEnd).length, 0);
 
   return (
     <section className={cn(tileClass, "flex flex-col gap-3 p-4 sm:p-5", className)}>

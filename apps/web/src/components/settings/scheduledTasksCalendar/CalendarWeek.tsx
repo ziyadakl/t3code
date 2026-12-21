@@ -807,9 +807,9 @@ function DraggableRun({
   );
 }
 
-/** Changes whenever the fields the quick editor shows change on the server. */
+/** Changes whenever the fields the quick editor shows change on the server, not when a run starts. */
 function savedVersion(task: CalendarTask): string {
-  return JSON.stringify([task.key, task.source.updatedAt, task.title, task.enabled, task.schedule]);
+  return JSON.stringify([task.key, task.title, task.enabled, task.schedule]);
 }
 
 const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6] as const;

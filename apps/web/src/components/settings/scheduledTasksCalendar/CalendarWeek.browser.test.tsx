@@ -191,6 +191,25 @@ describe("CalendarWeek", () => {
     expect(screen.getByRole("button", { name: "Discard" }).query()).toBeNull();
   });
 
+  it("keeps an unsaved quick edit when the task only starts or finishes a run", async () => {
+    await page.viewport(1280, 900);
+    await using screen = await render(week([sync], { onQuickEdit: () => {} }));
+    await userEvent.click(screen.getByRole("button", { name: /^T3 Sync, 2:00/ }).first());
+    await userEvent.fill(screen.getByLabelText("Time"), "03:30");
+    // A run starting bumps updatedAt and lastRunAt, nothing the editor shows.
+    const ran: CalendarTask = {
+      ...sync,
+      source: {
+        ...sync.source,
+        updatedAt: "2026-12-21T10:00:00.000Z",
+        lastRunAt: "2026-12-21T10:00:00.000Z",
+      },
+    };
+    await screen.rerender(week([ran], { onQuickEdit: () => {} }));
+    await expect.element(screen.getByLabelText("Time")).toHaveValue("03:30");
+    await expect.element(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
   it("shows a task read-only to a viewer who may not change it", async () => {
     await page.viewport(1280, 900);
     await using screen = await render(
