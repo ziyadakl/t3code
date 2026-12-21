@@ -910,7 +910,7 @@ function QuickEdit({
           </label>
           <ToggleGroup
             multiple
-            variant="outline"
+            variant="filled"
             size="sm"
             aria-label={gt`Days to run`}
             value={selectedDays.length === 0 ? EVERY_DAY : selectedDays}
