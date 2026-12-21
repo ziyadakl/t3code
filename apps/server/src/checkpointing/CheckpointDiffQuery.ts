@@ -490,8 +490,14 @@ export const make = Effect.gen(function* () {
         }
       }
       // Fork: a run that never started has no checkpoint, so the newest earlier one
-      // stands for it. Before any, the baseline is the root scope ordinal zero.
-      if (!hasStart && input.fromTurnCount > 0 && fromCheckpointRef === undefined) {
+      // stands for it. Before any, the baseline is the root scope ordinal zero. A run
+      // with a checkpoint row did start, so its unavailable ref stays an error.
+      if (
+        !hasStart &&
+        input.fromTurnCount > 0 &&
+        fromCheckpointRef === undefined &&
+        !turnCheckpoints.some((checkpoint) => checkpoint.appRunOrdinal === input.fromTurnCount)
+      ) {
         const rootScope = projection.checkpointScopes.find((scope) => scope.kind === "root_run");
         fromCheckpointRef =
           newestCheckpointAtOrBefore(readyCheckpoints, input.fromTurnCount)?.ref ??
