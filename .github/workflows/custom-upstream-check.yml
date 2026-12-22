@@ -9,7 +9,7 @@ name: Custom Upstream Check
 # (see custom-mac-build.yml). Until custom-v2 is the default branch, only the manual dispatch runs.
 #
 # 07:23 UTC is 02:23 EST / 03:23 EDT: done, with CI and the builds it starts, well before the Mac's
-# nightly switch at 05:15 ET (tokenmaxxing tools/t3_signing/nightly-switch.sh), which installs only
+# nightly switch at 05:15 ET (fleet tools/t3_signing/nightly-switch.sh), which installs only
 # a merged sync anyway.
 on:
   schedule:

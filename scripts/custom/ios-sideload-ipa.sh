@@ -268,7 +268,7 @@ ota_pack() {
   fi
   name="ota-ios-${runtime}-${sha:0:12}.tar.gz"
   mkdir -p "$out"
-  # The update server (tokenmaxxing tools/t3_ota) unpacks only entries under dist/.
+  # The update server (fleet tools/t3_ota) unpacks only entries under dist/.
   tar -czf "$out/$name" -C "$dist" --transform 's,^\./,dist/,;s,^\.$,dist,' .
   python3 -I - "$out/$name" "$runtime" "$sha" "$out/latest-ios.json" <<'PY'
 import datetime, hashlib, json, os, sys
