@@ -41,7 +41,9 @@ model.
   `orchestration:operate` save; agents cannot set one because MCP `schedule_task` omits it.
 - **Computer use is a thread capability checked against live settings.** A provider session gets
   the `computer` MCP capability only on a macOS host with Agent computer access on when the session
-  starts; clients outside a thread never get it. Every snapshot, launch and batch step re-reads the
+  starts in a Full access thread; clients outside a thread never get it. Only `computer_status`
+  answers without it, to any thread on a macOS host: it says why access is missing, and names the
+  allowed apps only to a thread that has access. Every snapshot, launch and batch step re-reads the
   settings (see [`ComputerUse.ts`](../../apps/server/src/computerUse/ComputerUse.ts)), so turning
   access off or removing an app stops the next step, not the next session. A step already running
   finishes. Turning captures off refuses the next capture; a step aimed at a point in an earlier

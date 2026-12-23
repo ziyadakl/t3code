@@ -265,7 +265,11 @@ export const WorkerResponse = Schema.Union([
     ...SentBack,
     snapshot: Schema.optionalKey(NativeSnapshot),
     permissions: Schema.optionalKey(
-      Schema.Struct({ accessibility: Schema.Boolean, screenRecording: Schema.Boolean }),
+      Schema.Struct({
+        accessibility: Schema.Boolean,
+        screenRecording: Schema.Boolean,
+        screenLocked: Schema.Boolean,
+      }),
     ),
     /** How an action was delivered. */
     via: Schema.optionalKey(
@@ -339,7 +343,7 @@ export class ComputerUseError extends Schema.TaggedError<ComputerUseError>()("Co
   override get message(): string {
     switch (this.code) {
       case "disabled":
-        return "Computer use is off. Enable it in Settings → Devices → Computer use on the environment you want to control.";
+        return "Computer use is off. Ask the user to turn on Agent computer access in Settings → Devices → Computer use for this environment, in the desktop app or on the web.";
       case "requires_full_access":
         return "Computer use is only available to threads in full access. This thread's runtime mode asks for approval, so computer tools are refused. Ask the user to switch the thread to full access if they want computer use; never change it yourself.";
       case "app_denied":

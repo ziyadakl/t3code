@@ -198,7 +198,7 @@ const setup = (calls: WorkerRequest[], enabled = true, failAction = false) =>
             if (request.kind === "permissions")
               return {
                 ok: true as const,
-                permissions: { accessibility: true, screenRecording: false },
+                permissions: { accessibility: true, screenRecording: false, screenLocked: false },
               };
             calls.push(request);
             return request.kind === "snapshot"

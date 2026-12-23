@@ -1,5 +1,8 @@
 import * as Effect from "effect/Effect";
-import { requireFullAccessThread } from "../../../computerUse/computerAccess.ts";
+import {
+  describeComputerAccess,
+  requireFullAccessThread,
+} from "../../../computerUse/computerAccess.ts";
 import * as ComputerUse from "../../../computerUse/ComputerUse.ts";
 import { ComputerUseError } from "../../../computerUse/protocol.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -25,12 +28,20 @@ const caller = McpInvocationContext.requireMcpCapability("computer").pipe(
   ),
 );
 
+// computer_status skips `caller`: a thread without access asks it why, and it touches no app.
 // ComputerUse checks the live computer-use settings before every operation and batch step.
 export const layer = McpToolAccess.toLayer(ComputerToolkit, {
   computer_status: McpToolAccess.readsAsCaller(() =>
     Effect.gen(function* () {
-      yield* caller;
-      return yield* (yield* ComputerUse.ComputerUse).status;
+      const scope = yield* McpInvocationContext.McpInvocationContext.pipe(
+        Effect.flatMap((scope) => McpInvocationContext.requireThreadScope(scope, "computer use")),
+      );
+      const status = yield* (yield* ComputerUse.ComputerUse).status;
+      return yield* describeComputerAccess(
+        scope.thread.threadId,
+        scope.capabilities.has("computer"),
+        status,
+      );
     }),
   ),
 });
