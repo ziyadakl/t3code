@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import type { ThreadListRowItem } from "./threadList";
+import { isProjectGroupHeaderRow, type ThreadListRowItem } from "./threadList";
 import type { ThreadListShelfSpacerItem } from "./thread-list-shelf-anchor";
 
 type ScrollAnchorItem =
@@ -62,7 +62,8 @@ export function isSimpleActiveInsertion<ItemT extends ScrollAnchorItem>(
         item.type !== "list-group" &&
         item.type !== "list-pending" &&
         item.type !== "list-project-folder" &&
-        item.type !== "list-project-folder-more"
+        item.type !== "list-project-folder-more" &&
+        !isProjectGroupHeaderRow(item)
       ) {
         seenShelf = true;
       }

@@ -21,6 +21,11 @@ import {
   type ThreadListMessageMatches,
   type ThreadListProjectFolders,
 } from "@t3tools/client-runtime/state/thread-list";
+import {
+  groupActiveThreads,
+  insertProjectGroupHeaders,
+  type ThreadListProjectGroups,
+} from "@t3tools/client-runtime/state/thread-list-project-groups";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { useLocale, useMessages } from "gt-react-native";
@@ -183,14 +188,16 @@ export function useThreadList(input: {
   readonly workingShelfEnabled: boolean;
   readonly workingShelfExpanded: boolean;
   readonly projectFolders?: ThreadListProjectFolders | null;
+  readonly projectGroups?: ThreadListProjectGroups | null;
   readonly snoozedShelfExpanded: boolean;
   readonly settledShelfExpanded: boolean;
   readonly selectedThreadKey: string | null;
 }) {
   // Rows hold resolved text, so two builds of an unchanged row compare equal; a language switch rebuilds them.
   const messages = useMessages();
-  const { threads, workingShelfEnabled, projectFolders = null } = input;
-  const activeReorderDisabled = workingShelfEnabled || projectFolders !== null;
+  const { threads, workingShelfEnabled, projectFolders = null, projectGroups = null } = input;
+  const activeReorderDisabled =
+    workingShelfEnabled || projectFolders !== null || projectGroups !== null;
   const layoutTime = useMemo(
     () => threadListLayoutTime({ threads, now: input.now, searchQuery: input.searchQuery }),
     [threads, input.now, input.searchQuery],
@@ -284,6 +291,20 @@ export function useThreadList(input: {
     visibleCount: input.searchQuery.trim().length === 0 ? input.settledLimit : 0,
   });
   const { isListed, unloadedCount } = olderSettledShelf;
+  const groupActive = useMemo(
+    () =>
+      projectGroups === null
+        ? undefined
+        : (activeThreads: LayoutInput["threads"]) =>
+            groupActiveThreads({
+              ...projectGroups,
+              activeThreads,
+              observedReturnAt: inbox.returnedAt,
+              selectedThreadKey: input.selectedThreadKey,
+              now: layoutTime,
+            }),
+    [projectGroups, inbox.returnedAt, input.selectedThreadKey, layoutTime],
+  );
   const layout = useMemo(
     () =>
       buildThreadListItems({
@@ -305,6 +326,7 @@ export function useThreadList(input: {
         workingShelfEnabled,
         workingShelfExpanded: input.workingShelfExpanded,
         projectFolders,
+        groupActive,
         inboxReturnAt: inbox.returnedAt,
         isWorking: inbox.isWorking,
         snoozedShelfExpanded: input.snoozedShelfExpanded,
@@ -339,6 +361,7 @@ export function useThreadList(input: {
       workingShelfEnabled,
       input.workingShelfExpanded,
       projectFolders,
+      groupActive,
       inbox.returnedAt,
       inbox.isWorking,
       input.snoozedShelfExpanded,
@@ -384,7 +407,7 @@ export function useThreadList(input: {
       layout.items,
       visibleReorderMask,
     );
-    return buildThreadListRowItems({
+    const rows = buildThreadListRowItems({
       items: layout.items,
       pendingTasks,
       projectFolders: layout.projectFolders,
@@ -407,6 +430,10 @@ export function useThreadList(input: {
       groupHeadings: layout.groupHeadings,
       resolve: messages,
     });
+    const groupHeaders = layout.projectGroupHeaders;
+    return groupHeaders == null
+      ? rows
+      : insertProjectGroupHeaders(rows, groupHeaders.headers, groupHeaders.startIndex);
   }, [
     layout,
     pendingTasks,

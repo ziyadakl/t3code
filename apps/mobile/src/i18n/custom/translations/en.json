@@ -1,4 +1,13 @@
 {
+  "e43506eb6b18bd46": "Needs input",
+  "f6a43bc42835c997": "Needs approval",
+  "2269865a85aca762": "Project groups",
+  "ffeb00dd98bc87fb": "Group threads by project",
+  "b3abc0a84fe5844e": "Float to the top",
+  "1ece2dd25cbf157d": "Fold active threads under one header per project. Turn off for a flat list.",
+  "81afeed04f3b67de": "Threads with these statuses sit above the project groups until the status clears.",
+  "1b7c524fccf06537": "Needs you",
+  "72aa52db6b4ca047": "Nothing is waiting on you.",
   "68247561039789da": "Message box not empty",
   "052d8d68ee62df34": "Send or clear your message first, then tap Compact context again.",
   "48d13bc9ce37be5e": "Thread actions",

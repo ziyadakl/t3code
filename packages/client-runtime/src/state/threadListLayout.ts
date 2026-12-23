@@ -46,6 +46,7 @@ import {
   type ThreadMoveAvailability,
 } from "./threadOrder.ts";
 import type { ThreadListProvider } from "./threadListEnvironments.ts";
+import type { ThreadListGroupedActive } from "./threadListProjectGroups.ts";
 import { filterSearchableThreads, threadSearchMatchKey } from "./threadSearch.ts";
 import {
   canSnooze,
@@ -799,6 +800,10 @@ export interface ThreadListItem {
 export interface ThreadListLayout {
   readonly items: ThreadListItem[];
   readonly projectFolders?: ReadonlyArray<ThreadListProjectFolder> | null;
+  /** Fork: headers for `groupActive`'s sections, whose first row is `items[startIndex]`. */
+  readonly projectGroupHeaders?:
+    | (Pick<ThreadListGroupedActive, "headers"> & { readonly startIndex: number })
+    | null;
   readonly hiddenSettledCount: number;
   /** The settled rows the shelf may list, before its visible limit. */
   readonly listedSettledThreads: ReadonlyArray<EnvironmentThreadShell>;
@@ -1272,6 +1277,10 @@ export function buildThreadListItems(input: {
   readonly workingShelfEnabled?: boolean;
   readonly workingShelfExpanded?: boolean;
   readonly projectFolders?: ThreadListProjectFolders | null;
+  /** Fork: groups the active section by project; project folders take precedence. */
+  readonly groupActive?:
+    | ((active: ReadonlyArray<EnvironmentThreadShell>) => ThreadListGroupedActive)
+    | undefined;
   readonly isWorking?: (thread: EnvironmentThreadShell) => boolean;
   readonly inboxReturnAt?: (thread: EnvironmentThreadShell) => number | undefined;
   readonly snoozedShelfExpanded?: boolean;
@@ -1438,6 +1447,7 @@ export function buildThreadListItems(input: {
   };
   push("pinned", orderedPinned, { variant: "card", snoozed: false, pinned: true });
   let folders: ThreadListProjectFolder[] | null = null;
+  let projectGroupHeaders: ThreadListLayout["projectGroupHeaders"] = null;
   if (projectFolders !== null) {
     const built = buildProjectFolderSections({
       projectFolders,
@@ -1447,6 +1457,11 @@ export function buildThreadListItems(input: {
     });
     folders = built.folders;
     push("active", built.visibleThreads, { variant: "folder", snoozed: false, pinned: false });
+  } else if (input.groupActive) {
+    const { floating, grouped, headers } = input.groupActive(orderedActive);
+    projectGroupHeaders = { headers, startIndex: items.length };
+    push("active", floating, { variant: "card", snoozed: false, pinned: false }, null);
+    push("active", grouped, { variant: "folder", snoozed: false, pinned: false }, null);
   } else {
     push("active", orderedActive, { variant: "card", snoozed: false, pinned: false });
   }
@@ -1478,6 +1493,7 @@ export function buildThreadListItems(input: {
   return {
     items,
     projectFolders: folders,
+    projectGroupHeaders,
     hiddenSettledCount: shelves.hiddenSettledCount,
     listedSettledThreads: shelves.listedSettledThreads,
     workingCount: shelves.workingCount,

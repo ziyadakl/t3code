@@ -1,4 +1,13 @@
 {
+  "e43506eb6b18bd46": "Necesita respuesta",
+  "f6a43bc42835c997": "Necesita aprobación",
+  "2269865a85aca762": "Grupos de proyectos",
+  "ffeb00dd98bc87fb": "Agrupar hilos por proyecto",
+  "b3abc0a84fe5844e": "Subir al principio",
+  "1ece2dd25cbf157d": "Agrupa los hilos activos bajo un encabezado por proyecto. Desactívalo para ver una lista simple.",
+  "81afeed04f3b67de": "Los hilos con estos estados aparecen encima de los grupos de proyectos hasta que el estado cambia.",
+  "1b7c524fccf06537": "Te necesitan",
+  "72aa52db6b4ca047": "Nada espera tu respuesta.",
   "68247561039789da": "El cuadro de mensaje no está vacío",
   "052d8d68ee62df34": "Envía o borra tu mensaje primero y luego toca Compactar contexto otra vez.",
   "48d13bc9ce37be5e": "Acciones del hilo",

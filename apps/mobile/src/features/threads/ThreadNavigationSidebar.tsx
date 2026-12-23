@@ -3,7 +3,6 @@ import {
   THREAD_LIST_SETTLED_INITIAL_COUNT,
   THREAD_LIST_SETTLED_PAGE_COUNT,
   threadGroupHeadingPermissions,
-  threadListRowsAreEqual,
 } from "@t3tools/client-runtime/state/thread-list";
 import { useGT, useMessages } from "gt-react-native";
 import { useActiveNewTask } from "../../state/active-new-task";
@@ -104,7 +103,9 @@ import { useThreadRowProviderInstanceResolver } from "./thread-provider-instance
 import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
 import { ThreadPrDemandProvider } from "../../state/thread-pr-demand";
 import { showMoreOlderSettled } from "../../state/olderSettledShelf";
-import { isThreadListRowItem, type ThreadListRowItem } from "./threadList";
+import { isThreadListRowItem, threadListRowsAreEqual, type ThreadListRowItem } from "./threadList";
+import { renderThreadListProjectGroupHeader } from "./ThreadListProjectGroupHeaders";
+import { useThreadListProjectGroups } from "./useThreadListProjectGroups";
 import {
   insertThreadListShelfSpacer,
   ThreadListShelfSpacer,
@@ -355,6 +356,8 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     collapsedKeys: collapsedProjectFolderKeys,
     selectedThreadKey,
   });
+  const { projectGroups, projectGroupScopeByKey, toggleProjectGroup } =
+    useThreadListProjectGroups(projectScopes);
   const now = useThreadListNow(threads);
   const {
     providersByEnvironmentId,
@@ -404,6 +407,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     workingShelfEnabled,
     workingShelfExpanded,
     projectFolders,
+    projectGroups,
     snoozedShelfExpanded,
     settledShelfExpanded,
     selectedThreadKey,
@@ -739,6 +743,14 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           onNewThreadInProject,
           onToggle: toggleProjectFolder,
           onToggleShowAll: toggleProjectFolderShowAll,
+          pane: "sidebar",
+        });
+      case "list-needs-you":
+      case "list-project-group":
+        return renderThreadListProjectGroupHeader({
+          row: item,
+          scopeByKey: projectGroupScopeByKey,
+          onToggle: toggleProjectGroup,
           pane: "sidebar",
         });
       case "list-working-shelf":
