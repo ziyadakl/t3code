@@ -22,6 +22,7 @@ import {
 } from "@t3tools/provider-core/server/promptSuggestion";
 import { claudeTaskOutputRoot, tailClaudeTaskOutput } from "./ClaudeTaskOutputTail.ts";
 import { claudeContextBreakdown } from "./ClaudeContextBreakdown.ts";
+import * as ContextBreakdownStore from "../../provider/ContextBreakdownStore.ts";
 import {
   commandDescription,
   dynamicToolTitle,
@@ -6877,6 +6878,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
   yield* mcpSessions.showsApprovalRequests(adapterOptions.instanceId);
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
+  const contextBreakdowns = Option.getOrUndefined(
+    yield* Effect.serviceOption(ContextBreakdownStore.ContextBreakdownStore),
+  );
   const { attachmentsDir, fileSystem, path, random, idAllocator, queryRunner } = adapterOptions;
   const loadModelCatalog = (
     adapterOptions.modelCatalog ?? Effect.succeed(BUNDLED_CLAUDE_MODEL_CATALOG)
@@ -10670,6 +10674,40 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           return liveQuery;
         });
 
+        /**
+         * The panel reads this between replies, when the session has usually unloaded. The
+         * summary uses the last response and local estimates, so it costs no API calls.
+         */
+        const saveSettledContextBreakdown = Effect.fnUntraced(function* (
+          context: ActiveClaudeTurnContext,
+        ) {
+          if (contextBreakdowns === undefined) return;
+          const live = yield* Ref.get(queryContext);
+          const contextUsage = live?.query.contextUsage;
+          if (
+            live === null ||
+            live.stopping ||
+            contextUsage === undefined ||
+            live.nativeThreadId !== context.nativeThreadId
+          ) {
+            return;
+          }
+          const threadId = context.input.threadId;
+          yield* contextUsage("summary").pipe(
+            Effect.timeout("15 seconds"),
+            Effect.flatMap((usage) =>
+              Effect.flatMap(DateTime.now, (now) =>
+                contextBreakdowns.save(
+                  threadId,
+                  claudeContextBreakdown(usage, DateTime.formatIso(now)),
+                ),
+              ),
+            ),
+            Effect.ignore,
+            Effect.forkIn(sessionScope),
+          );
+        });
+
         /** Claude reports a server that needs a sign-in only in its status, which settles after start. */
         const reportMcpStartupFailures = Effect.fn("ClaudeAdapter.reportMcpStartupFailures")(
           function* (liveQuery: ClaudeLiveQueryContext, context: ActiveClaudeTurnContext) {
@@ -12095,6 +12133,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             current?.providerTurnId === input.context.providerTurnId ? null : current,
           );
           yield* Deferred.succeed(input.context.canPrepareCompaction, input.status === "completed");
+          yield* saveSettledContextBreakdown(input.context);
           const providerThreadId = input.context.input.providerThread.id;
           if (
             runningTurnSkills.get(providerThreadId)?.providerTurnId === input.context.providerTurnId
@@ -18474,6 +18513,11 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             const usage = yield* contextUsage("full").pipe(
               // A wedged control channel must not leave the panel's request open forever.
               Effect.timeout("30 seconds"),
+              // A full count with no rows is no breakdown; the local estimate still has them.
+              Effect.filterOrElse(
+                (full) => full.categories.length > 0,
+                () => contextUsage("summary").pipe(Effect.timeout("15 seconds")),
+              ),
               Effect.mapError(
                 (cause) =>
                   new ProviderAdapter.ProviderAdapterProtocolError({

@@ -27,6 +27,7 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   ChatAttachmentId,
   type ChatAttachment,
+  type ProviderContextBreakdown,
   ChatFileAttachment,
   ChatImageAttachment,
   CheckpointId,
@@ -109,6 +110,7 @@ import * as ProviderInstallationGate from "../../provider/ProviderInstallationGa
 import { withInlineContext } from "../ContextHandoffDelivery.ts";
 import { runFileCheckpointTurn } from "../ThreadRewindTargets.ts";
 import { WorkflowAgentTranscriptReadObserver } from "../workflowAgentTranscript.ts";
+import * as ContextBreakdownStore from "../../provider/ContextBreakdownStore.ts";
 import * as ClaudeAdapter from "./ClaudeAdapter.ts";
 import {
   ClaudeSdkFrames,
@@ -12416,4 +12418,89 @@ describe("ClaudeAdapter subagents, workflows & native goals", () => {
       }).pipe(Effect.provide(layerAdapterTest)),
     );
   });
+});
+
+describe("ClaudeAdapter context breakdown", () => {
+  const contextUsageReply = (
+    totalTokens: number,
+    categories: ClaudeSdk.SDKControlGetContextUsageResponse["categories"],
+  ): ClaudeSdk.SDKControlGetContextUsageResponse => ({
+    categories,
+    totalTokens,
+    maxTokens: 200_000,
+    rawMaxTokens: 200_000,
+    percentage: 0,
+    gridRows: [],
+    model: "claude-opus-4-7",
+    memoryFiles: [],
+    mcpTools: [],
+    agents: [],
+    isAutoCompactEnabled: false,
+    apiUsage: null,
+  });
+  const messages = (tokens: number) => [
+    { id: "messages" as const, name: "Messages", tokens, color: "", kind: "used" as const },
+  ];
+
+  /** A store that hands its first save to the test. */
+  const capturingStore = Effect.fnUntraced(function* () {
+    const saved = yield* Deferred.make<ProviderContextBreakdown>();
+    const store = ContextBreakdownStore.ContextBreakdownStore.of({
+      save: (_threadId, breakdown) => Deferred.succeed(saved, breakdown).pipe(Effect.asVoid),
+      latest: () => Effect.succeed(null),
+    });
+    return { saved, store };
+  });
+
+  it.effect("saves a summary after each reply and still measures the idle session", () =>
+    Effect.gen(function* () {
+      const asked: Array<string> = [];
+      const { saved, store } = yield* capturingStore();
+      const h = yield* makeClaudeHarness({
+        query: {
+          contextUsage: (detail) =>
+            Effect.sync(() => {
+              asked.push(detail);
+              return detail === "summary"
+                ? contextUsageReply(41_000, messages(41_000))
+                : contextUsageReply(42_500, messages(42_500));
+            }),
+        },
+      }).pipe(Effect.provideService(ContextBreakdownStore.ContextBreakdownStore, store));
+      yield* h.startTurn("Hello.");
+      yield* h.finishTurn();
+
+      assert.strictEqual((yield* Deferred.await(saved)).totalTokens, 41_000);
+      assert.deepEqual(asked, ["summary"]);
+
+      // No turn is running, and the query still answers: idle is not the null case.
+      const live = yield* h.runtime.contextBreakdown!({ providerThread: h.lastProviderThread() });
+      assert.strictEqual(live.totalTokens, 42_500);
+      assert.deepEqual(asked, ["summary", "full"]);
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("uses the summary when the full count comes back without rows", () =>
+    Effect.gen(function* () {
+      const h = yield* makeClaudeHarness({
+        query: {
+          contextUsage: (detail) =>
+            Effect.succeed(
+              detail === "full"
+                ? contextUsageReply(0, [])
+                : contextUsageReply(39_000, messages(39_000)),
+            ),
+        },
+      });
+      yield* h.startTurn("Hello.");
+      yield* h.finishTurn();
+
+      const live = yield* h.runtime.contextBreakdown!({ providerThread: h.lastProviderThread() });
+      assert.strictEqual(live.totalTokens, 39_000);
+      assert.deepEqual(
+        live.categories.map((category) => category.id),
+        ["messages"],
+      );
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
 });

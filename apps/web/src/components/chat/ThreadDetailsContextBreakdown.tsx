@@ -94,6 +94,7 @@ function useCategoryLabels() {
     agents: gt`Custom agents`,
     skills: gt`Skills`,
     deferredMcpTools: gt`MCP tools (deferred)`,
+    deferredSystemTools: gt`System tools (deferred)`,
   };
   const views: Record<ContextSectionKey, string> = {
     mcpTools: gt`View MCP tools`,
@@ -101,6 +102,7 @@ function useCategoryLabels() {
     agents: gt`View custom agents`,
     skills: gt`View skills`,
     deferredMcpTools: gt`View deferred MCP tools`,
+    deferredSystemTools: gt`View deferred system tools`,
   };
   return {
     row: (row: ContextBreakdownRow) => (row.id !== null && labels[row.id]) || row.name,
@@ -294,6 +296,12 @@ export function ContextBreakdownBody({
     sectionRefs.current.get(key)?.scrollIntoView({ block: "start", behavior: "smooth" });
   };
   const sectionKeys = new Set(view.sections.map((section) => section.key));
+  const viewProps = (row: ContextBreakdownRow) => {
+    const section = row.section;
+    return section !== null && sectionKeys.has(section)
+      ? { view: labels.view(section), onView: () => jumpTo(section) }
+      : {};
+  };
   return (
     <div className="px-1">
       <Header
@@ -325,9 +333,7 @@ export function ContextBreakdownBody({
             row={row}
             label={labels.row(row)}
             locale={locale}
-            {...(row.section !== null && sectionKeys.has(row.section)
-              ? { view: labels.view(row.section), onView: () => jumpTo(row.section!) }
-              : {})}
+            {...viewProps(row)}
           />
         ))}
         {view.reserve.length > 0 ? <div className="col-span-4 h-4" /> : null}
@@ -336,7 +342,13 @@ export function ContextBreakdownBody({
         ))}
         {view.deferred.length > 0 ? <div className="col-span-4 h-1.5" /> : null}
         {view.deferred.map((row) => (
-          <CategoryRow key={row.key} row={row} label={labels.row(row)} locale={locale} />
+          <CategoryRow
+            key={row.key}
+            row={row}
+            label={labels.row(row)}
+            locale={locale}
+            {...viewProps(row)}
+          />
         ))}
       </div>
       {view.sections.length > 0 ? (

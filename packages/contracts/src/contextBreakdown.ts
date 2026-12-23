@@ -36,6 +36,8 @@ export const ProviderContextBreakdown = Schema.Struct({
   categories: Schema.Array(ProviderContextCategory),
   mcpTools: Schema.Array(ProviderContextItem),
   deferredMcpTools: Schema.Array(ProviderContextItem),
+  /** Built-in tools whose schemas load on first use. */
+  deferredSystemTools: Schema.Array(ProviderContextItem),
   memoryFiles: Schema.Array(ProviderContextItem),
   agents: Schema.Array(ProviderContextItem),
   skills: Schema.Array(ProviderContextItem),
@@ -43,7 +45,7 @@ export const ProviderContextBreakdown = Schema.Struct({
 export type ProviderContextBreakdown = typeof ProviderContextBreakdown.Type;
 
 export const ProviderContextBreakdownResult = Schema.Struct({
-  /** Null when no live session can report one: the session ended, or its agent has no breakdown. */
+  /** The live session's breakdown, else the thread's last saved one; null before any. */
   breakdown: Schema.NullOr(ProviderContextBreakdown),
 });
 export type ProviderContextBreakdownResult = typeof ProviderContextBreakdownResult.Type;

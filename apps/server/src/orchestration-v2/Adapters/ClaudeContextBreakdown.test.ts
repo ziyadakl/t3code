@@ -38,6 +38,11 @@ const usage = {
     tokens: 40,
     skillFrontmatter: [{ name: "pdf", source: "plugin", pluginName: "docs", tokens: 40 }],
   },
+  deferredBuiltinTools: [
+    { name: "WebFetch", tokens: 310, isLoaded: false },
+    { name: "NotebookEdit", tokens: 620, isLoaded: false },
+    { name: "TaskCreate", tokens: 410, isLoaded: true },
+  ],
   autoCompactThreshold: 367_000,
   isAutoCompactEnabled: true,
   apiUsage: null,
@@ -61,6 +66,10 @@ describe("claudeContextBreakdown", () => {
     assert.deepStrictEqual(breakdown.deferredMcpTools, [
       { name: "find", group: "browser", tokens: 258 },
     ]);
+    assert.deepStrictEqual(breakdown.deferredSystemTools, [
+      { name: "NotebookEdit", group: null, tokens: 620 },
+      { name: "WebFetch", group: null, tokens: 310 },
+    ]);
     assert.deepStrictEqual(
       breakdown.agents.map(({ name }) => name),
       ["writer", "reviewer"],
@@ -68,6 +77,12 @@ describe("claudeContextBreakdown", () => {
     assert.deepStrictEqual(breakdown.skills, [{ name: "pdf", group: "docs", tokens: 40 }]);
     assert.strictEqual(breakdown.autoCompactThreshold, 367_000);
     assert.strictEqual(breakdown.maxTokens, 400_000);
+  });
+
+  it("reads an older CLI without the deferred built-in list as none", () => {
+    const { deferredBuiltinTools: _omitted, ...older } = usage;
+    const breakdown = claudeContextBreakdown(older, "2026-12-23T10:00:00.000Z");
+    assert.deepStrictEqual(breakdown.deferredSystemTools, []);
   });
 
   it("reports no threshold with auto-compaction off", () => {
