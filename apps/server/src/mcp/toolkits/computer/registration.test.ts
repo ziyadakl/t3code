@@ -341,6 +341,13 @@ it.effect(
         { name: "lowered mode", mode: "auto", scope: invocation, expected: [notFullAccess] },
         { name: "old session", scope: withoutTools, expected: [newSession] },
         {
+          name: "no app allowed",
+          allowedApps: [],
+          permissions: granted,
+          scope: invocation,
+          expected: ["No app is allowed yet"],
+        },
+        {
           name: "all three",
           enabled: false,
           mode: "auto",
@@ -363,13 +370,17 @@ it.effect(
       ] satisfies ReadonlyArray<{
         name: string;
         enabled?: boolean;
+        allowedApps?: ReadonlyArray<string>;
         mode?: RuntimeMode;
         permissions?: Permissions | null;
         scope: McpInvocationContext.McpInvocationScope;
         expected: ReadonlyArray<string>;
       }>;
       for (const row of cases) {
-        yield* settings.updateSettings({ enableAgentComputerAccess: row.enabled ?? true });
+        yield* settings.updateSettings({
+          enableAgentComputerAccess: row.enabled ?? true,
+          computerUseAllowedApps: row.allowedApps ?? ["Calculator"],
+        });
         mode = row.mode ?? "full-access";
         permissions = row.permissions === undefined ? granted : (row.permissions ?? undefined);
         const answer = yield* status(row.scope);

@@ -28,7 +28,9 @@ export const requireFullAccessThread = Effect.fn("computerAccess.requireFullAcce
 );
 
 const NEW_SESSION_MESSAGE =
-  "This agent session started without the Mac app tools. T3 adds them only when a session starts with Agent computer access on and the thread in Full access. Once both are true, ask the user to leave this thread idle for a few minutes and then send a message (background work, or Codex with the thread open on screen, delays this), or to start a new Full access thread. For most agents, Claude included, changing the thread's mode also starts a new session.";
+  "This agent session started without the Mac app tools. T3 adds them only when a session starts with Agent computer access on and the thread in Full access. Once both are true, ask the user to start a new Full access thread, or to leave this one idle and then send a message (a few minutes for most agents, 30 for some; background work delays it). For most agents, Claude included, changing the thread's mode also starts a new session.";
+const NO_APPS_ALLOWED_MESSAGE =
+  "No app is allowed yet. Ask the user to enable Allow all computer apps, or to list apps in Allowed computer apps, in Settings → Devices → Computer use.";
 const PERMISSIONS_UNKNOWN_MESSAGE =
   "T3's native helper did not answer, so macOS permissions could not be checked. Try computer_status again; if it keeps failing, tell the user.";
 
@@ -48,6 +50,7 @@ export const describeComputerAccess = Effect.fn("computerAccess.describeComputer
     ...(toolsGranted ? [] : [NEW_SESSION_MESSAGE]),
   ];
   const blocked = [
+    ...(!status.allowAllApps && status.allowedApps.length === 0 ? [NO_APPS_ALLOWED_MESSAGE] : []),
     ...(status.accessibilityPermission === undefined ? [PERMISSIONS_UNKNOWN_MESSAGE] : []),
     ...(status.accessibilityPermission === false
       ? [
