@@ -417,6 +417,7 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
             render={
               <span
                 ref={descriptionRef}
+                dir={props.item.type === "path" ? "ltr" : "auto"}
                 className="min-w-0 flex-1 truncate text-left text-secondary-label text-xs"
               />
             }
@@ -424,7 +425,13 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
             {props.item.description}
           </TooltipTrigger>
           {/* Beside the menu, level with the row, so it covers neither the other rows nor the composer. */}
-          <TooltipPopup anchor={rowRef} side="right" align="start" sideOffset={12}>
+          <TooltipPopup
+            anchor={rowRef}
+            side="right"
+            align="start"
+            sideOffset={12}
+            dir={props.item.type === "path" ? "ltr" : undefined}
+          >
             {props.item.description}
           </TooltipPopup>
         </Tooltip>

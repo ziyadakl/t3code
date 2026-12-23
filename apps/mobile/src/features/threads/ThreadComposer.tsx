@@ -537,6 +537,15 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     offersSideChat: props.offersSideChat === true,
     ...(canAddSecret ? { onAddSecret: openAddSecret } : {}),
   });
+  const lockedProviderInstanceId = props.canSwitchProvider
+    ? undefined
+    : currentModelSelection.instanceId;
+  const modelOptions = buildModelOptions(
+    workspaceConfig,
+    currentModelSelection,
+    lockedProviderInstanceId,
+    props.selectedThread.projectId,
+  );
   const rawAudioEnabled = useAtomValue(rawAudioChoiceAtom);
   const showingAudioHint = useRef(false);
   const closeInspectorSheet = use(InspectorSheetContext);
@@ -554,8 +563,17 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     ownerKey: composerDraftKey,
     recordingHandler:
       acceptsAudio && rawAudioEnabled
-        ? (uri, { signal }) =>
+        ? (uri, { signal, durationMillis }) =>
             attachVoiceRecording({
+              driver: selectedProviderStatus?.driver,
+              selectableModels: modelOptions
+                .filter((option) => !option.isHidden)
+                .map((option) => ({
+                  driver: option.providerDriver,
+                  supportsAudioInput: option.supportsAudioInput,
+                })),
+              capabilities: props.serverConfig?.environment.capabilities,
+              durationMillis,
               draftKey: composerDraftKey,
               uri,
               signal,
@@ -882,15 +900,6 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- sends /compact once the draft holds it
   useEffect(() => sendPendingCompact(draftMessage), [draftMessage]);
 
-  const lockedProviderInstanceId = props.canSwitchProvider
-    ? undefined
-    : currentModelSelection.instanceId;
-  const modelOptions = buildModelOptions(
-    workspaceConfig,
-    currentModelSelection,
-    lockedProviderInstanceId,
-    props.selectedThread.projectId,
-  );
   const currentModelOption =
     modelOptions.find(
       (option) =>
