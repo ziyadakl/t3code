@@ -1,8 +1,13 @@
 import {
   THREAD_LIST_SETTLED_PAGE_COUNT,
+  threadListRowsAreEqual as sharedRowsAreEqual,
   type ThreadListRowItem as SharedThreadListRowItem,
   type ThreadListVariant,
 } from "@t3tools/client-runtime/state/thread-list";
+import {
+  projectGroupHeadersEqual,
+  type ThreadListProjectGroupHeaderRow,
+} from "@t3tools/client-runtime/state/thread-list-project-groups";
 import {
   resolveSnoozePresets,
   type SnoozePreset,
@@ -14,7 +19,23 @@ import { mSource, msg, part as gtPart, plural } from "gt-react-native";
 import type { MessageResolver } from "../../i18n/messages";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 
-export type ThreadListRowItem = SharedThreadListRowItem<PendingNewTask>;
+export type ThreadListRowItem =
+  | SharedThreadListRowItem<PendingNewTask>
+  | ThreadListProjectGroupHeaderRow;
+
+export function isProjectGroupHeaderRow(value: {
+  readonly type: string;
+}): value is ThreadListProjectGroupHeaderRow {
+  return value.type === "list-needs-you" || value.type === "list-project-group";
+}
+
+export function threadListRowsAreEqual(
+  previous: ThreadListRowItem,
+  item: ThreadListRowItem,
+): boolean {
+  if (isProjectGroupHeaderRow(item)) return projectGroupHeadersEqual(previous, item);
+  return !isProjectGroupHeaderRow(previous) && sharedRowsAreEqual(previous, item);
+}
 
 export function isThreadListRowItem(value: { readonly type: string }): value is ThreadListRowItem {
   return (
@@ -25,7 +46,8 @@ export function isThreadListRowItem(value: { readonly type: string }): value is 
     value.type === "list-project-folder-more" ||
     value.type === "list-working-shelf" ||
     value.type === "list-snoozed-shelf" ||
-    value.type === "list-settled-shelf"
+    value.type === "list-settled-shelf" ||
+    isProjectGroupHeaderRow(value)
   );
 }
 

@@ -54,6 +54,14 @@
       "types": "./src/state/archivedProjects.ts",
       "default": "./src/state/archivedProjects.ts"
     },
+    "./state/sidebar-project-groups": {
+      "types": "./src/state/sidebarProjectGroups.ts",
+      "default": "./src/state/sidebarProjectGroups.ts"
+    },
+    "./state/thread-list-project-groups": {
+      "types": "./src/state/threadListProjectGroups.ts",
+      "default": "./src/state/threadListProjectGroups.ts"
+    },
     "./progress-note": {
       "types": "./src/progressNote.ts",
       "default": "./src/progressNote.ts"

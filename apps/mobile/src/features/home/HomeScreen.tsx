@@ -3,7 +3,6 @@ import {
   THREAD_LIST_SETTLED_INITIAL_COUNT,
   THREAD_LIST_SETTLED_PAGE_COUNT,
   threadGroupHeadingPermissions,
-  threadListRowsAreEqual,
 } from "@t3tools/client-runtime/state/thread-list";
 import { useGT, useMessages } from "gt-react-native";
 
@@ -104,7 +103,14 @@ import {
 import { useThreadRowProviderInstanceResolver } from "../threads/thread-provider-instance";
 import { useOpenThreadPullRequests } from "../threads/use-open-thread-pull-requests";
 import type { ThreadPrPresentation } from "../../state/thread-pr-presentation";
-import { isThreadListRowItem, type ThreadListRowItem } from "../threads/threadList";
+import {
+  isProjectGroupHeaderRow,
+  isThreadListRowItem,
+  threadListRowsAreEqual,
+  type ThreadListRowItem,
+} from "../threads/threadList";
+import { renderThreadListProjectGroupHeader } from "../threads/ThreadListProjectGroupHeaders";
+import { useThreadListProjectGroups } from "../threads/useThreadListProjectGroups";
 import {
   insertThreadListShelfSpacer,
   ThreadListShelfSpacer,
@@ -508,6 +514,8 @@ export function HomeScreen(props: HomeScreenProps) {
     collapsedKeys: collapsedProjectFolderKeys,
     selectedThreadKey,
   });
+  const { projectGroups, projectGroupScopeByKey, toggleProjectGroup } =
+    useThreadListProjectGroups(projectScopes);
   const now = useThreadListNow(props.threads);
   const listEnvironments = useAtomValue(threadListEnvironmentsAtom);
   const {
@@ -558,6 +566,7 @@ export function HomeScreen(props: HomeScreenProps) {
     workingShelfEnabled,
     workingShelfExpanded,
     projectFolders,
+    projectGroups,
     snoozedShelfExpanded,
     settledShelfExpanded,
     selectedThreadKey,
@@ -766,6 +775,14 @@ export function HomeScreen(props: HomeScreenProps) {
         onNewThreadInProject,
         onToggle: toggleProjectFolder,
         onToggleShowAll: toggleProjectFolderShowAll,
+        pane: sidebarSurface ? "sidebar" : "screen",
+      });
+    }
+    if (isProjectGroupHeaderRow(item)) {
+      return renderThreadListProjectGroupHeader({
+        row: item,
+        scopeByKey: projectGroupScopeByKey,
+        onToggle: toggleProjectGroup,
         pane: sidebarSurface ? "sidebar" : "screen",
       });
     }

@@ -1,80 +1,34 @@
 /**
- * Fork (grouped layout): the pure logic behind the sidebar's active list when
- * it is grouped by project. "Needs you" holds the threads whose status floats;
- * every other active thread sits in a foldable group for its project.
+ * Fork (grouped layout): what the web sidebar adds to the shared grouping rules
+ * in `client-runtime/state/sidebarProjectGroups.ts`: attention from local
+ * visits, how a status reads, and the sidebar's list items.
  */
 import {
   resolveThreadLastVisitedAt,
   type SidebarListItem,
   type SidebarTopStatusKind,
 } from "../../Sidebar.logic";
+import { hasUnseenCompletion } from "@t3tools/client-runtime/state/thread-status";
 import {
-  hasUnseenCompletion,
-  resolveThreadListStatus,
-  type ThreadListStatus,
-} from "@t3tools/client-runtime/state/thread-status";
-import { sortInboxThreadsByReturn } from "@t3tools/client-runtime/state/thread-inbox";
+  SIDEBAR_PROJECT_GROUP_COUNT_ORDER,
+  sidebarProjectGroupFoldKey,
+  type SidebarGroupedActiveModel,
+  type SidebarProjectGroupCountedStatus,
+  type SidebarThreadAttention,
+} from "@t3tools/client-runtime/state/sidebar-project-groups";
 import { mSource, msg, type Msg } from "gt-react";
 import type { MessageResolver } from "../../../i18n/messages";
 import { parseTimestampDate } from "../../../timestampFormat";
 import type { SidebarThreadSummary } from "../../../types";
 
+export {
+  buildSidebarGroupedActiveModel,
+  sidebarProjectGroupFoldKey,
+  sidebarProjectGroupToOpenOnDrop,
+  toggleSidebarProjectGroupOpen,
+} from "@t3tools/client-runtime/state/sidebar-project-groups";
+
 type ThreadStatusInput = Parameters<typeof hasUnseenCompletion>[0];
-type SidebarThreadStatusInput = Parameters<typeof resolveThreadListStatus>[0];
-type LogicalProjectRef = {
-  readonly projectKey: string;
-  readonly memberProjectRefs: ReadonlyArray<{
-    readonly environmentId: string;
-    readonly projectId: string;
-  }>;
-};
-
-/** Maps a thread's physical project (machine + project id) to the logical
-    project key that groups the same code across machines. */
-function buildLogicalProjectKeyLookup(
-  projects: ReadonlyArray<LogicalProjectRef>,
-): (thread: { readonly environmentId: string; readonly projectId: string }) => string | undefined {
-  const projectKeyByRef = new Map(
-    projects.flatMap((project) =>
-      project.memberProjectRefs.map(
-        (projectRef) =>
-          [`${projectRef.environmentId}\0${projectRef.projectId}`, project.projectKey] as const,
-      ),
-    ),
-  );
-  return (thread) => projectKeyByRef.get(`${thread.environmentId}\0${thread.projectId}`);
-}
-
-function resolveSidebarV2TopStatus(input: {
-  readonly status: ThreadListStatus;
-  readonly isUnread: boolean;
-  readonly isWoke: boolean;
-}): SidebarTopStatusKind | null {
-  if (input.status === "working") {
-    return "working";
-  }
-  if (input.status === "waiting") {
-    return "waiting";
-  }
-  if (input.status === "approval") {
-    return "approval";
-  }
-  if (input.status === "input" || input.status === "request") {
-    return input.status;
-  }
-  if (input.status === "failed" || input.status === "limited") {
-    return input.status;
-  }
-  if (input.isWoke) {
-    return "woke";
-  }
-  return input.isUnread ? "done" : null;
-}
-
-export interface SidebarThreadAttention {
-  readonly isUnread: boolean;
-  readonly isWoke: boolean;
-}
 
 /** Unread and woke, as the sidebar row's badge reads them, so the layout
     floats and counts what the badge shows. */
@@ -103,140 +57,6 @@ export function resolveSidebarThreadAttention(input: {
   };
 }
 
-export interface SidebarActiveProjectGroup<TThread> {
-  /** Logical project key; null for the "No project" group. */
-  readonly projectKey: string | null;
-  readonly displayName: string;
-  readonly threads: readonly TThread[];
-  /** Threads inside the group (floating ones excluded) that still need the
-      user, per top status: unread or woke, or waiting on an answer (input,
-      approval). A read Failed, Limited or Waiting thread is not counted. */
-  readonly statusCounts: Readonly<Partial<Record<SidebarTopStatusKind, number>>>;
-}
-
-export interface SidebarGroupedActiveModel<TThread> {
-  readonly floating: readonly TThread[];
-  readonly groups: readonly SidebarActiveProjectGroup<TThread>[];
-}
-
-/**
- * Splits the active (non-working) threads into the "Needs you" part and one
- * group per logical project. Everything is newest activity first, by the
- * inbox's return time: floating threads, each group's threads, and the
- * groups, ranked by the newest of all their threads, floating ones included.
- */
-export function buildSidebarGroupedActiveModel<
-  TThread extends SidebarThreadStatusInput &
-    Parameters<typeof sortInboxThreadsByReturn>[0][number] & {
-      readonly projectId: string;
-    },
->(input: {
-  readonly activeThreads: readonly TThread[];
-  /** Returns the server does not stamp (see sortInboxThreadsByReturn). */
-  readonly observedReturnAt?: (thread: TThread) => number | undefined;
-  readonly projects: ReadonlyArray<
-    LogicalProjectRef & {
-      readonly displayName: string;
-    }
-  >;
-  readonly floatStatuses: ReadonlySet<SidebarTopStatusKind>;
-  readonly resolveAttention: (thread: TThread) => SidebarThreadAttention;
-}): SidebarGroupedActiveModel<TThread> {
-  const projectKeyOf = buildLogicalProjectKeyLookup(input.projects);
-  const displayNameByKey = new Map(
-    input.projects.map((project) => [project.projectKey, project.displayName]),
-  );
-  const floating: TThread[] = [];
-  const groupsByKey = new Map<
-    string | null,
-    {
-      projectKey: string | null;
-      displayName: string;
-      threads: TThread[];
-      statusCounts: Partial<Record<SidebarTopStatusKind, number>>;
-    }
-  >();
-  // A project ranks where its newest thread first appears.
-  const rankByKey = new Map<string | null, number>();
-  for (const thread of sortInboxThreadsByReturn(input.activeThreads, input.observedReturnAt)) {
-    const projectKey = projectKeyOf(thread) ?? null;
-    if (!rankByKey.has(projectKey)) rankByKey.set(projectKey, rankByKey.size);
-    const attention = input.resolveAttention(thread);
-    const topStatus = resolveSidebarV2TopStatus({
-      status: resolveThreadListStatus(thread),
-      ...attention,
-    });
-    if (topStatus !== null && input.floatStatuses.has(topStatus)) {
-      floating.push(thread);
-      continue;
-    }
-    let group = groupsByKey.get(projectKey);
-    if (!group) {
-      group = {
-        projectKey,
-        displayName:
-          (projectKey === null ? undefined : displayNameByKey.get(projectKey)) ?? "No project",
-        threads: [],
-        statusCounts: {},
-      };
-      groupsByKey.set(projectKey, group);
-    }
-    group.threads.push(thread);
-    if (
-      topStatus !== null &&
-      (attention.isUnread || attention.isWoke || topStatus === "input" || topStatus === "approval")
-    ) {
-      group.statusCounts[topStatus] = (group.statusCounts[topStatus] ?? 0) + 1;
-    }
-  }
-  const groups = [...groupsByKey.values()].sort(
-    (left, right) => rankByKey.get(left.projectKey)! - rankByKey.get(right.projectKey)!,
-  );
-  return { floating, groups };
-}
-
-// A NUL byte never appears in a logical project key, so the "No project"
-// group cannot share its fold state with a real project.
-const NO_PROJECT_GROUP_FOLD_KEY = "\u0000no-project";
-
-/** The key a project group's fold state is stored under. */
-export function sidebarProjectGroupFoldKey(projectKey: string | null): string {
-  return projectKey ?? NO_PROJECT_GROUP_FOLD_KEY;
-}
-
-/** The folded group a thread dropped into the inbox (from Settled or
-    Snoozed) lands in, to open so the thread does not vanish; null when it
-    floats to "Needs you" or its group is already open. */
-export function sidebarProjectGroupToOpenOnDrop<
-  TThread extends Parameters<typeof buildSidebarGroupedActiveModel>[0]["activeThreads"][number],
->(
-  input: Omit<Parameters<typeof buildSidebarGroupedActiveModel<TThread>>[0], "activeThreads"> & {
-    readonly thread: TThread;
-    readonly openFoldKeys: readonly string[];
-  },
-): string | null {
-  const [group] = buildSidebarGroupedActiveModel({
-    ...input,
-    activeThreads: [input.thread],
-  }).groups;
-  if (group === undefined) return null;
-  const foldKey = sidebarProjectGroupFoldKey(group.projectKey);
-  return input.openFoldKeys.includes(foldKey) ? null : foldKey;
-}
-
-/** Fold state is the list of open groups: a group not listed is folded.
-    Toggling also drops saved keys that match none of `projectKeys`, so
-    deleted projects do not pile up in storage. */
-export function toggleSidebarProjectGroupOpen(
-  openFoldKeys: readonly string[],
-  foldKey: string,
-  projectKeys: readonly string[],
-): string[] {
-  const live = new Set([NO_PROJECT_GROUP_FOLD_KEY, ...projectKeys.map(sidebarProjectGroupFoldKey)]);
-  const kept = openFoldKeys.filter((key) => live.has(key) && key !== foldKey);
-  return openFoldKeys.includes(foldKey) ? kept : [...kept, foldKey];
-}
-
 export type SidebarTopStatusIcon =
   | "working"
   | "waiting"
@@ -248,8 +68,7 @@ export type SidebarTopStatusIcon =
   | "done";
 
 /**
- * One table for how each top status reads in a group header's counts, and the
- * counts' order (most urgent first, the key order here). Hues match the row's
+ * One table for how each top status reads in a group header's counts. Hues match the row's
  * badge and the mobile Live Activity/widgets.
  */
 const SIDEBAR_TOP_STATUS_DISPLAY = {
@@ -312,12 +131,7 @@ const SIDEBAR_TOP_STATUS_DISPLAY = {
   }
 >;
 
-// A guest request has no "Float to the top" setting, so it is not counted either.
-export type SidebarCountedStatus = Exclude<SidebarTopStatusKind, "working" | "request">;
-
-const PROJECT_GROUP_COUNT_ORDER = (
-  Object.keys(SIDEBAR_TOP_STATUS_DISPLAY) as SidebarTopStatusKind[]
-).filter((status): status is SidebarCountedStatus => status !== "working" && status !== "request");
+export type SidebarCountedStatus = SidebarProjectGroupCountedStatus;
 
 /** The per-status counts a group header shows: only while folded, since an
     open group's rows carry their own badges. */
@@ -332,7 +146,7 @@ export function resolveSidebarProjectGroupCounts(
   readonly className: string;
 }> {
   if (options.open) return [];
-  return PROJECT_GROUP_COUNT_ORDER.flatMap((status) => {
+  return SIDEBAR_PROJECT_GROUP_COUNT_ORDER.flatMap((status) => {
     const count = statusCounts[status] ?? 0;
     const { label, className } = SIDEBAR_TOP_STATUS_DISPLAY[status];
     return count > 0 ? [{ status, count, label: resolve(label), className }] : [];

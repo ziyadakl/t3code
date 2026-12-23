@@ -27,7 +27,7 @@ import {
   PullRequestMergeMethod,
   type SidebarProjectGroupingMode,
 } from "@t3tools/contracts";
-import { ToolCallVisibility } from "@t3tools/contracts/settings";
+import { SidebarFloatToTopStatuses, ToolCallVisibility } from "@t3tools/contracts/settings";
 import type { AndroidNavigationStyle } from "../lib/androidNavigationStyle";
 import type { MobileFontId, MobileMonoFontId } from "../lib/fontFamilies";
 import type { ComposerEnterBehavior } from "../lib/composerEnterBehavior";
@@ -44,6 +44,7 @@ const PREFERENCES_FALLBACK_KEY = "t3code.preferences.fallback";
 const encodeJson = Schema.encodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
 
 export { PullRequestListControls, PullRequestSavedView };
+const decodeFloatToTopStatuses = Schema.decodeUnknownOption(SidebarFloatToTopStatuses);
 const isThreadSwipePreferences = Schema.is(ThreadSwipePreferences);
 const isPullRequestSavedView = Schema.is(PullRequestSavedView);
 
@@ -196,6 +197,10 @@ export interface Preferences {
   readonly sidebarThreadGroupTint?: boolean;
   readonly workingShelfEnabled?: boolean;
   readonly boringSidebarEnabled?: boolean;
+  /** Fork: grouping by project is on unless this is false. */
+  readonly sidebarProjectGroupsEnabled?: boolean;
+  readonly sidebarFloatToTopStatuses?: SidebarFloatToTopStatuses;
+  readonly threadListOpenProjectGroups?: readonly string[];
   /** Set once the Labs page's experimental-features notice is dismissed. */
   readonly labsWarningAccepted?: boolean;
   /** The kind of question the Workflows tab's Needs you list was last narrowed to. */
@@ -315,6 +320,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     sidebarThreadGroupTint?: boolean;
     workingShelfEnabled?: boolean;
     boringSidebarEnabled?: boolean;
+    sidebarProjectGroupsEnabled?: boolean;
+    sidebarFloatToTopStatuses?: SidebarFloatToTopStatuses;
+    threadListOpenProjectGroups?: readonly string[];
     labsWarningAccepted?: boolean;
     workflowQuestionKind?: string;
     useLastProjectForNewThreads?: boolean;
@@ -528,6 +536,13 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (typeof parsed.boringSidebarEnabled === "boolean") {
     preferences.boringSidebarEnabled = parsed.boringSidebarEnabled;
   }
+  if (typeof parsed.sidebarProjectGroupsEnabled === "boolean") {
+    preferences.sidebarProjectGroupsEnabled = parsed.sidebarProjectGroupsEnabled;
+  }
+  if (parsed.sidebarFloatToTopStatuses !== undefined) {
+    const floats = decodeFloatToTopStatuses(parsed.sidebarFloatToTopStatuses);
+    if (Option.isSome(floats)) preferences.sidebarFloatToTopStatuses = floats.value;
+  }
   if (typeof parsed.labsWarningAccepted === "boolean") {
     preferences.labsWarningAccepted = parsed.labsWarningAccepted;
   }
@@ -567,6 +582,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     preferences.threadListCollapsedProjectFolders = uniqueKeys(
       parsed.threadListCollapsedProjectFolders,
     );
+  }
+  if (Array.isArray(parsed.threadListOpenProjectGroups)) {
+    preferences.threadListOpenProjectGroups = uniqueKeys(parsed.threadListOpenProjectGroups);
   }
   if (Array.isArray(parsed.threadListToggledGroups)) {
     preferences.threadListToggledGroups = uniqueKeys(parsed.threadListToggledGroups);
