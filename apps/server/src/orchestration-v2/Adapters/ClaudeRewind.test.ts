@@ -163,6 +163,7 @@ describe("ClaudeAdapter file restore", () => {
               listPermissionRules: Effect.die("unexpected permission rules read"),
               interrupt: Effect.void,
               close: Effect.void,
+              hasListeningServer: Effect.succeed(false),
               rewindFiles: (userMessageId, options) =>
                 Effect.sync(() => {
                   sdk.rewinds.push({ userMessageId, dryRun: options.dryRun });

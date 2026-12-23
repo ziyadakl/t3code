@@ -504,7 +504,6 @@ export const make = Effect.gen(function* () {
       // stands for it. Before any, the baseline is the root scope ordinal zero. A run
       // with a checkpoint row did start, so its unavailable ref stays an error.
       if (
-        !hasStart &&
         input.fromTurnCount > 0 &&
         fromCheckpointRef === undefined &&
         !turnCheckpoints.some((checkpoint) => checkpoint.appRunOrdinal === input.fromTurnCount)
