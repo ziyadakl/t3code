@@ -583,6 +583,7 @@ it.effect(
                 threads: [],
                 archivedThreads: [],
               }),
+            getRestoreIsolationThreads: () => Effect.succeed({ threads: [], peers: [] }),
             getCheckpointScopeCwds: () => Effect.succeed(new Map()),
             getLiveSessionCwds: () => Effect.succeed(new Map()),
           }),
