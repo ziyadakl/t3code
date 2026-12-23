@@ -151,7 +151,7 @@ function ClaudeBreakdown({
   const locale = useFormattingLocale();
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const nowMinute = useNowMinute();
-  // Mounted only while the popover is open, so each open asks the live session again.
+  // Mounted only while the popover is open; an open more than 10 s after the last answer asks again.
   const result = useAtomValue(
     serverEnvironment.contextBreakdown({
       environmentId: target.environmentId,

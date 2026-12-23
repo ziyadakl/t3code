@@ -1533,7 +1533,8 @@ export function createServerEnvironmentAtoms<R, E>(
     contextBreakdown: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:context-breakdown",
       tag: WS_METHODS.providerContextBreakdown,
-      staleTimeMs: 0,
+      // Each answer costs Claude several token-count calls; reopening within seconds reuses it.
+      staleTimeMs: 10_000,
       idleTtlMs: 60 * 60_000,
       execute: (input, _emit, previous) =>
         request(WS_METHODS.providerContextBreakdown, input).pipe(

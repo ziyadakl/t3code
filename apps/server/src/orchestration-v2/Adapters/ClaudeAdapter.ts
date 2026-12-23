@@ -18472,6 +18472,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             }
             // Asked only when someone opens the breakdown, so the exact counts are worth their calls.
             const usage = yield* contextUsage("full").pipe(
+              // A wedged control channel must not leave the panel's request open forever.
+              Effect.timeout("30 seconds"),
               Effect.mapError(
                 (cause) =>
                   new ProviderAdapter.ProviderAdapterProtocolError({
