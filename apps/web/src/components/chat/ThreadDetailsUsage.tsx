@@ -5,6 +5,7 @@ import {
   type ProviderInstanceId,
   type ServerProvider,
   type ServerProviderUsageWindow,
+  type ThreadId,
   type UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
 import {
@@ -38,12 +39,14 @@ import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { providerClients } from "../settings/providerDriverMeta";
 import { Button } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
+import { Popover, PopoverTrigger } from "../ui/popover";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
 import { AccountChip, accountInitials } from "../usage/UsageLimitsPooled";
 import { readUsagePagePreferences, saveUsagePagePreferences } from "../usage/usagePagePreferences";
 import { formatContextWindowCompactionMessage } from "./compaction.logic";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import { ThreadDetailsContextBreakdown } from "./ThreadDetailsContextBreakdown";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { THREAD_DETAILS_PANEL_CHEVRON_CLASS } from "./threadDetailsPanelStyles";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
@@ -346,7 +349,21 @@ function UsageAccessRow({
 }
 
 /** The thread's context window. The bar fills as context is used; the tick marks auto-compaction. */
-export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowSnapshot }) {
+export function ThreadDetailsContext({
+  usage,
+  environmentId,
+  threadId,
+  providerInstanceId,
+}: {
+  readonly usage: ContextWindowSnapshot;
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId | null;
+  readonly providerInstanceId: ProviderInstanceId | null;
+}) {
+  const driver =
+    (
+      useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS
+    ).find((provider) => provider.instanceId === providerInstanceId)?.driver ?? null;
   const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
   const used =
     maxTokens !== null && usage.usedPercentage !== null
@@ -382,6 +399,12 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
               : usedTokens
           }
           ariaValue={used !== null ? gt`${{ used }}% used` : gt`${{ usedTokens }} tokens used`}
+          popover={
+            <ThreadDetailsContextBreakdown
+              usage={usage}
+              target={{ environmentId, threadId, providerInstanceId, driver }}
+            />
+          }
           tooltip={
             <>
               <span className="text-foreground">
@@ -588,7 +611,7 @@ function LimitRow({
   );
 }
 
-/** One label, hairline, and value row; the whole row opens the details tooltip. With `opensUsage` it links to the usage page. */
+/** One label, hairline, and value row; the whole row opens the details tooltip. With `opensUsage` it links to the usage page; with `popover` a click opens that instead. */
 export function UsageRow({
   label,
   fill,
@@ -600,6 +623,7 @@ export function UsageRow({
   tooltip,
   muted = false,
   opensUsage = false,
+  popover,
 }: {
   readonly label: string;
   /** Bar fill from 0 to 100. Null hides the bar. */
@@ -614,6 +638,7 @@ export function UsageRow({
   readonly tooltip: ReactNode;
   readonly muted?: boolean;
   readonly opensUsage?: boolean;
+  readonly popover?: ReactNode;
 }) {
   const gt = useGT();
   // A description is only read on focus, so NVDA browse mode would skip these details.
@@ -621,11 +646,69 @@ export function UsageRow({
     "aria-label": [gt`${{ label }}: ${{ value: ariaValue }}`, ...description].join(". "),
     className: cn(
       "col-span-3 grid h-6 grid-cols-subgrid items-center rounded-lg px-2.5 outline-none hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:bg-black/[0.035] dark:hover:bg-white/[0.08] dark:data-popup-open:bg-white/[0.08]",
-      opensUsage
+      opensUsage || popover
         ? "group cursor-pointer active:bg-black/[0.06] dark:active:bg-white/[0.12]"
         : "cursor-default",
     ),
   };
+  const cells = (
+    <>
+      <span className="max-w-28 truncate text-muted-foreground group-hover:text-foreground">
+        {label}
+      </span>
+      {fill !== null ? (
+        <span className="relative h-[3px] rounded-full bg-muted-foreground/30 dark:bg-muted-foreground/20 forced-colors:outline">
+          {fill > 0 ? (
+            <span
+              className={cn(
+                "absolute inset-y-0 left-0 rounded-full",
+                "forced-colors:bg-[Highlight]",
+                tone === "error"
+                  ? "bg-error"
+                  : tone === "warning"
+                    ? "bg-warning"
+                    : muted
+                      ? "bg-muted-foreground"
+                      : "bg-foreground/80",
+              )}
+              style={{ width: `max(${fill}%, 6px)` }}
+            />
+          ) : null}
+          {tick !== null ? (
+            <span
+              aria-hidden
+              className="absolute -top-[3px] h-[9px] w-px -translate-x-1/2 bg-foreground/75"
+              style={{ left: `clamp(0.5px, ${tick}%, calc(100% - 0.5px))` }}
+            />
+          ) : null}
+        </span>
+      ) : null}
+      <span
+        className={cn(
+          // Text-only rows span the bar column so they never widen the shared value column.
+          "text-end font-medium whitespace-nowrap tabular-nums",
+          fill === null && "col-span-2",
+          tone === "error"
+            ? "text-error-foreground"
+            : tone === "warning"
+              ? "text-warning-foreground"
+              : fill === null
+                ? "text-muted-foreground"
+                : "text-foreground/80",
+        )}
+      >
+        {value}
+      </span>
+    </>
+  );
+  if (popover) {
+    return (
+      <Popover>
+        <PopoverTrigger render={<button type="button" {...rowProps} />}>{cells}</PopoverTrigger>
+        {popover}
+      </Popover>
+    );
+  }
   return (
     <Tooltip>
       <TooltipTrigger
@@ -637,52 +720,7 @@ export function UsageRow({
           )
         }
       >
-        <span className="max-w-28 truncate text-muted-foreground group-hover:text-foreground">
-          {label}
-        </span>
-        {fill !== null ? (
-          <span className="relative h-[3px] rounded-full bg-muted-foreground/30 dark:bg-muted-foreground/20 forced-colors:outline">
-            {fill > 0 ? (
-              <span
-                className={cn(
-                  "absolute inset-y-0 left-0 rounded-full",
-                  "forced-colors:bg-[Highlight]",
-                  tone === "error"
-                    ? "bg-error"
-                    : tone === "warning"
-                      ? "bg-warning"
-                      : muted
-                        ? "bg-muted-foreground"
-                        : "bg-foreground/80",
-                )}
-                style={{ width: `max(${fill}%, 6px)` }}
-              />
-            ) : null}
-            {tick !== null ? (
-              <span
-                aria-hidden
-                className="absolute -top-[3px] h-[9px] w-px -translate-x-1/2 bg-foreground/75"
-                style={{ left: `clamp(0.5px, ${tick}%, calc(100% - 0.5px))` }}
-              />
-            ) : null}
-          </span>
-        ) : null}
-        <span
-          className={cn(
-            // Text-only rows span the bar column so they never widen the shared value column.
-            "text-end font-medium whitespace-nowrap tabular-nums",
-            fill === null && "col-span-2",
-            tone === "error"
-              ? "text-error-foreground"
-              : tone === "warning"
-                ? "text-warning-foreground"
-                : fill === null
-                  ? "text-muted-foreground"
-                  : "text-foreground/80",
-          )}
-        >
-          {value}
-        </span>
+        {cells}
       </TooltipTrigger>
       {/* Rows sit 8px inside the card; clear its edge instead of overlapping it. */}
       <TooltipPopup side="left" sideOffset={16}>

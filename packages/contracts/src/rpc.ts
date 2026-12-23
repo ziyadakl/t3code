@@ -224,6 +224,11 @@ import {
   ProviderUploadFeedbackInput,
   ProviderUploadFeedbackResult,
 } from "./provider.ts";
+import {
+  ProviderContextBreakdownError,
+  ProviderContextBreakdownInput,
+  ProviderContextBreakdownResult,
+} from "./contextBreakdown.ts";
 import { ProviderInstanceId, ProviderInstanceMutation } from "./providerInstance.ts";
 import {
   IssueCandidates,
@@ -606,6 +611,7 @@ export const WS_METHODS = {
   mcpAppsUpdateModelContext: "mcpApps.updateModelContext",
 
   providerUploadFeedback: "provider.uploadFeedback",
+  providerContextBreakdown: "provider.contextBreakdown",
   providerMcpSignInStart: "provider.mcpSignIn.start",
   mcpGatewayServers: "mcpGateway.servers",
   mcpServerIcons: "mcpGateway.serverIcons",
@@ -2121,6 +2127,12 @@ const WsProviderUploadFeedbackRpc = Rpc.make(WS_METHODS.providerUploadFeedback, 
   error: Schema.Union([ProviderUploadFeedbackError, EnvironmentAuthorizationError]),
 });
 
+const WsProviderContextBreakdownRpc = Rpc.make(WS_METHODS.providerContextBreakdown, {
+  payload: ProviderContextBreakdownInput,
+  success: ProviderContextBreakdownResult,
+  error: Schema.Union([ProviderContextBreakdownError, EnvironmentAuthorizationError]),
+});
+
 const WsProviderMcpSignInStartRpc = Rpc.make(WS_METHODS.providerMcpSignInStart, {
   payload: ProviderMcpSignInStartInput,
   success: ProviderMcpSignInStartResult,
@@ -3101,6 +3113,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsMcpAppsReadResourceRpc,
   WsMcpAppsUpdateModelContextRpc,
   WsProviderUploadFeedbackRpc,
+  WsProviderContextBreakdownRpc,
   WsProviderMcpSignInStartRpc,
   WsProviderMcpSignInCompleteRpc,
   WsMcpGatewayServersRpc,

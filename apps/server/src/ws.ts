@@ -111,6 +111,7 @@ import {
   ProjectWriteFileError,
   ProjectMutationError,
   ProviderUploadFeedbackError,
+  ProviderContextBreakdownError,
   ProviderSetupError,
   RelayClientInstallFailedError,
   type RelayClientInstallProgressEvent,
@@ -4264,6 +4265,39 @@ const layerWsRpc = (
           [WS_METHODS.mcpGatewaySignInStart]: (input) => mcpSignIn.gatewaySignInStart(input),
           [WS_METHODS.mcpGatewaySignInComplete]: (input) => mcpSignIn.gatewaySignInComplete(input),
           [WS_METHODS.mcpGatewaySignOut]: (input) => mcpSignIn.gatewaySignOut(input),
+          [WS_METHODS.providerContextBreakdown]:
+            /* Request instrumentation already owns the span; keep this helper in that context. */
+            Effect.fnUntraced(
+              function* (input) {
+                const projection = yield* threadManagement.getThreadRecords(input.threadId, [
+                  "providerThreads",
+                ]);
+                const providerThread =
+                  projection.providerThreads.find(
+                    (candidate) => candidate.id === projection.thread.activeProviderThreadId,
+                  ) ?? projection.providerThreads.at(-1);
+                const providerSessionId = providerThread?.providerSessionId ?? null;
+                if (providerThread === undefined || providerSessionId === null) {
+                  return { breakdown: null };
+                }
+                const runtime = Option.getOrNull(yield* providerSessionsV2.get(providerSessionId));
+                if (runtime?.contextBreakdown === undefined) return { breakdown: null };
+                // An ended session has no breakdown; the client keeps showing its last one.
+                const breakdown = yield* runtime.contextBreakdown({ providerThread }).pipe(
+                  Effect.catchTags({
+                    ProviderAdapterSessionStoppedError: () => Effect.succeed(null),
+                  }),
+                );
+                return { breakdown };
+              },
+              (effect, input) =>
+                effect.pipe(
+                  Effect.mapError(
+                    (cause) =>
+                      new ProviderContextBreakdownError({ threadId: input.threadId, cause }),
+                  ),
+                ),
+            ),
           [WS_METHODS.providerUploadFeedback]:
             /* Request instrumentation already owns the span; keep this helper in that context. */
             Effect.fnUntraced(

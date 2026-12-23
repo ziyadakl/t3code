@@ -21,6 +21,7 @@ import {
   offerablePromptSuggestion,
 } from "@t3tools/provider-core/server/promptSuggestion";
 import { claudeTaskOutputRoot, tailClaudeTaskOutput } from "./ClaudeTaskOutputTail.ts";
+import { claudeContextBreakdown } from "./ClaudeContextBreakdown.ts";
 import {
   commandDescription,
   dynamicToolTitle,
@@ -2490,6 +2491,11 @@ export const makeClaudeQueryRunner = (
             Effect.orElseSucceed(() => false),
           ),
         ),
+        contextUsage: (detail) =>
+          Effect.tryPromise({
+            try: () => queryRuntime.getContextUsage({ detail }),
+            catch: (cause) => queryRunnerError(cause, "getContextUsage"),
+          }),
         // The summary answers from the last response and local estimates, without API calls.
         autoCompactThreshold: Effect.tryPromise({
           try: () => queryRuntime.getContextUsage({ detail: "summary" }),
@@ -18454,6 +18460,31 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             ),
           reportsSteerAcceptance: true,
           steerTurn,
+          contextBreakdown: Effect.fn("ClaudeAdapter.contextBreakdown")(function* ({
+            providerThread,
+          }) {
+            const liveQuery = yield* liveQueryForThread(providerThread);
+            const contextUsage = liveQuery.query.contextUsage;
+            if (contextUsage === undefined) {
+              return yield* new ProviderAdapter.ProviderAdapterSessionStoppedError({
+                driver: CLAUDE_PROVIDER,
+              });
+            }
+            // Asked only when someone opens the breakdown, so the exact counts are worth their calls.
+            const usage = yield* contextUsage("full").pipe(
+              // A wedged control channel must not leave the panel's request open forever.
+              Effect.timeout("30 seconds"),
+              Effect.mapError(
+                (cause) =>
+                  new ProviderAdapter.ProviderAdapterProtocolError({
+                    driver: CLAUDE_PROVIDER,
+                    detail: "Failed to read Claude's context usage.",
+                    cause,
+                  }),
+              ),
+            );
+            return claudeContextBreakdown(usage, DateTime.formatIso(yield* DateTime.now));
+          }),
           mcpApps: {
             listTools: Effect.fn("ClaudeAdapter.listMcpTools")(function* ({
               providerThread,

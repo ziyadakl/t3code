@@ -1529,6 +1529,20 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.toolsList,
       refreshTrigger: ({ environmentId }) => toolsListInputs(environmentId),
     }),
+    /** What fills a thread's context window. An ended session answers null, so the last one stays. */
+    contextBreakdown: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:context-breakdown",
+      tag: WS_METHODS.providerContextBreakdown,
+      // Each answer costs Claude several token-count calls; reopening within seconds reuses it.
+      staleTimeMs: 10_000,
+      idleTtlMs: 60 * 60_000,
+      execute: (input, _emit, previous) =>
+        request(WS_METHODS.providerContextBreakdown, input).pipe(
+          Effect.map((result) =>
+            result.breakdown === null && Option.isSome(previous) ? previous.value : result,
+          ),
+        ),
+    }),
     /** The environment's MCP servers, or a project's own, as the Labs gateway sees them. */
     mcpGatewayServers: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:mcp-gateway-servers",

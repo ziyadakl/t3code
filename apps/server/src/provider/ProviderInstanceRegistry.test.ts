@@ -442,6 +442,64 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  it.effect("keeps open Claude sessions running when only the auto-compact window changes", () =>
+    Effect.gen(function* () {
+      const instanceId = ProviderInstanceId.make("claude-a");
+      const createdWindows: Array<string> = [];
+      const driver: typeof ClaudeDriver = {
+        ...ClaudeDriver,
+        create: (input) => {
+          createdWindows.push(input.config.autoCompactWindow);
+          return ClaudeDriver.create(input).pipe(
+            Effect.map((instance) => ({
+              ...instance,
+              orchestrationAdapter: {
+                ...instance.orchestrationAdapter,
+                openSession: () => Effect.never,
+              },
+            })),
+          );
+        },
+      };
+      const entry = {
+        driver: driver.driverKind,
+        enabled: false,
+        config: makeClaudeConfig({ autoCompactWindow: "" }),
+      };
+      const { registry, mutator } = yield* makeProviderInstanceRegistry({
+        drivers: [driver],
+        configMap: { [instanceId]: entry },
+      });
+      const first = (yield* registry.getInstance(instanceId))!.orchestrationAdapter;
+      const retired = yield* first.retired!.pipe(Effect.forkChild({ startImmediately: true }));
+      const session = yield* first
+        .openSession({
+          threadId: ThreadId.make("open"),
+          providerSessionId: ProviderSessionId.make("open"),
+          modelSelection: { instanceId, model: "claude-opus-4-6" },
+          runtimePolicy: { runtimeMode: "full-access", interactionMode: "default", cwd: null },
+        })
+        .pipe(Effect.scoped, Effect.forkChild({ startImmediately: true }));
+
+      const compacted = { ...entry, config: makeClaudeConfig({ autoCompactWindow: "300000" }) };
+      yield* mutator.reconcile({ [instanceId]: compacted });
+      // New sessions get a fresh instance built with the new window.
+      expect((yield* registry.getInstance(instanceId))!.orchestrationAdapter).not.toBe(first);
+      expect(createdWindows).toEqual(["", "300000"]);
+      // The open session's instance drains instead of closing.
+      yield* first.superseded!;
+      expect(retired.pollUnsafe()).toBeUndefined();
+      expect(session.pollUnsafe()).toBeUndefined();
+
+      // Any other runtime change still stops the draining instance at once.
+      yield* mutator.reconcile({
+        [instanceId]: { ...compacted, config: { ...compacted.config, binaryPath: "other" } },
+      });
+      yield* Fiber.join(retired);
+      yield* Fiber.interrupt(session);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   it.effect("retires the adapter only when a runtime setting changes", () =>
     Effect.gen(function* () {
       const instanceId = ProviderInstanceId.make("account-a");
