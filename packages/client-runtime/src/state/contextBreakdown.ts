@@ -154,6 +154,21 @@ export function autoCompactPresets(maxTokens: number | null): ReadonlyArray<numb
   return maxTokens === null ? [] : AUTO_COMPACT_PRESETS.filter((size) => size < maxTokens);
 }
 
+// Claude compacts this many tokens short of its window (ClaudeAdapter's CLAUDE_AUTO_COMPACT_RESERVE_TOKENS).
+const AUTO_COMPACT_RESERVE_TOKENS = 33_000;
+
+/**
+ * The smaller window Claude reports compacting against, such as one from Claude's own settings
+ * file or environment. Null when Claude uses the model's full window or reports no threshold.
+ */
+export function reportedAutoCompactWindow(
+  breakdown: Pick<ProviderContextBreakdown, "maxTokens" | "autoCompactThreshold"> | null,
+): number | null {
+  if (breakdown?.autoCompactThreshold == null) return null;
+  const window = breakdown.autoCompactThreshold + AUTO_COMPACT_RESERVE_TOKENS;
+  return window < breakdown.maxTokens ? window : null;
+}
+
 const instanceConfig = (instance: ProviderInstanceConfig | undefined) =>
   typeof instance?.config === "object" && instance.config !== null
     ? (instance.config as Record<string, unknown>)

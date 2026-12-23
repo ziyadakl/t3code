@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   AuthSettingsWriteScope,
   type EnvironmentId,
+  type ProviderContextBreakdown,
   type ProviderDriverKind,
   type ProviderInstanceId,
   type ThreadId,
@@ -14,6 +15,7 @@ import {
   deriveContextBreakdownView,
   formatContextBreakdownTokens,
   instanceAutoCompactWindow,
+  reportedAutoCompactWindow,
   withAutoCompactWindow,
 } from "@t3tools/client-runtime/state/context-breakdown";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
@@ -160,16 +162,14 @@ function ClaudeBreakdown({
   );
   const breakdown = AsyncResult.getOrElse(result, () => null)?.breakdown ?? null;
   const loading = result.waiting || AsyncResult.isInitial(result);
-  const autoCompact = (
-    <AutoCompactControl usage={usage} target={target} reported={breakdown?.maxTokens ?? null} />
-  );
+  const autoCompact = <AutoCompactControl usage={usage} target={target} breakdown={breakdown} />;
   if (breakdown === null) {
     return (
       <ContextSummary
         usage={usage}
         loading={loading}
         autoCompact={autoCompact}
-        note={loading ? gt`Measuring…` : gt`Send a message to see what fills the context.`}
+        note={loading ? gt`Measuring…` : gt`The breakdown appears after Claude's next reply.`}
       />
     );
   }
@@ -483,12 +483,12 @@ function BreakdownSection({
 function AutoCompactControl({
   usage,
   target,
-  reported,
+  breakdown,
 }: {
   readonly usage: ContextWindowSnapshot;
   readonly target: ContextBreakdownTarget;
-  /** The window Claude measured against, which a setting from Claude's own files can lower. */
-  readonly reported: number | null;
+  /** Claude's last reply: the window it measured against and the threshold it compacts at. */
+  readonly breakdown: ProviderContextBreakdown | null;
 }) {
   const gt = useGT();
   const locale = useFormattingLocale();
@@ -502,10 +502,15 @@ function AutoCompactControl({
       ? undefined
       : config?.settings.providerInstances[target.providerInstanceId];
   const selected = instanceAutoCompactWindow(instance);
-  const modelWindow = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : reported;
+  const modelWindow =
+    usage.maxTokens != null && usage.maxTokens > 0
+      ? usage.maxTokens
+      : (breakdown?.maxTokens ?? null);
+  // Claude's own settings file or environment can set a smaller window than the model's.
+  const autoWindow = reportedAutoCompactWindow(breakdown) ?? modelWindow;
   const presets = autoCompactPresets(modelWindow);
   const format = (tokens: number) => formatContextBreakdownTokens(tokens, locale);
-  const autoLabel = modelWindow !== null ? gt`Auto (${{ window: format(modelWindow) }})` : gt`Auto`;
+  const autoLabel = autoWindow !== null ? gt`Auto (${{ window: format(autoWindow) }})` : gt`Auto`;
   const options = [
     ...(selected !== null && !presets.includes(selected) ? [selected] : []),
     ...presets,

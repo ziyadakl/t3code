@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   autoCompactPresets,
+  reportedAutoCompactWindow,
   deriveContextBreakdownView,
   formatContextBreakdownTokens,
   instanceAutoCompactWindow,
@@ -89,6 +90,20 @@ describe("auto-compact window", () => {
     expect(autoCompactPresets(400_000)).toEqual([100_000, 200_000, 300_000]);
     expect(autoCompactPresets(200_000)).toEqual([100_000]);
     expect(autoCompactPresets(null)).toEqual([]);
+  });
+
+  it("reads a smaller window Claude reports from its threshold", () => {
+    // Claude Code 2.1.305 reports a 150,000 window as a 117,000 threshold.
+    expect(reportedAutoCompactWindow({ maxTokens: 400_000, autoCompactThreshold: 117_000 })).toBe(
+      150_000,
+    );
+    expect(
+      reportedAutoCompactWindow({ maxTokens: 400_000, autoCompactThreshold: 367_000 }),
+    ).toBeNull();
+    expect(
+      reportedAutoCompactWindow({ maxTokens: 400_000, autoCompactThreshold: null }),
+    ).toBeNull();
+    expect(reportedAutoCompactWindow(null)).toBeNull();
   });
 
   it("changes only the instance's window and clears it back to Claude's default", () => {

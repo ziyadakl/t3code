@@ -87,12 +87,18 @@ const runtimeEqual = (a: ProviderInstanceConfig, b: ProviderInstanceConfig): boo
 
 // Only a catalog edit can leave an old provider alive. Never delay a credential,
 // permission, executable, environment, disable or removal change.
+// Fork: Claude's auto-compact window is read when a session starts, so open sessions keep
+// their value and finish on the old instance instead of being stopped.
 function catalogOnly(a: ProviderInstanceConfig, b: ProviderInstanceConfig): boolean {
   const omitModels = (config: unknown) => {
     // The first custom model turns an implicit default instance into an explicit config.
     if (config == null) return {};
     if (typeof config !== "object" || Array.isArray(config)) return config;
-    const { customModels: _models, ...rest } = config as Record<string, unknown>;
+    const {
+      customModels: _models,
+      autoCompactWindow: _autoCompactWindow,
+      ...rest
+    } = config as Record<string, unknown>;
     return rest;
   };
   return (
