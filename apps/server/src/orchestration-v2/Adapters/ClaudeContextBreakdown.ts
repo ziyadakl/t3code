@@ -45,6 +45,11 @@ export function claudeContextBreakdown(
     })),
     mcpTools: byTokens(mcpTools.filter(({ loaded }) => loaded).map(({ item }) => item)),
     deferredMcpTools: byTokens(mcpTools.filter(({ loaded }) => !loaded).map(({ item }) => item)),
+    deferredSystemTools: byTokens(
+      (usage.deferredBuiltinTools ?? [])
+        .filter((tool) => !tool.isLoaded)
+        .map((tool) => ({ name: tool.name, group: null, tokens: tokens(tool.tokens) })),
+    ),
     memoryFiles: byTokens(
       usage.memoryFiles.map((file) => ({
         name: file.path,

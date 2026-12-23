@@ -11,13 +11,16 @@ export type ContextSectionKey =
   | "memoryFiles"
   | "agents"
   | "skills"
-  | "deferredMcpTools";
+  | "deferredMcpTools"
+  | "deferredSystemTools";
 
 /** Rows Claude's own panel links to their list below. */
 const CATEGORY_SECTIONS: Partial<Record<string, ContextSectionKey>> = {
   skills: "skills",
   memory_files: "memoryFiles",
   custom_agents: "agents",
+  mcp_tools_deferred: "deferredMcpTools",
+  system_tools_deferred: "deferredSystemTools",
 };
 
 export interface ContextBreakdownRow {
@@ -65,6 +68,7 @@ const SECTION_ORDER: ReadonlyArray<ContextSectionKey> = [
   "agents",
   "skills",
   "deferredMcpTools",
+  "deferredSystemTools",
 ];
 
 const basename = (path: string) => path.split(/[\\/]/).findLast((part) => part.length > 0) ?? path;
@@ -90,6 +94,7 @@ function sectionItem(
       };
     case "agents":
     case "skills":
+    case "deferredSystemTools":
       return { key, label: item.name, title: item.name, tokens: item.tokens };
   }
 }

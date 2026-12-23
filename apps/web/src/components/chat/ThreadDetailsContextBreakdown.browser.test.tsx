@@ -37,6 +37,7 @@ const breakdown: ProviderContextBreakdown = {
   ],
   mcpTools: [item("Guide", 215, "Claude Docs")],
   deferredMcpTools: [],
+  deferredSystemTools: [],
   memoryFiles: [],
   agents: [item("impeccable:impeccable-finish-reviewer", 72, "plugin")],
   skills: [],
@@ -65,6 +66,57 @@ it("lists rows largest first, dashes deferred rows, and opens a list from its ro
     .not.toBeInTheDocument();
   await screen.getByRole("button", { name: /Custom agents\s*300/ }).click();
   await expect.element(screen.getByText("impeccable:impeccable-finish-reviewer")).toBeVisible();
+});
+
+it("opens the deferred MCP and system tool lists from their rows", async () => {
+  await using screen = await render(
+    <ContextBreakdownBody
+      view={deriveContextBreakdownView({
+        ...breakdown,
+        categories: [
+          ...breakdown.categories,
+          {
+            id: "system_tools_deferred",
+            name: "System tools (deferred)",
+            tokens: 9_400,
+            kind: "deferred",
+          },
+        ],
+        deferredMcpTools: [item("find", 258, "Browser")],
+        deferredSystemTools: [item("NotebookEdit", 620)],
+      })}
+      loading={false}
+      autoCompact={null}
+      note={null}
+      locale="en-US"
+    />,
+  );
+
+  await expect.element(screen.getByText("Browser · find")).not.toBeInTheDocument();
+  await screen.getByRole("button", { name: /MCP tools \(deferred\)\s*154\.8K/ }).click();
+  await expect.element(screen.getByText("Browser · find")).toBeVisible();
+
+  await expect.element(screen.getByText("NotebookEdit")).not.toBeInTheDocument();
+  const systemRow = screen.getByRole("button", { name: /System tools \(deferred\)\s*9\.4K/ });
+  await systemRow.hover();
+  await expect.element(page.getByText("View deferred system tools")).toBeVisible();
+  await systemRow.click();
+  await expect.element(screen.getByText("NotebookEdit")).toBeVisible();
+});
+
+it("leaves a deferred row plain when its list is empty", async () => {
+  await using screen = await render(
+    <ContextBreakdownBody
+      view={deriveContextBreakdownView(breakdown)}
+      loading={false}
+      autoCompact={null}
+      note={null}
+      locale="en-US"
+    />,
+  );
+  await expect
+    .element(screen.getByRole("button", { name: /MCP tools \(deferred\)/ }))
+    .not.toBeInTheDocument();
 });
 
 it("shows totals and one line for a thread whose agent has no breakdown", async () => {

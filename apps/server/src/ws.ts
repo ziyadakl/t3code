@@ -242,6 +242,7 @@ import * as ProviderRegistry from "./provider/ProviderRegistry.ts";
 import * as SecretCheck from "./secrets/SecretCheck.ts";
 import * as AcpRegistrySessions from "./provider/AcpRegistrySessions.ts";
 import * as ProviderInstanceRegistry from "./provider/ProviderInstanceRegistry.ts";
+import * as ContextBreakdownStore from "./provider/ContextBreakdownStore.ts";
 import * as AcpRegistrySupport from "@t3tools/provider-acp-registry/server/AcpRegistrySupport";
 import * as AcpRegistryRuntimeCoordinator from "@t3tools/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
 import * as ProviderMaintenanceRunner from "./provider/providerMaintenanceRunner.ts";
@@ -3468,6 +3469,7 @@ const layerWsRpc = (
         const threadSearch = yield* ThreadSearch.ThreadSearch;
 
         const providerSessionsV2 = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const contextBreakdowns = yield* ContextBreakdownStore.ContextBreakdownStore;
         const mcpAppRequests = yield* McpAppRequests.McpAppRequests;
         const mcpSignIn = yield* McpSignIn.McpSignIn;
         const agentMcpServers = yield* AgentMcpServers.AgentMcpServers;
@@ -4277,16 +4279,19 @@ const layerWsRpc = (
                     (candidate) => candidate.id === projection.thread.activeProviderThreadId,
                   ) ?? projection.providerThreads.at(-1);
                 const providerSessionId = providerThread?.providerSessionId ?? null;
-                if (providerThread === undefined || providerSessionId === null) {
-                  return { breakdown: null };
-                }
-                const runtime = Option.getOrNull(yield* providerSessionsV2.get(providerSessionId));
-                if (runtime?.contextBreakdown === undefined) return { breakdown: null };
-                // An ended session has no breakdown; the client keeps showing its last one.
-                const breakdown = yield* runtime.contextBreakdown({ providerThread }).pipe(
-                  Effect.catchTags({
-                    ProviderAdapterSessionStoppedError: () => Effect.succeed(null),
-                  }),
+                const runtime =
+                  providerSessionId === null
+                    ? null
+                    : Option.getOrNull(yield* providerSessionsV2.get(providerSessionId));
+                const breakdown = yield* ContextBreakdownStore.readContextBreakdown({
+                  threadId: input.threadId,
+                  providerThread,
+                  runtime,
+                }).pipe(
+                  Effect.provideService(
+                    ContextBreakdownStore.ContextBreakdownStore,
+                    contextBreakdowns,
+                  ),
                 );
                 return { breakdown };
               },

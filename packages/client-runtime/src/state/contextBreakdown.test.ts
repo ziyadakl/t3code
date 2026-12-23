@@ -28,11 +28,18 @@ const breakdown: ProviderContextBreakdown = {
     { id: "messages", name: "Messages", tokens: 67_900, kind: "used" },
     { id: "mcp_instructions", name: "MCP server instructions", tokens: 0, kind: "used" },
     { id: "mcp_tools_deferred", name: "MCP tools (deferred)", tokens: 154_800, kind: "deferred" },
+    {
+      id: "system_tools_deferred",
+      name: "System tools (deferred)",
+      tokens: 9_400,
+      kind: "deferred",
+    },
     { id: "autocompact_buffer", name: "Autocompact buffer", tokens: 33_000, kind: "buffer" },
     { id: "free_space", name: "Free space", tokens: 261_500, kind: "free" },
   ],
   mcpTools: [item("guide", 215, "Claude Docs")],
   deferredMcpTools: [item("find", 258, "Browser"), item("fill", 387, "Browser")],
+  deferredSystemTools: [item("NotebookEdit", 620)],
   memoryFiles: [item("/repo/CLAUDE.md", 1_200, "Project")],
   agents: [item("reviewer", 72, "plugin")],
   skills: [],
@@ -55,18 +62,25 @@ describe("deriveContextBreakdownView", () => {
     expect(view.reserve[0]?.percent).toBe(65.4);
     expect(view.deferred.map((row) => [row.id, row.percent])).toEqual([
       ["mcp_tools_deferred", null],
+      ["system_tools_deferred", null],
     ]);
   });
 
   it("links rows to their lists and counts each list", () => {
     expect(view.used.find((row) => row.id === "custom_agents")?.section).toBe("agents");
     expect(view.used.find((row) => row.id === "messages")?.section).toBeNull();
+    expect(view.deferred.map((row) => row.section)).toEqual([
+      "deferredMcpTools",
+      "deferredSystemTools",
+    ]);
     expect(view.sections.map((section) => [section.key, section.count])).toEqual([
       ["mcpTools", 1],
       ["memoryFiles", 1],
       ["agents", 1],
       ["deferredMcpTools", 2],
+      ["deferredSystemTools", 1],
     ]);
+    expect(view.sections.at(-1)?.items[0]?.label).toBe("NotebookEdit");
     expect(view.sections[0]?.items[0]?.label).toBe("Claude Docs · guide");
     expect(view.sections[1]?.items[0]).toMatchObject({
       label: "Project · CLAUDE.md",
