@@ -1436,6 +1436,7 @@ async function execute(
       permissions: {
         accessibility: native.isAccessibilityTrusted(),
         screenRecording: native.canCaptureScreen(),
+        screenLocked: native.screenLocked(),
       },
     };
   const locked = screenLockFailure(native);

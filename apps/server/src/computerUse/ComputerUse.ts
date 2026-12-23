@@ -231,6 +231,7 @@ export class ComputerUse extends Context.Service<
         /** macOS only: whether the T3 host process holds these permissions. */
         accessibilityPermission?: boolean;
         screenRecordingPermission?: boolean;
+        screenLocked?: boolean;
       },
       ComputerUseError
     >;
@@ -302,6 +303,7 @@ const make = Effect.gen(function* () {
         ? {
             accessibilityPermission: granted.accessibility,
             screenRecordingPermission: granted.screenRecording,
+            screenLocked: granted.screenLocked,
           }
         : {}),
     };

@@ -50,6 +50,10 @@ const BLOCKED_NAMES = new Set(
 
 const BLOCKED_PREFIXES = ["t3 code", "com.t3tools."];
 
+/** The block list as agents read it in computer_status. */
+export const BLOCKED_APPS_SUMMARY =
+  "T3 Code, terminal apps (Terminal, iTerm, Ghostty, Warp and others), System Settings, Keychain Access, Passwords, Script Editor, Automator and Shortcuts. No setting unblocks them.";
+
 export const BLOCKED_APP_MESSAGE =
   "This app is always blocked for computer use: T3 Code itself, terminal apps, and apps that grant macOS permissions, hold passwords or run scripts. Driving one could bypass this thread's approval mode. Do the task another way, or ask the user to do it.";
 
