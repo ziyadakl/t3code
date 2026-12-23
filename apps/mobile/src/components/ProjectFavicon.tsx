@@ -4,6 +4,8 @@ import { AppText } from "./ui/AppText";
 import { Image } from "expo-image";
 import { memo, useLayoutEffect, useMemo, useState } from "react";
 import { View } from "react-native";
+import { SvgXml } from "react-native-svg";
+import { groupIconSvg } from "@t3tools/client-runtime/thread-group-editor";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import type { EnvironmentId, ProjectIconOverride } from "@t3tools/contracts";
 import {
@@ -15,14 +17,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { projectFaviconUrlAtom } from "../state/assets";
-import {
-  countGlyphs,
-  projectAutoMonogram,
-  projectIconColorClassNames,
-  resolveProjectIconGlyph,
-  resolveProjectIconSymbol,
-  type ProjectIconGlyph,
-} from "../lib/projectIcon";
+import { countGlyphs, projectAutoMonogram, projectIconColorClassNames } from "../lib/projectIcon";
 import { resolveProjectFaviconColorScheme } from "@t3tools/shared/projectFaviconColorScheme";
 
 import {
@@ -47,8 +42,7 @@ export const ProjectFavicon = memo(function ProjectFavicon(props: {
   readonly fallbackProjects?: ReadonlyArray<ProjectFaviconSource>;
 }) {
   const size = props.size ?? 42;
-  const symbol = resolveProjectIconSymbol(props.projectIcon);
-  const glyph = resolveProjectIconGlyph(props.projectIcon, props.projectTitle);
+  const glyph = props.projectIcon ?? null;
   const faviconUrl = useAtomValue(
     props.workspaceRoot == null || glyph !== null
       ? EMPTY_FAVICON_URL
@@ -66,17 +60,6 @@ export const ProjectFavicon = memo(function ProjectFavicon(props: {
         ? getProjectFaviconResourceKey(props.environmentId, props.workspaceRoot, props.faviconPath)
         : getProjectFaviconCacheKey(props.environmentId, props.workspaceRoot, renderableFaviconUrl)
       : null;
-
-  if (symbol !== null) {
-    return (
-      <SymbolView
-        name={symbol.name}
-        size={size}
-        tintColorClassName={projectIconColorClassNames(symbol.color).tint}
-        type="monochrome"
-      />
-    );
-  }
 
   if (glyph !== null) {
     return <ProjectIconGlyphView glyph={glyph} size={size} />;
@@ -133,10 +116,13 @@ function FallbackProjectFavicon(props: {
 }
 
 export function ProjectIconGlyphView(props: {
-  readonly glyph: ProjectIconGlyph;
+  readonly glyph: ProjectIconOverride;
   readonly size: number;
 }) {
   const { glyph, size } = props;
+  if (glyph.kind === "lucide") {
+    return <SvgXml xml={groupIconSvg(glyph)} width={size} height={size} />;
+  }
   if (glyph.kind === "emoji") {
     return (
       <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>

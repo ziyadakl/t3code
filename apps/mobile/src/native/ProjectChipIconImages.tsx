@@ -1,4 +1,5 @@
-import type { ProjectIconColor } from "@t3tools/contracts";
+import { groupIconSvg } from "@t3tools/client-runtime/thread-group-editor";
+import type { ProjectIconColor, ProjectIconOverride } from "@t3tools/contracts";
 import {
   resolveSvgColorScheme,
   type FaviconColorScheme,
@@ -15,17 +16,13 @@ import { inlineStyles } from "react-native-svg/css";
 import { useResolveClassNames } from "uniwind";
 
 import { resolveSvgImageSize } from "../features/threads/markdownImageSize";
-import {
-  countGlyphs,
-  projectIconColorClassNames,
-  type ProjectChipIcon,
-  type ProjectIconGlyph,
-} from "../lib/projectIcon";
+import { countGlyphs, projectIconColorClassNames, type ProjectChipIcon } from "../lib/projectIcon";
 
 const TILE_SIZE = 48;
 
+type ProjectIconGlyph = Exclude<ProjectIconOverride, { kind: "lucide" }>;
 type TileSource =
-  | ProjectIconGlyph
+  | ProjectIconOverride
   | { readonly kind: "svg"; readonly uri: string; readonly scheme: FaviconColorScheme };
 type TileContent = ProjectIconGlyph | { readonly kind: "svg"; readonly ast: JsxAST };
 
@@ -94,11 +91,19 @@ function svgTile(uri: string, scheme: FaviconColorScheme): TileContent {
   return { kind: "svg", ast };
 }
 
+function tileContent(source: TileSource): TileContent {
+  if (source.kind === "svg") return svgTile(source.uri, source.scheme);
+  if (source.kind !== "lucide") return source;
+  const ast = parse(groupIconSvg(source));
+  if (!ast) throw new Error("Icon has no root element");
+  return { kind: "svg", ast };
+}
+
 // Keep a bitmap across short scrolls, without retaining every project's SVG and PNG for the session.
 const tileImageAtom = Atom.family((source: TileSource) =>
   Atom.make(
     Effect.try({
-      try: () => (source.kind === "svg" ? svgTile(source.uri, source.scheme) : source),
+      try: () => tileContent(source),
       catch: (cause) => new ProjectIconRasterizeError({ cause }),
     }).pipe(Effect.flatMap(rasterize)),
   ).pipe(Atom.setIdleTTL(60_000), Atom.withLabel("mobile-project-chip-image")),

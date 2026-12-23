@@ -2,11 +2,6 @@ import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { ProjectIconColor, type ProjectIconOverride } from "@t3tools/contracts";
 import { isProjectFaviconFallbackUrl } from "@t3tools/shared/projectFavicon";
 import { projectMonogram } from "@t3tools/shared/projectMonogram";
-import type { AppSymbolName } from "../components/ui/AppSymbol";
-
-export type ProjectIconGlyph =
-  | { readonly kind: "emoji"; readonly emoji: string }
-  | { readonly kind: "monogram"; readonly text: string; readonly color: ProjectIconColor };
 
 /** Hermes lacks Intl.Segmenter; fold combining marks into base characters instead. */
 export function countGlyphs(text: string): number {
@@ -23,7 +18,7 @@ function projectMonogramColor(projectName: string): ProjectIconColor {
   return ProjectIconColor.literals[index] ?? "blue";
 }
 
-export function projectAutoMonogram(projectTitle: string): ProjectIconGlyph | null {
+export function projectAutoMonogram(projectTitle: string): ProjectIconOverride | null {
   if (!projectTitle.trim()) return null;
   return {
     kind: "monogram",
@@ -32,35 +27,9 @@ export function projectAutoMonogram(projectTitle: string): ProjectIconGlyph | nu
   };
 }
 
-export function resolveProjectIconGlyph(
-  projectIcon: ProjectIconOverride | null | undefined,
-  projectTitle: string,
-): ProjectIconGlyph | null {
-  switch (projectIcon?.kind) {
-    case "emoji":
-      return { kind: "emoji", emoji: projectIcon.emoji };
-    case "monogram":
-      return { kind: "monogram", text: projectIcon.text, color: projectIcon.color };
-    case "lucide":
-      return { kind: "monogram", text: projectMonogram(projectTitle), color: projectIcon.color };
-    case undefined:
-      return null;
-  }
-}
-
-const SYMBOL_BY_LUCIDE_NAME: Partial<Record<string, AppSymbolName>> = {
-  "message-square-dashed": "text.bubble",
-};
-
-export function resolveProjectIconSymbol(
-  projectIcon: ProjectIconOverride | null | undefined,
-): { readonly name: AppSymbolName; readonly color: ProjectIconColor } | null {
-  if (projectIcon?.kind !== "lucide") return null;
-  const name = SYMBOL_BY_LUCIDE_NAME[projectIcon.name];
-  return name ? { name, color: projectIcon.color } : null;
-}
-
-export type ProjectChipIcon = { readonly kind: "favicon"; readonly uri: string } | ProjectIconGlyph;
+export type ProjectChipIcon =
+  | { readonly kind: "favicon"; readonly uri: string }
+  | ProjectIconOverride;
 
 interface ProjectChipIconSource {
   readonly title: string;
@@ -76,8 +45,7 @@ export function resolveProjectChipIcon<Project extends ProjectChipIconSource>(
 ): ProjectChipIcon | null {
   if (isScratchProject(project, scratchWorkspaceRoot)) return null;
   for (const source of [project, ...fallbacks]) {
-    const glyph = resolveProjectIconGlyph(source.projectIcon, project.title);
-    if (glyph) return glyph;
+    if (source.projectIcon) return source.projectIcon;
     const url = faviconUrl(source);
     if (url && !isProjectFaviconFallbackUrl(url)) return { kind: "favicon", uri: url };
   }
