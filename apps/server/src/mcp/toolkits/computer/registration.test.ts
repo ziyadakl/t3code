@@ -9,7 +9,8 @@ import * as Stream from "effect/Stream";
 import { McpSchema, McpServer } from "effect/ai";
 import * as ComputerUse from "../../../computerUse/ComputerUse.ts";
 import * as Driver from "../../../computerUse/Driver.ts";
-import type { WorkerRequest } from "../../../computerUse/protocol.ts";
+import type { WorkerRequest, WorkerResponse } from "../../../computerUse/protocol.ts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as DesktopTelemetryReceiver from "../../../resourceTelemetry/DesktopTelemetryReceiver.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as McpHttpServer from "../../McpHttpServer.ts";
@@ -47,13 +48,25 @@ const client = McpSchema.McpServerClient.of({
 });
 const png =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9ZkAAAAASUVORK5CYII=";
-const layerComputerUse = (calls: WorkerRequest[], failingAction?: number) =>
+type Permissions = NonNullable<Extract<WorkerResponse, { ok: true }>["permissions"]>;
+const granted: Permissions = { accessibility: true, screenRecording: true, screenLocked: false };
+const layerComputerUse = (
+  calls: WorkerRequest[],
+  failingAction?: number,
+  permissions: () => Permissions | undefined = () => granted,
+) =>
   ComputerUse.layer.pipe(
     Layer.provide(
       Layer.succeed(Driver.Driver, {
         withSession: (effect) => effect,
         execute: (request) =>
           Effect.sync(() => {
+            if (request.kind === "permissions") {
+              const current = permissions();
+              return current
+                ? { ok: true as const, permissions: current }
+                : { ok: false as const, code: "failed" as const };
+            }
             calls.push(request);
             if (
               request.kind === "action" &&
@@ -119,10 +132,11 @@ const layerTest = (
   calls: WorkerRequest[],
   failingAction?: number,
   threads: typeof liveThreadsLayer = liveThreadsLayer,
+  permissions?: () => Permissions | undefined,
 ) =>
   McpHttpServer.layerComputerTools.pipe(
     Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
-    Layer.provideMerge(layerComputerUse(calls, failingAction)),
+    Layer.provideMerge(layerComputerUse(calls, failingAction, permissions)),
     Layer.provideMerge(threads),
   );
 
@@ -265,8 +279,8 @@ it.effect(
         code: "requires_full_access",
       });
       const lowered = yield* server.callTool({
-        name: "computer_status",
-        arguments: {},
+        name: "computer_snapshot",
+        arguments: { app: "Calculator" },
       });
       expect(lowered.isError).toBe(true);
       expect((lowered.content[0] as { text: string }).text).toContain(
@@ -286,6 +300,146 @@ it.effect(
       Effect.provideService(McpInvocationContext.McpInvocationContext, invocation),
       Effect.provideService(McpSchema.McpServerClient, client),
       Effect.provide(layerTest(calls, undefined, threads)),
+    );
+  },
+);
+
+it.effect(
+  "computer_status answers any macOS thread with each reason and fix, while the other tools stay hidden and refused",
+  () => {
+    const calls: WorkerRequest[] = [];
+    let mode: RuntimeMode = "full-access";
+    let permissions: Permissions | undefined = granted;
+    const threads = threadsLayer((threadId) =>
+      Effect.succeed(liveThreadShell(threadId, { runtimeMode: mode })),
+    );
+    const withoutTools = { ...invocation, capabilities: new Set(["orchestration"] as const) };
+    return Effect.gen(function* () {
+      const server = yield* McpServer.McpServer;
+      const settings = yield* ServerSettings.ServerSettingsService;
+      const status = (scope: McpInvocationContext.McpInvocationScope) =>
+        server.callTool({ name: "computer_status", arguments: {} }).pipe(
+          Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+          Effect.map(
+            (result) =>
+              result.structuredContent as {
+                readonly available: boolean;
+                readonly problems?: ReadonlyArray<string>;
+              },
+          ),
+        );
+      const settingOff = "turn on Agent computer access";
+      const notFullAccess = "switch the thread to full access";
+      const newSession = "session started without the Mac app tools";
+
+      const ready = yield* status(invocation);
+      expect(ready).toMatchObject({ available: true, allowedApps: ["Calculator"] });
+      expect(ready).not.toHaveProperty("problems");
+
+      const cases = [
+        { name: "setting off", enabled: false, scope: invocation, expected: [settingOff] },
+        { name: "lowered mode", mode: "auto", scope: invocation, expected: [notFullAccess] },
+        { name: "old session", scope: withoutTools, expected: [newSession] },
+        {
+          name: "all three",
+          enabled: false,
+          mode: "auto",
+          scope: withoutTools,
+          expected: [settingOff, notFullAccess, newSession],
+        },
+        {
+          name: "no accessibility",
+          permissions: { ...granted, accessibility: false },
+          scope: invocation,
+          expected: ["under Accessibility"],
+        },
+        {
+          name: "locked",
+          permissions: { ...granted, screenLocked: true },
+          scope: invocation,
+          expected: ["screen is locked"],
+        },
+        { name: "helper down", permissions: null, scope: invocation, expected: ["did not answer"] },
+      ] satisfies ReadonlyArray<{
+        name: string;
+        enabled?: boolean;
+        mode?: RuntimeMode;
+        permissions?: Permissions | null;
+        scope: McpInvocationContext.McpInvocationScope;
+        expected: ReadonlyArray<string>;
+      }>;
+      for (const row of cases) {
+        yield* settings.updateSettings({ enableAgentComputerAccess: row.enabled ?? true });
+        mode = row.mode ?? "full-access";
+        permissions = row.permissions === undefined ? granted : (row.permissions ?? undefined);
+        const answer = yield* status(row.scope);
+        expect(answer.available, row.name).toBe(false);
+        expect(answer.problems, row.name).toEqual(
+          row.expected.map((text) => expect.stringContaining(text)),
+        );
+        expect(answer, row.name).toHaveProperty(
+          "alwaysBlockedApps",
+          expect.stringContaining("Shortcuts"),
+        );
+        // A thread without access never learns which apps are allowed.
+        const denied = row.permissions === undefined;
+        expect("allowedApps" in answer, row.name).toBe(!denied);
+      }
+
+      yield* settings.updateSettings({ enableAgentComputerAccess: true });
+      permissions = { ...granted, screenRecording: false };
+      mode = "full-access";
+      expect(yield* status(invocation)).toMatchObject({
+        available: true,
+        problems: [expect.stringContaining("Screen & System Audio Recording")],
+      });
+
+      mode = "auto";
+      const app = { app: "Calculator" };
+      const steps = [{ ref: 1, action: "click" as const }];
+      const others = {
+        computer_snapshot: app,
+        computer_open: app,
+        computer_action: { snapshotId: "any", steps },
+      };
+      const built = yield* ComputerContentToolkit;
+      for (const [name, args] of Object.entries(others)) {
+        const hidden = yield* server
+          .callTool({ name, arguments: args })
+          .pipe(
+            Effect.provideService(McpInvocationContext.McpInvocationContext, withoutTools),
+            Effect.flip,
+          );
+        expect(hidden.message).toContain(`Tool '${name}' not found`);
+        // A credential that kept the capability is still refused by the thread's live mode.
+        const refused = yield* built
+          .handle(name as "computer_snapshot", args as typeof app)
+          .pipe(
+            Stream.unwrap,
+            Stream.run(Sink.last()),
+            Effect.flatMap(Effect.fromOption),
+            Effect.flip,
+          );
+        expect(refused, name).toMatchObject({ code: "requires_full_access" });
+      }
+
+      for (const [platform, scope] of [
+        ["linux", invocation],
+        ["darwin", { ...invocation, thread: undefined }],
+      ] as const) {
+        const hidden = yield* status(scope).pipe(
+          Effect.provideService(HostProcess.Platform, platform),
+          Effect.flip,
+        );
+        expect(hidden.message).toContain("Tool 'computer_status' not found");
+      }
+      expect(calls).toHaveLength(0);
+    }).pipe(
+      Effect.provide(McpToolAccess.HandlersLayer.layer(ComputerHandlers.layerContent)),
+      Effect.provideService(HostProcess.Platform, "darwin"),
+      Effect.provideService(McpInvocationContext.McpInvocationContext, invocation),
+      Effect.provideService(McpSchema.McpServerClient, client),
+      Effect.provide(layerTest(calls, undefined, threads, () => permissions)),
     );
   },
 );

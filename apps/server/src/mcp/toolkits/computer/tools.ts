@@ -16,21 +16,21 @@ const failure = Schema.Union([ComputerUseError, OrchestratorMcpFailure]);
 const AppName = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200));
 const Status = Tool.make("computer_status", {
   description:
-    "Check native computer use on the machine running this T3 environment. When allowAllApps is true, any app is permitted, including apps absent from allowedApps. Otherwise only the exact names in allowedApps are permitted. Also returns whether computer use and screen capture are enabled and, on macOS, whether the T3 host has Accessibility and Screen Recording permission; if not, ask the user to grant it in System Settings > Privacy & Security (after an app update, by removing and re-adding T3). Accessibility is listed as Device Control and Data Access on macOS 27.0 to 27.2 and as System & App Protection Override from 27.3. Works when the user connects remotely. Some apps are always blocked, even with allowAllApps: T3 Code itself, terminal apps (Terminal, iTerm, Ghostty, Warp and others), and apps that grant macOS permissions, hold passwords or run scripts (System Settings, Keychain Access, Passwords, Script Editor, Automator, Shortcuts), because driving them could bypass this thread's approval mode. Computer use is only offered to threads in full access, because a thread that asks for approval could otherwise use apps to act without asking. For browser tasks inside T3 use the preview_* tools. Never change access settings yourself.",
+    "Check whether this thread can use Mac apps on the machine running this T3 environment. If not, returns each reason with the user's fix. Call it before any Mac app or screen task, also when the other computer_* tools are missing. When unavailable, tell the user the fix; don't fall back to AppleScript or their real mouse unless they ask. Never change access settings yourself.",
   parameters: Schema.Struct({ refresh: Schema.optionalKey(Schema.Boolean) }),
   success: Schema.Struct({
-    enabled: Schema.Boolean,
-    allowAllApps: Schema.Boolean,
-    allowedApps: Schema.Array(Schema.String),
-    screenCaptureEnabled: Schema.Boolean,
-    accessibilityPermission: Schema.optionalKey(Schema.Boolean),
-    screenRecordingPermission: Schema.optionalKey(Schema.Boolean),
+    available: Schema.Boolean,
+    problems: Schema.optionalKey(Schema.Array(Schema.String)),
+    allowAllApps: Schema.optionalKey(Schema.Boolean),
+    allowedApps: Schema.optionalKey(Schema.Array(Schema.String)),
+    screenCaptureEnabled: Schema.optionalKey(Schema.Boolean),
+    alwaysBlockedApps: Schema.String,
   }),
   failure,
   dependencies,
 })
   .annotate(Tool.Title, "Check computer access")
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWithoutComputerUse)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenOffMacOs)
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false);
 

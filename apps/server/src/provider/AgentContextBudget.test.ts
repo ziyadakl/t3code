@@ -365,29 +365,38 @@ it.layer(layerAdvertisedTools)("AgentContextBudget", (it) => {
   it.effect("agent context matches the committed budget", () =>
     Effect.gen(function* () {
       const mcp = yield* McpServer.McpServer;
+      // The model sees these fields. outputSchema and annotations are protocol metadata.
+      const toolListJsonBytes = (tools: typeof mcp.tools) =>
+        utf8Bytes(
+          JSON.stringify(
+            tools.map(({ tool }) => ({
+              name: tool.name,
+              description: tool.description,
+              inputSchema: tool.inputSchema,
+            })),
+          ),
+        );
+      const enabledWhenOf = ({ annotations }: (typeof mcp.tools)[number]) =>
+        Context.getOrUndefined(annotations, McpSchema.EnabledWhen);
       const measured = {
         claudeSystemAppendBytes: utf8Bytes(claudeSystemAppend()),
         codexAdditionalContextBytes: utf8Bytes(codexAdditionalContext()),
-        // The model sees these fields. outputSchema and annotations are protocol metadata.
-        mcpToolListJsonBytes: utf8Bytes(
-          JSON.stringify(
-            mcp.tools
-              // No agent in a thread is offered these, so they cost no agent any context.
-              .filter(({ annotations }) => {
-                const enabledWhen = Context.getOrUndefined(annotations, McpSchema.EnabledWhen);
-                return (
-                  enabledWhen !== McpInvocationContext.hiddenFromThreads &&
-                  enabledWhen !== McpInvocationContext.linkedCallersOnly &&
-                  // Off by default and macOS-only, so default sessions are not offered them.
-                  enabledWhen !== McpInvocationContext.hiddenWithoutComputerUse
-                );
-              })
-              .map(({ tool }) => ({
-                name: tool.name,
-                description: tool.description,
-                inputSchema: tool.inputSchema,
-              })),
-          ),
+        mcpToolListJsonBytes: toolListJsonBytes(
+          // No agent in a thread is offered these, so they cost no agent any context.
+          mcp.tools.filter((tool) => {
+            const enabledWhen = enabledWhenOf(tool);
+            return (
+              enabledWhen !== McpInvocationContext.hiddenFromThreads &&
+              enabledWhen !== McpInvocationContext.linkedCallersOnly &&
+              // Off by default and macOS-only, so default sessions are not offered them.
+              enabledWhen !== McpInvocationContext.hiddenWithoutComputerUse &&
+              enabledWhen !== McpInvocationContext.hiddenOffMacOs
+            );
+          }),
+        ),
+        // What every thread on macOS pays on top, whether or not computer use is on.
+        macOsToolListJsonBytes: toolListJsonBytes(
+          mcp.tools.filter((tool) => enabledWhenOf(tool) === McpInvocationContext.hiddenOffMacOs),
         ),
       };
 
