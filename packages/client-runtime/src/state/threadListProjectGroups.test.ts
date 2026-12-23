@@ -4,7 +4,12 @@ import { expect, it } from "vite-plus/test";
 import { previewThreads } from "../threadRowPreviewThreads.ts";
 // Import through the same entry as the apps so threadList.ts initializes before threadListLayout.ts.
 import { buildThreadListItems, buildThreadListRowItems } from "./threadList.ts";
-import { groupActiveThreads, insertProjectGroupHeaders } from "./threadListProjectGroups.ts";
+import {
+  groupActiveThreads,
+  insertProjectGroupHeaders,
+  projectGroupHeadersEqual,
+  type ThreadListProjectGroupRow,
+} from "./threadListProjectGroups.ts";
 
 const NOW = "2026-06-02T00:00:00.000Z";
 const mac = EnvironmentId.make("mac");
@@ -55,6 +60,7 @@ function rows(input: {
   readonly selected?: string;
   readonly searchQuery?: string;
   readonly threads?: typeof threads;
+  readonly draft?: boolean;
 }) {
   const selectedThreadKey = input.selected === undefined ? null : `mac:${input.selected}`;
   const layout = buildThreadListItems({
@@ -93,7 +99,7 @@ function rows(input: {
   });
   const items = buildThreadListRowItems({
     items: layout.items,
-    pendingTasks: [],
+    pendingTasks: input.draft ? [{ key: "draft" }] : [],
     workingCount: layout.workingCount,
     workingShelfHeaderIndex: layout.workingShelfHeaderIndex,
     settledCount: layout.settledCount,
@@ -145,6 +151,29 @@ it("keeps the open thread listed under its folded header", () => {
     "folder site",
     "folded null",
   ]);
+});
+
+it("keeps the headers when every thread is inside a folded group", () => {
+  expect(outline(rows({ threads: [thread("only", 1)] }))).toEqual(["list-needs-you", "folded app"]);
+});
+
+it("adds no header to a list that holds only a draft", () => {
+  expect(outline(rows({ threads: [], draft: true }))).toEqual(["list-pending"]);
+});
+
+it("redraws a header when its fold or counts change", () => {
+  const header: ThreadListProjectGroupRow = {
+    type: "list-project-group",
+    key: "list-project-group:app",
+    foldKey: "app",
+    projectKey: "app",
+    expanded: false,
+    statusCounts: { woke: 1 },
+  };
+  expect(projectGroupHeadersEqual({ ...header, statusCounts: { woke: 1 } }, header)).toBe(true);
+  expect(projectGroupHeadersEqual({ ...header, expanded: true }, header)).toBe(false);
+  expect(projectGroupHeadersEqual({ ...header, statusCounts: { woke: 2 } }, header)).toBe(false);
+  expect(projectGroupHeadersEqual({ ...header, statusCounts: { done: 1 } }, header)).toBe(false);
 });
 
 it("draws no divider above a header", () => {

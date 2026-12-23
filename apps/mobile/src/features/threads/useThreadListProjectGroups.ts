@@ -20,7 +20,8 @@ export function useProjectGroupsPreferences() {
   const loaded = AsyncResult.isSuccess(result);
   const preferences = loaded ? result.value : null;
   return {
-    enabled: preferences !== null && preferences.sidebarProjectGroupsEnabled !== false,
+    // On while loading too, so a launch does not show the flat list first.
+    enabled: preferences?.sidebarProjectGroupsEnabled !== false,
     // Upstream's boring sidebar has its own folders, which take precedence as on web.
     suppressed: preferences?.boringSidebarEnabled === true,
     floatToTop:

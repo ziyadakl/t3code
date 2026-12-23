@@ -8,7 +8,7 @@ import {
   sidebarProjectGroupFoldKey,
   type SidebarProjectGroupStatus,
 } from "./sidebarProjectGroups.ts";
-import { resolveThreadListWokeAt } from "./threadListLayout.ts";
+import { resolveThreadListWokeAt } from "./threadList.ts";
 import { hasUnseenCompletion } from "./threadStatus.ts";
 
 export interface ThreadListNeedsYouRow {
@@ -108,8 +108,11 @@ export function insertProjectGroupHeaders<Row extends { readonly type: string }>
   headers: ThreadListGroupedActive["headers"],
   startIndex: number,
 ): Array<Row | ThreadListProjectGroupHeaderRow> {
-  // A list with no thread or shelf keeps its own empty state.
-  if (rows.length === 0) return [];
+  // With no thread and no group there is nothing to label, so the list keeps its own empty state.
+  const labels = headers.some(({ row }) => row.type === "list-project-group");
+  if (!labels && !rows.some((row) => row.type === "list-thread" || SHELF_TYPES.has(row.type))) {
+    return [...rows];
+  }
   const out: Array<Row | ThreadListProjectGroupHeaderRow> = [];
   let threadIndex = 0;
   let next = 0;
@@ -136,7 +139,7 @@ export function insertProjectGroupHeaders<Row extends { readonly type: string }>
 }
 
 export function projectGroupHeadersEqual(
-  previous: { readonly type: string },
+  previous: ThreadListProjectGroupHeaderRow | { readonly type: string },
   row: ThreadListProjectGroupHeaderRow,
 ): boolean {
   if (row.type === "list-needs-you") {
