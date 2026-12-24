@@ -1,12 +1,12 @@
 import { toServerClock } from "@t3tools/client-runtime/clock";
 import type { EnvironmentId } from "@t3tools/contracts";
-import { useGT, useMessages } from "gt-react";
+import { useGT } from "gt-react";
 
 import { useNowSecond } from "../../hooks/useNowSecond";
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
-import { formatUpcomingTimestamp } from "../../timestampFormat";
+import { formatShortTimestamp } from "../../timestampFormat";
 import { readPromptCache, type PromptCacheWindow } from "./promptCache.logic";
 import { UsageRow } from "./ThreadDetailsUsage";
 
@@ -21,7 +21,6 @@ export function ThreadDetailsCacheRow({
   readonly environmentId: EnvironmentId;
 }) {
   const gt = useGT();
-  const m = useMessages();
   const locale = useFormattingLocale();
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const now = useNowSecond();
@@ -35,7 +34,7 @@ export function ThreadDetailsCacheRow({
       : reading.kind === "seconds"
         ? reading.clock
         : gt({ context: "minutes, abbreviated" })`${{ count: reading.minutes }}m`;
-  const time = formatUpcomingTimestamp(cache.expiresAt, timestampFormat, now, undefined, m);
+  const time = formatShortTimestamp(cache.expiresAt, timestampFormat, locale);
   return (
     <UsageRow
       label={gt({ context: "prompt cache row label" })`Cache`}

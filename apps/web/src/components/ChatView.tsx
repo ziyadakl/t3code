@@ -1811,14 +1811,6 @@ export default function ChatView(props: ChatViewProps) {
     activeThreadLiveTokenUsage,
     activeProviderThread,
   );
-  const activePromptCache = derivePromptCacheWindow({
-    usage: activeThreadLiveTokenUsage,
-    contextWindow: activeContextWindow,
-    cachedModel: serverProjection?.runs.findLast(
-      (run) => run.startedAt !== null && run.status !== "rolled_back",
-    )?.modelSelection.model,
-    selectedModel: activeUsageModel,
-  });
   const pendingBackgroundTasks = deriveThreadPendingBackgroundTasks(
     serverProjection,
     serverThreadShell,
@@ -3058,6 +3050,15 @@ export default function ChatView(props: ChatViewProps) {
     pendingHandoffSelectionUsable ? pendingHandoffSelection : null,
     freshSessionPending,
   );
+  const activePromptCache = derivePromptCacheWindow({
+    projection: serverProjection,
+    usage: activeThreadLiveTokenUsage,
+    contextWindow: activeContextWindow,
+    next:
+      freshSessionPending || pendingHandoff !== null
+        ? null
+        : { instanceId: activeProviderInstanceId, model: activeUsageModel },
+  });
   const compactThreadUnavailable =
     !canOperateThread ||
     !activeThread ||

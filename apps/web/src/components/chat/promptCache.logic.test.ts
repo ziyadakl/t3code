@@ -1,3 +1,4 @@
+import { ProviderInstanceId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { derivePromptCacheWindow, readPromptCache } from "./promptCache.logic";
@@ -27,34 +28,48 @@ describe("readPromptCache", () => {
 });
 
 describe("derivePromptCacheWindow", () => {
+  const account = ProviderInstanceId.make("claudeAgent");
+  const opus = { instanceId: account, model: "claude-opus-5-6" };
+  const sonnet = { instanceId: account, model: "claude-sonnet-5-6" };
   const usage = {
     usedTokens: 138_000,
     promptCacheTtlMs: cache.ttlMs,
     promptCacheExpiresAt: expiresAt,
     updatedAt,
   };
-  const input = {
-    usage,
-    contextWindow: { updatedAt },
-    cachedModel: "claude-opus-5-6",
-    selectedModel: "claude-opus-5-6",
-  };
+  // Opus reported the cache; a Sonnet run has started since and reported nothing yet.
+  const projection = {
+    providerTurns: [
+      { runAttemptId: "attempt-1", tokenUsage: usage },
+      { runAttemptId: "attempt-2" },
+    ],
+    attempts: [
+      { id: "attempt-1", runId: "run-1" },
+      { id: "attempt-2", runId: "run-2" },
+    ],
+    runs: [
+      { id: "run-1", modelSelection: opus },
+      { id: "run-2", modelSelection: sonnet },
+    ],
+  } as unknown as NonNullable<Parameters<typeof derivePromptCacheWindow>[0]["projection"]>;
+  const input = { projection, usage, contextWindow: { updatedAt }, next: opus };
 
-  it("returns the reported expiry", () => {
+  it("belongs to the run that reported it, not the newest run", () => {
     expect(derivePromptCacheWindow(input)).toEqual(cache);
+    expect(derivePromptCacheWindow({ ...input, next: sonnet })).toBeNull();
   });
 
-  it("is unknown without a report, after a compaction, and on another model", () => {
-    expect(derivePromptCacheWindow({ ...input, usage: null })).toBeNull();
-    expect(
-      derivePromptCacheWindow({ ...input, usage: { usedTokens: 138_000, updatedAt } }),
-    ).toBeNull();
-    expect(
-      derivePromptCacheWindow({
-        ...input,
-        contextWindow: { updatedAt: "2026-12-24T00:10:00.000Z" },
-      }),
-    ).toBeNull();
-    expect(derivePromptCacheWindow({ ...input, selectedModel: "claude-sonnet-5-6" })).toBeNull();
+  it("is gone on another account, in a new conversation, and after a compaction", () => {
+    const otherAccount = { ...opus, instanceId: ProviderInstanceId.make("claude-two") };
+    expect(derivePromptCacheWindow({ ...input, next: otherAccount })).toBeNull();
+    expect(derivePromptCacheWindow({ ...input, next: null })).toBeNull();
+    const compacted = { updatedAt: "2026-12-24T00:10:00.000Z" };
+    expect(derivePromptCacheWindow({ ...input, contextWindow: compacted })).toBeNull();
+  });
+
+  it("is unknown without a reported expiry or the run behind it", () => {
+    const silent = { usedTokens: 138_000, updatedAt };
+    expect(derivePromptCacheWindow({ ...input, usage: silent })).toBeNull();
+    expect(derivePromptCacheWindow({ ...input, usage: { ...usage } })).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
-import type { OrchestrationV2ProviderTurnTokenUsage } from "@t3tools/contracts";
+import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
+import type { OrchestrationV2ProviderTurnTokenUsage, ProviderInstanceId } from "@t3tools/contracts";
 
 const MINUTE_MS = 60_000;
 /** The row turns yellow for the last ten minutes. */
@@ -13,23 +14,31 @@ export interface PromptCacheWindow {
 }
 
 /**
- * The provider's prompt cache for the conversation as it stands, or null when unknown. A
- * compaction newer than the usage report replaced the cached conversation, and the cache is per
- * model, so another selected model starts cold.
+ * The prompt cache the next message would read, or null when there is none or its expiry is
+ * unknown. A compaction newer than the usage report replaced the cached conversation. The cache
+ * belongs to the account and model of the run that reported it, so `next` must match both; pass
+ * null when the next message starts another conversation.
  */
 export function derivePromptCacheWindow(input: {
+  readonly projection: Pick<ThreadStructure, "providerTurns" | "attempts" | "runs"> | null;
   readonly usage: OrchestrationV2ProviderTurnTokenUsage | null;
   readonly contextWindow: Pick<ContextWindowSnapshot, "updatedAt"> | null;
-  readonly cachedModel: string | null | undefined;
-  readonly selectedModel: string | null;
+  readonly next: {
+    readonly instanceId: ProviderInstanceId | null;
+    readonly model: string | null;
+  } | null;
 }): PromptCacheWindow | null {
-  const { usage, contextWindow, cachedModel, selectedModel } = input;
+  const { projection, usage, contextWindow, next } = input;
   if (usage?.promptCacheExpiresAt === undefined || usage.promptCacheTtlMs === undefined) {
     return null;
   }
   if (contextWindow?.updatedAt !== usage.updatedAt) return null;
-  if (cachedModel != null && selectedModel !== null && cachedModel !== selectedModel) return null;
   if (!Number.isFinite(Date.parse(usage.promptCacheExpiresAt))) return null;
+  const turn = projection?.providerTurns.find((entry) => entry.tokenUsage === usage);
+  const attempt = projection?.attempts.find((entry) => entry.id === turn?.runAttemptId);
+  const cached = projection?.runs.find((entry) => entry.id === attempt?.runId)?.modelSelection;
+  if (cached === undefined || next === null) return null;
+  if (cached.instanceId !== next.instanceId || cached.model !== next.model) return null;
   return { expiresAt: usage.promptCacheExpiresAt, ttlMs: usage.promptCacheTtlMs };
 }
 
