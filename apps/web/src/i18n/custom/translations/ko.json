@@ -1,4 +1,10 @@
 {
+  "df0b8f9f4fef7f54": "만료됨",
+  "e2e3bcdc78ccb092": "캐시",
+  "3fee7fa726d6d77b": "캐시 만료됨",
+  "5a6b5f5deeb38884": ["캐시 만료 시각: ", ["time"]],
+  "949577fc6dbe6cc9": ["다음 메시지에서 토큰 ", ["tokens"], "개를 모두 다시 불러옵니다."],
+  "781904bc53d4e33d": ["그 후에는 다음 메시지에서 토큰 ", ["tokens"], "개를 모두 다시 불러옵니다."],
   "efe68a5abe55a3c9": "MCP tools",
   "d4d1dccfcf1729bb": "System tools",
   "af8cf253663d2106": "System prompt",

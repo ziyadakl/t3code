@@ -76,6 +76,7 @@ import {
   deriveProactiveSubagentsKey,
   hasActiveFamilySubagents,
 } from "./chat/threadSubagentsPanel.logic";
+import { derivePromptCacheWindow } from "./chat/promptCache.logic";
 import { subagentRequest } from "@t3tools/client-runtime/state/threads";
 import { usePendingThreadRequests } from "./chat/usePendingThreadRequests";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
@@ -1810,6 +1811,14 @@ export default function ChatView(props: ChatViewProps) {
     activeThreadLiveTokenUsage,
     activeProviderThread,
   );
+  const activePromptCache = derivePromptCacheWindow({
+    usage: activeThreadLiveTokenUsage,
+    contextWindow: activeContextWindow,
+    cachedModel: serverProjection?.runs.findLast(
+      (run) => run.startedAt !== null && run.status !== "rolled_back",
+    )?.modelSelection.model,
+    selectedModel: activeUsageModel,
+  });
   const pendingBackgroundTasks = deriveThreadPendingBackgroundTasks(
     serverProjection,
     serverThreadShell,
@@ -4881,6 +4890,7 @@ export default function ChatView(props: ChatViewProps) {
                     model: activeUsageModel,
                     sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
                     contextWindow: activeContextWindow,
+                    promptCache: activePromptCache,
                   }}
                   taskList={detailsTaskList}
                 />

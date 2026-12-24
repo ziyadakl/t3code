@@ -1,4 +1,10 @@
 {
+  "df0b8f9f4fef7f54": "已过期",
+  "e2e3bcdc78ccb092": "缓存",
+  "3fee7fa726d6d77b": "缓存已过期",
+  "5a6b5f5deeb38884": ["缓存将于 ", ["time"], " 过期"],
+  "949577fc6dbe6cc9": ["您的下一条消息将重新加载全部 ", ["tokens"], " 个 token。"],
+  "781904bc53d4e33d": ["此后，您的下一条消息将重新加载全部 ", ["tokens"], " 个 token。"],
   "efe68a5abe55a3c9": "MCP tools",
   "d4d1dccfcf1729bb": "System tools",
   "af8cf253663d2106": "System prompt",
