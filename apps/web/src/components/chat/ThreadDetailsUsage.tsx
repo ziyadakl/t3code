@@ -46,6 +46,7 @@ import { AccountChip, accountInitials } from "../usage/UsageLimitsPooled";
 import { readUsagePagePreferences, saveUsagePagePreferences } from "../usage/usagePagePreferences";
 import { formatContextWindowCompactionMessage } from "./compaction.logic";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import type { PromptCacheWindow } from "./promptCache.logic";
 import { ThreadDetailsContextBreakdown } from "./ThreadDetailsContextBreakdown";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { THREAD_DETAILS_PANEL_CHEVRON_CLASS } from "./threadDetailsPanelStyles";
@@ -75,6 +76,7 @@ export interface ThreadDetailsUsageInput {
   readonly model: string | null;
   readonly sources: UsageLimitSourceSnapshots;
   readonly contextWindow: ContextWindowSnapshot | null;
+  readonly promptCache: PromptCacheWindow | null;
 }
 
 export type UsageTone = "error" | "warning" | null;
@@ -95,7 +97,7 @@ export function ThreadDetailsUsage({
   model,
   sources,
   cwd,
-}: Omit<ThreadDetailsUsageInput, "contextWindow"> & {
+}: Omit<ThreadDetailsUsageInput, "contextWindow" | "promptCache"> & {
   readonly environmentId: EnvironmentId;
   readonly cwd: string | null;
 }) {
@@ -354,11 +356,14 @@ export function ThreadDetailsContext({
   environmentId,
   threadId,
   providerInstanceId,
+  children,
 }: {
   readonly usage: ContextWindowSnapshot;
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId | null;
   readonly providerInstanceId: ProviderInstanceId | null;
+  /** Further rows under Context, on the same grid. */
+  readonly children?: ReactNode;
 }) {
   const driver =
     (
@@ -437,6 +442,7 @@ export function ThreadDetailsContext({
             </>
           }
         />
+        {children}
       </div>
     </ThreadDetailsSection>
   );
@@ -622,6 +628,7 @@ export function UsageRow({
   description = [],
   tooltip,
   muted = false,
+  quietValue = false,
   opensUsage = false,
   popover,
 }: {
@@ -637,6 +644,8 @@ export function UsageRow({
   readonly description?: readonly string[];
   readonly tooltip: ReactNode;
   readonly muted?: boolean;
+  /** Greys the value, for a row with nothing left to report. */
+  readonly quietValue?: boolean;
   readonly opensUsage?: boolean;
   readonly popover?: ReactNode;
 }) {
@@ -692,7 +701,7 @@ export function UsageRow({
             ? "text-error-foreground"
             : tone === "warning"
               ? "text-warning-foreground"
-              : fill === null
+              : fill === null || quietValue
                 ? "text-muted-foreground"
                 : "text-foreground/80",
         )}

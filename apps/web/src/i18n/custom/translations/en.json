@@ -1,4 +1,10 @@
 {
+  "df0b8f9f4fef7f54": "Expired",
+  "e2e3bcdc78ccb092": "Cache",
+  "3fee7fa726d6d77b": "Cache expired",
+  "5a6b5f5deeb38884": ["Cache expires at ", ["time"]],
+  "949577fc6dbe6cc9": ["Your next message reloads all ", ["tokens"], " tokens."],
+  "781904bc53d4e33d": ["After that, your next message reloads all ", ["tokens"], " tokens."],
   "efe68a5abe55a3c9": "MCP tools",
   "d4d1dccfcf1729bb": "System tools",
   "af8cf253663d2106": "System prompt",

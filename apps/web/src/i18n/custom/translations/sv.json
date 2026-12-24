@@ -1,4 +1,10 @@
 {
+  "df0b8f9f4fef7f54": "Utgången",
+  "e2e3bcdc78ccb092": "Cache",
+  "3fee7fa726d6d77b": "Cachen har gått ut",
+  "5a6b5f5deeb38884": ["Cachen går ut ", ["time"]],
+  "949577fc6dbe6cc9": ["Ditt nästa meddelande läser in alla ", ["tokens"], " token igen."],
+  "781904bc53d4e33d": ["Därefter läser ditt nästa meddelande in alla ", ["tokens"], " token igen."],
   "efe68a5abe55a3c9": "MCP tools",
   "d4d1dccfcf1729bb": "System tools",
   "af8cf253663d2106": "System prompt",

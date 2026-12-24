@@ -1,4 +1,10 @@
 {
+  "df0b8f9f4fef7f54": "Caducada",
+  "e2e3bcdc78ccb092": "Caché",
+  "3fee7fa726d6d77b": "Caché caducada",
+  "5a6b5f5deeb38884": ["La caché caduca a las ", ["time"]],
+  "949577fc6dbe6cc9": ["Tu próximo mensaje recargará los ", ["tokens"], " tokens."],
+  "781904bc53d4e33d": ["Después, tu próximo mensaje recargará los ", ["tokens"], " tokens."],
   "efe68a5abe55a3c9": "MCP tools",
   "d4d1dccfcf1729bb": "System tools",
   "af8cf253663d2106": "System prompt",

@@ -1,4 +1,18 @@
 {
+  "df0b8f9f4fef7f54": "Wygasła",
+  "e2e3bcdc78ccb092": "Pamięć podręczna",
+  "3fee7fa726d6d77b": "Pamięć podręczna wygasła",
+  "5a6b5f5deeb38884": ["Pamięć podręczna wygasa o ", ["time"]],
+  "949577fc6dbe6cc9": [
+    "Następna wiadomość ponownie wczyta cały kontekst (tokeny: ",
+    ["tokens"],
+    ")."
+  ],
+  "781904bc53d4e33d": [
+    "Potem następna wiadomość ponownie wczyta cały kontekst (tokeny: ",
+    ["tokens"],
+    ")."
+  ],
   "efe68a5abe55a3c9": "MCP tools",
   "d4d1dccfcf1729bb": "System tools",
   "af8cf253663d2106": "System prompt",

@@ -19,6 +19,7 @@ import ProjectScriptsControl, { type ProjectScriptActionResult } from "../Projec
 import { T } from "gt-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { DevServerControl } from "./DevServerControl";
+import { ThreadDetailsCacheRow } from "./ThreadDetailsCacheRow";
 import { ThreadDetailsCard } from "./ThreadDetailsCard";
 import { OpenInPicker } from "./OpenInPicker";
 import { ThreadDetailsMachineLoad } from "./ThreadDetailsMachineLoad";
@@ -368,7 +369,15 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 environmentId={props.environmentId}
                 threadId={props.draftId ? null : props.threadId}
                 providerInstanceId={props.usage.providerInstanceId}
-              />
+              >
+                {props.usage.promptCache ? (
+                  <ThreadDetailsCacheRow
+                    cache={props.usage.promptCache}
+                    usedTokens={props.usage.contextWindow.usedTokens}
+                    environmentId={props.environmentId}
+                  />
+                ) : null}
+              </ThreadDetailsContext>
             ) : null,
           machineLoad: visible.machineLoad ? (
             <ThreadDetailsMachineLoad environmentId={props.environmentId} />

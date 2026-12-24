@@ -76,6 +76,7 @@ import {
   deriveProactiveSubagentsKey,
   hasActiveFamilySubagents,
 } from "./chat/threadSubagentsPanel.logic";
+import { derivePromptCacheWindow } from "./chat/promptCache.logic";
 import { subagentRequest } from "@t3tools/client-runtime/state/threads";
 import { usePendingThreadRequests } from "./chat/usePendingThreadRequests";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
@@ -3049,6 +3050,15 @@ export default function ChatView(props: ChatViewProps) {
     pendingHandoffSelectionUsable ? pendingHandoffSelection : null,
     freshSessionPending,
   );
+  const activePromptCache = derivePromptCacheWindow({
+    projection: serverProjection,
+    usage: activeThreadLiveTokenUsage,
+    contextWindow: activeContextWindow,
+    next:
+      freshSessionPending || pendingHandoff !== null
+        ? null
+        : { instanceId: activeProviderInstanceId, model: activeUsageModel },
+  });
   const compactThreadUnavailable =
     !canOperateThread ||
     !activeThread ||
@@ -4881,6 +4891,7 @@ export default function ChatView(props: ChatViewProps) {
                     model: activeUsageModel,
                     sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
                     contextWindow: activeContextWindow,
+                    promptCache: activePromptCache,
                   }}
                   taskList={detailsTaskList}
                 />
