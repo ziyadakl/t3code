@@ -104,7 +104,7 @@ export const groupSpawnedThread = Effect.fn("SpawnGroup.groupSpawnedThread")(fun
   joinChild: (group: ThreadGroup) => Effect.Effect<unknown, E, R>,
   once?: string,
 ) {
-  if (scope.threadGroups !== true) return;
+  if (scope.groupsNewThreads !== true) return;
   yield* Effect.acquireUseRelease(
     enterBatch(parentId),
     (batch) => groupInBatch(batch, threads, parentId, joinChild, once),

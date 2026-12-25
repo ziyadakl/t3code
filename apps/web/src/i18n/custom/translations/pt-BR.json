@@ -1,4 +1,7 @@
 {
+  "34023a58c097bce8": "beta grupos de threads somente adiadas barra lateral ocultar grupos ativas fixadas concluídas",
+  "056e026ce85d7d20": "Com os grupos de threads ativados, mostra os grupos somente em Adiadas. Forks e threads iniciadas pelo agente não entram mais automaticamente. Uma thread que volta a ficar ativa sai do grupo até você adiá-la de novo.",
+  "248a045b3b12b44e": "Somente em Adiadas",
   "df0b8f9f4fef7f54": "Expirado",
   "e2e3bcdc78ccb092": "Cache",
   "3fee7fa726d6d77b": "Cache expirado",

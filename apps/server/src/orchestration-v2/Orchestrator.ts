@@ -278,7 +278,7 @@ import {
   isForkableSourceRunStatus,
   ThreadForkServiceV2,
 } from "./ThreadForkService.ts";
-import { canShareGroup, newGroupFor } from "./threadGroups.ts";
+import { canShareGroup, groupsNewThreads, newGroupFor } from "./threadGroups.ts";
 import { planThreadDeletion } from "./ThreadDeletion.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
@@ -5014,7 +5014,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // Clients hide groups while the setting is off. A thread one still asks to group starts ungrouped.
     const group =
       command.group !== undefined &&
-      (yield* serverSettings.getSettings.pipe(Effect.orDie)).threadGroupsEnabled
+      groupsNewThreads(yield* serverSettings.getSettings.pipe(Effect.orDie))
         ? command.group
         : undefined;
     const thread: OrchestrationV2AppThread = {
@@ -7466,7 +7466,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       command.sideChat !== true &&
       !sourceDeleted &&
       canShareGroup(sourceProjection.thread) &&
-      (yield* serverSettings.getSettings.pipe(Effect.orDie)).threadGroupsEnabled;
+      groupsNewThreads(yield* serverSettings.getSettings.pipe(Effect.orDie));
     const sourceGroup = sourceProjection.thread.group ?? undefined;
     const madeGroup =
       groupsFork && sourceGroup === undefined ? newGroupFor(sourceProjection.thread) : undefined;

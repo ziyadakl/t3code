@@ -31,6 +31,7 @@ import {
   SettingsSection,
 } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
+import { SnoozedOnlyThreadGroupsRow } from "./SnoozedOnlyThreadGroupsRow";
 import {
   useScopedSettings,
   useScopedSettingsMixed,
@@ -47,6 +48,7 @@ export function LabsSettingsPanel() {
       <SettingsSection id="beta" title={gt`Beta`}>
         <BoringSidebarRow />
         <ThreadGroupsRow />
+        <SnoozedOnlyThreadGroupsRow />
         <ThreadGroupTintRow />
         <BroadcastModeRow />
         {threadPopoutsSupported ? <ThreadPopoutWindowsRow /> : null}

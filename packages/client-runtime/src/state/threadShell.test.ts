@@ -11,7 +11,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import { PrimaryConnectionTarget } from "../connection/model.ts";
 import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
@@ -19,6 +19,7 @@ import type { EnvironmentShellState } from "./shell.ts";
 import { v2Now, v2ShellSnapshot, v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
 import { presentThreadShell } from "./models.ts";
 import { applyShellStreamEvent } from "./shellReducer.ts";
+import type { ThreadGroupsMode } from "./snoozedOnlyThreadGroups.ts";
 import { canSnooze, effectiveSnoozed } from "./threadSettled.ts";
 import { isThreadWorking } from "./threadInbox.ts";
 import { filterVisibleThreadListThreads } from "./threadList.ts";
@@ -51,7 +52,9 @@ function makeHarness(environmentIds: ReadonlyArray<EnvironmentId> = [environment
   );
   const threadFamilyAtom = (familyEnvironmentId: EnvironmentId, threadId: ThreadId) =>
     familyAtom(JSON.stringify([familyEnvironmentId, threadId]));
-  const threadGroupsEnabledAtom = Atom.family((_environmentId: EnvironmentId) => Atom.make(true));
+  const threadGroupsEnabledAtom = Atom.family((_environmentId: EnvironmentId) =>
+    Atom.make<ThreadGroupsMode>(true),
+  );
   const catalogValueAtom = Atom.make({
     isReady: true,
     entries: new Map(
@@ -113,6 +116,88 @@ describe("v2 thread shell lists", () => {
 
     registry.set(threadGroupsEnabledAtom(remoteEnvironmentId), true);
     expect(groups()).toEqual([group, group]);
+  });
+
+  it("shows a group only on snoozed threads while groups keep to Snoozed", () => {
+    vi.useFakeTimers({ now: Date.parse("2026-12-25T12:00:00.000Z") });
+    try {
+      const { registry, threads, snapshotAtom, threadGroupsEnabledAtom } = makeHarness([
+        environmentId,
+      ]);
+      const group = { id: "finished", name: "Finished" };
+      const at = (iso: string) => DateTime.makeUnsafe(iso);
+      const asleep = {
+        ...v2ThreadShell,
+        group,
+        snoozedAt: at("2026-12-25T11:00:00.000Z"),
+      };
+      const awake = { ...v2ThreadShell, id: ThreadId.make("awake"), group };
+      const short = {
+        ...asleep,
+        id: ThreadId.make("short"),
+        snoozedUntil: at("2026-12-25T12:05:00.000Z"),
+      };
+      const long = {
+        ...asleep,
+        id: ThreadId.make("long"),
+        snoozedUntil: at("9999-12-31T00:00:00.000Z"),
+      };
+      // Its subagent asks for approval, which wakes it and lists it in Active.
+      const asked = { ...long, id: ThreadId.make("asked") };
+      const subagent: OrchestrationV2ThreadShell = {
+        ...v2ThreadShell,
+        id: ThreadId.make("asked-subagent"),
+        status: "running",
+        lineage: {
+          parentThreadId: asked.id,
+          rootThreadId: asked.id,
+          relationshipToParent: "subagent",
+        },
+        pendingRuntimeRequest: {
+          id: RuntimeRequestId.make("asked-request"),
+          kind: "command",
+          createdAt: at("2026-12-25T11:30:00.000Z"),
+        },
+      };
+      registry.set(threadGroupsEnabledAtom(environmentId), "snoozed");
+      registry.set(snapshotAtom(environmentId), {
+        ...v2ShellSnapshot,
+        threads: [awake, short, long, asked, subagent],
+      });
+      const unmount = registry.mount(threads.threadShellsAtom);
+      const grouped = () =>
+        registry.get(threads.threadShellsAtom).flatMap((t) => (t.group ? [t.id] : []));
+
+      expect(grouped()).toEqual([short.id, long.id]);
+      // A rename or ungroup still reaches the members that show no group, and pickers offer theirs.
+      const members = registry.get(threads.groupMemberShellsAtom);
+      expect(members.flatMap((t) => (t.group ? [t.id] : []))).toEqual([
+        awake.id,
+        short.id,
+        long.id,
+        asked.id,
+      ]);
+      registry.set(snapshotAtom(environmentId), { ...v2ShellSnapshot, threads: [awake] });
+      expect(grouped()).toEqual([]);
+      expect(registry.get(threads.listedThreadGroupsAtom)).toEqual([group]);
+      registry.set(snapshotAtom(environmentId), {
+        ...v2ShellSnapshot,
+        threads: [awake, short, long, asked, subagent],
+      });
+      expect(grouped()).toEqual([short.id, long.id]);
+      const list = registry.get(threads.environmentThreadsAtom(environmentId));
+      vi.advanceTimersByTime(4 * 60_000);
+      expect(registry.get(threads.environmentThreadsAtom(environmentId))).toBe(list);
+      // The wake itself drops the group, with no change from the server.
+      vi.advanceTimersByTime(60_000);
+      expect(grouped()).toEqual([long.id]);
+
+      registry.set(threadGroupsEnabledAtom(environmentId), true);
+      expect(grouped()).toEqual([awake.id, short.id, long.id, asked.id]);
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("hides a moved thread's copy only once its continuation is known to be archived or deleted", () => {

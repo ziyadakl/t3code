@@ -1,4 +1,6 @@
 {
+  "aa7a6979ed0f4f5d": "Grupos de threads somente em Adiadas",
+  "056e026ce85d7d20": "Com os grupos de threads ativados, mostra os grupos somente em Adiadas. Forks e threads iniciadas pelo agente não entram mais automaticamente. Uma thread que volta a ficar ativa sai do grupo até você adiá-la de novo.",
   "208a3c7629cc1df1": "agrupar conversas por projeto",
   "7dbb5c85af84395e": "mostrar no topo",
   "67d4289167207f9b": "precisam de você",

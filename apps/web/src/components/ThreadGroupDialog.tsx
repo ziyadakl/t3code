@@ -17,7 +17,7 @@ import { lazy, Suspense, useState } from "react";
 import { create } from "zustand";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { readEnvironmentThreadGroupsEnabled, readThreadShells } from "../state/entities";
+import { readGroupMemberShells, readThreadCanGroup } from "../state/entities";
 import { environmentThreadShells, threadEnvironment } from "../state/threads";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { textDirection } from "../textDirection";
@@ -74,11 +74,10 @@ export function ungrouped(threads: readonly Thread[]): GroupChange[] {
 /**
  * The groups a menu offers for `threads`, by name: each unsettled group that does not hold all
  * of them.
- * Null when a thread's machine has Thread groups off, so the menu has no group items.
+ * Null when a thread's machine does not group it, so the menu has no group items.
  */
 export function joinableGroups(threads: readonly Thread[]): ThreadGroup[] | null {
-  if (!threads.every((thread) => readEnvironmentThreadGroupsEnabled(thread.environmentId)))
-    return null;
+  if (!threads.every((thread) => readThreadCanGroup(thread))) return null;
   return appAtomRegistry
     .get(environmentThreadShells.listedThreadGroupsAtom)
     .filter((group) => threads.some((thread) => thread.group?.id !== group.id));
@@ -148,7 +147,7 @@ function ThreadGroupDialog({ request, close }: { request: Request; close: () => 
   const [icon, setIcon] = useState<ThreadGroup["icon"] | null>(() =>
     request.kind === "rename"
       ? (request.group.icon ??
-        readThreadShells().find(
+        readGroupMemberShells().find(
           (thread) => thread.group?.id === request.group.id && thread.group.icon,
         )?.group?.icon)
       : undefined,
@@ -178,7 +177,7 @@ function ThreadGroupDialog({ request, close }: { request: Request; close: () => 
     const targets =
       request.kind === "add"
         ? pendingThreads
-        : readThreadShells().filter((thread) => thread.group?.id === request.group.id);
+        : readGroupMemberShells().filter((thread) => thread.group?.id === request.group.id);
     const failed = await setGroups(targets.map((thread) => ({ thread, group: target })));
     if (failed.length === 0) {
       close();

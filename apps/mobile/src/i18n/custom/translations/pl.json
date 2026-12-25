@@ -1,4 +1,6 @@
 {
+  "aa7a6979ed0f4f5d": "Grupy wątków tylko w sekcji „Uśpione”",
+  "056e026ce85d7d20": "Gdy grupy wątków są włączone, pokazuj grupy tylko w sekcji „Uśpione”. Forki i wątki uruchomione przez agenta nie dołączają już automatycznie. Wątek, który się wybudzi, opuszcza grupę, dopóki ponownie go nie uśpisz.",
   "208a3c7629cc1df1": "grupuj wątki według projektu",
   "7dbb5c85af84395e": "pokazuj na górze",
   "67d4289167207f9b": "potrzebuje ciebie",

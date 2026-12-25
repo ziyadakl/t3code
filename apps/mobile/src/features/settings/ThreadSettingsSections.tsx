@@ -105,6 +105,13 @@ export function SettingsLabsRouteScreen() {
           }
         />
         <MachineBetaSection
+          title={gt`Thread groups only in Snoozed`}
+          icon="clock"
+          capability="threadGroups"
+          setting="threadGroupsSnoozedOnly"
+          description={gt`With Thread groups on, show groups only in Snoozed. Forks and agent-started threads no longer join by themselves. A thread that wakes up leaves its group until you snooze it again.`}
+        />
+        <MachineBetaSection
           title={gt`Fast worktree checkout`}
           icon="bolt.circle"
           capability="fastWorktreeCheckout"
@@ -337,6 +344,7 @@ type MachineBetaSetting =
   | "fastWorktreeCheckout"
   | "deleteOldToolCalls"
   | "threadGroupsEnabled"
+  | "threadGroupsSnoozedOnly"
   | "backgroundCompactionEnabled"
   | "mcpGatewayEnabled";
 

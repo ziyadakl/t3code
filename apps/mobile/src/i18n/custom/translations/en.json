@@ -1,4 +1,6 @@
 {
+  "aa7a6979ed0f4f5d": "Thread groups only in Snoozed",
+  "056e026ce85d7d20": "With Thread groups on, show groups only in Snoozed. Forks and agent-started threads no longer join by themselves. A thread that wakes up leaves its group until you snooze it again.",
   "208a3c7629cc1df1": "group threads",
   "7dbb5c85af84395e": "float to the top",
   "67d4289167207f9b": "needs you",

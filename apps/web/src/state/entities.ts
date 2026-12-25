@@ -38,6 +38,11 @@ import type {
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
+import {
+  threadGroupsApply,
+  threadGroupsMode,
+} from "@t3tools/client-runtime/state/snoozed-only-thread-groups";
+import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import type { ThreadCheckpointSummary } from "@t3tools/client-runtime/state/thread-checkpoints";
 import { Atom } from "effect/reactivity";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -576,12 +581,28 @@ export function useEnvironmentSupportsReviewFileGroups(environmentId: Environmen
   );
 }
 
-/** Whether the environment's Labs → Thread groups setting is on. */
-export function readEnvironmentThreadGroupsEnabled(environmentId: EnvironmentId): boolean {
-  return (
-    appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId)?.settings
-      .threadGroupsEnabled === true
+function readThreadGroupsMode(environmentId: EnvironmentId) {
+  return threadGroupsMode(
+    appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId)?.settings,
   );
+}
+
+/** Whether the environment's Labs → Thread groups settings let a new thread start in a group. */
+export function readEnvironmentThreadGroupsEnabled(environmentId: EnvironmentId): boolean {
+  return threadGroupsApply(readThreadGroupsMode(environmentId), false);
+}
+
+/** Whether its environment's Thread groups settings let `thread` show and change its group. */
+export function readThreadCanGroup(thread: EnvironmentThreadShell): boolean {
+  return threadGroupsApply(
+    readThreadGroupsMode(thread.environmentId),
+    effectiveSnoozed(thread, { now: new Date().toISOString() }),
+  );
+}
+
+/** Every thread with its group, also one that shows none while groups keep to Snoozed. */
+export function readGroupMemberShells(): ReadonlyArray<EnvironmentThreadShell> {
+  return appAtomRegistry.get(environmentThreadShells.groupMemberShellsAtom);
 }
 
 export function readEnvironmentThreadRefs(

@@ -1,4 +1,7 @@
 {
+  "34023a58c097bce8": "beta trådgrupper endast snoozade sidofält dölj grupper aktiva fästa avslutade",
+  "056e026ce85d7d20": "När trådgrupper är på visas grupper endast i Snoozade. Förgreningar och trådar som agenten startar läggs inte längre till automatiskt. En tråd som vaknar lämnar sin grupp tills du snoozar den igen.",
+  "248a045b3b12b44e": "Endast i Snoozade",
   "df0b8f9f4fef7f54": "Utgången",
   "e2e3bcdc78ccb092": "Cache",
   "3fee7fa726d6d77b": "Cachen har gått ut",

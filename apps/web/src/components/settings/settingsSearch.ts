@@ -596,6 +596,13 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "thread-groups-snoozed-only",
+    title: msg("Only in Snoozed"),
+    to: "/settings/labs",
+    scope: "environment-defaults",
+    searchTerms: [msg("beta thread groups snoozed only sidebar hide groups active pinned settled")],
+  },
+  {
     id: "thread-group-tint",
     title: msg("Group color background"),
     to: "/settings/labs",

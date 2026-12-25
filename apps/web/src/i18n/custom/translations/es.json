@@ -1,4 +1,7 @@
 {
+  "34023a58c097bce8": "beta grupos de hilos solo pospuestos barra lateral ocultar grupos activos fijados resueltos",
+  "056e026ce85d7d20": "Con los grupos de hilos activados, muestra los grupos solo en Pospuestos. Las bifurcaciones y los hilos iniciados por el agente ya no se añaden automáticamente. Un hilo que se reactiva sale de su grupo hasta que lo vuelvas a posponer.",
+  "248a045b3b12b44e": "Solo en Pospuestos",
   "df0b8f9f4fef7f54": "Caducada",
   "e2e3bcdc78ccb092": "Caché",
   "3fee7fa726d6d77b": "Caché caducada",

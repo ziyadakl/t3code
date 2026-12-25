@@ -10,14 +10,18 @@ import {
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import { canShareWithGuest } from "@t3tools/client-runtime/state/guest-share";
+import {
+  threadGroupsMode,
+  type ThreadGroupsMode,
+} from "@t3tools/client-runtime/state/snoozed-only-thread-groups";
 
 export interface ThreadRowPermissions {
   readonly canOperateThread: boolean;
   readonly triageOnly: boolean;
   readonly canShareWithGuest: boolean;
   readonly canMoveThreads: boolean;
-  /** The machine has Thread groups on and this connection may change its threads. */
-  readonly canGroupThreads: boolean;
+  /** Which threads this connection may group: none, all, or only the snoozed ones. */
+  readonly canGroupThreads: ThreadGroupsMode;
 }
 
 export const DEFAULT_THREAD_ROW_PERMISSIONS: ThreadRowPermissions = {
@@ -77,7 +81,7 @@ export function createThreadRowPermissionsAtom(input: {
         ),
         canMoveThreads:
           get(input.moveThreadPermissionAtom(environmentId)) && offersLinkedEnvironments(config),
-        canGroupThreads: canOperateThread && config?.settings.threadGroupsEnabled === true,
+        canGroupThreads: canOperateThread && threadGroupsMode(config?.settings),
       };
       const prior = previous.get(environmentId);
       if (prior !== undefined && samePermissions(prior, computed)) {

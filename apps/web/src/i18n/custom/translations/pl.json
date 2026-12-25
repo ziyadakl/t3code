@@ -1,4 +1,7 @@
 {
+  "34023a58c097bce8": "beta grupy wątków tylko uśpione pasek boczny ukryj grupy aktywne przypięte zakończone",
+  "056e026ce85d7d20": "Gdy grupy wątków są włączone, pokazuj grupy tylko w sekcji „Uśpione”. Forki i wątki uruchomione przez agenta nie dołączają już automatycznie. Wątek, który się wybudzi, opuszcza grupę, dopóki ponownie go nie uśpisz.",
+  "248a045b3b12b44e": "Tylko w sekcji „Uśpione”",
   "df0b8f9f4fef7f54": "Wygasła",
   "e2e3bcdc78ccb092": "Pamięć podręczna",
   "3fee7fa726d6d77b": "Pamięć podręczna wygasła",

@@ -1,4 +1,7 @@
 {
+  "34023a58c097bce8": "beta thread-gruppen nur zurückgestellt seitenleiste gruppen ausblenden aktiv angeheftet erledigt",
+  "056e026ce85d7d20": "Wenn Thread-Gruppen aktiviert sind, werden Gruppen nur unter „Zurückgestellt“ angezeigt. Forks und vom Agenten gestartete Threads kommen nicht mehr automatisch dazu. Ein Thread, der aufwacht, verlässt seine Gruppe, bis du ihn wieder zurückstellst.",
+  "248a045b3b12b44e": "Nur unter „Zurückgestellt“",
   "df0b8f9f4fef7f54": "Abgelaufen",
   "e2e3bcdc78ccb092": "Cache",
   "3fee7fa726d6d77b": "Cache abgelaufen",

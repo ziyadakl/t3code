@@ -1,4 +1,6 @@
 {
+  "aa7a6979ed0f4f5d": "Trådgrupper endast i Snoozade",
+  "056e026ce85d7d20": "När trådgrupper är på visas grupper endast i Snoozade. Förgreningar och trådar som agenten startar läggs inte längre till automatiskt. En tråd som vaknar lämnar sin grupp tills du snoozar den igen.",
   "208a3c7629cc1df1": "gruppera trådar efter projekt",
   "7dbb5c85af84395e": "visa högst upp",
   "67d4289167207f9b": "behöver dig",

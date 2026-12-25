@@ -1,4 +1,6 @@
 {
+  "aa7a6979ed0f4f5d": "Groupes de fils uniquement dans Reportés",
+  "056e026ce85d7d20": "Quand les groupes de fils sont activés, n’affiche les groupes que dans Reportés. Les forks et les fils lancés par l’agent ne rejoignent plus un groupe automatiquement. Un fil qui se réveille quitte son groupe jusqu’à ce que vous le reportiez à nouveau.",
   "208a3c7629cc1df1": "grouper les fils par projet",
   "7dbb5c85af84395e": "remonter en haut",
   "67d4289167207f9b": "vous attendent",

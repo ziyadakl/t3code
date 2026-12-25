@@ -34,6 +34,27 @@ describe("Spec: Thread Fork, Side Chats & Merge Back", () => {
     },
   );
 
+  it.effect("a fork joins no group while groups keep to Snoozed", () => {
+    const snoozedOnlyStory = Story.make({
+      name: "snoozed-only-fork",
+      threadGroupsEnabled: true,
+      settings: { threadGroupsSnoozedOnly: true },
+    });
+    const parent = Thread.ref("snoozed-only-parent");
+    const child = Thread.ref("snoozed-only-child");
+    return snoozedOnlyStory(
+      Story.runningTurn(parent, "initial exploration"),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.when(Thread.fork(parent, child, { title: "Branch experiment" })),
+      Story.projection(parent, (p) => {
+        assert.isNull(p.thread.group ?? null);
+      }),
+      Story.projection(child, (p) => {
+        assert.isNull(p.thread.group ?? null);
+      }),
+    );
+  });
+
   it.effect(
     "continues a portable fork with source history when the provider cannot fork natively",
     () => {

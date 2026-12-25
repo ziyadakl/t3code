@@ -505,6 +505,7 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
         capabilities: new Set(["orchestration"]),
         issuedAt: 0,
         threadGroups,
+        groupsNewThreads: threadGroups,
       });
       const groupOf = (threadId: ThreadId) =>
         projections.getThreadShell(threadId).pipe(Effect.map((shell) => shell?.group ?? null));
@@ -604,6 +605,12 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
       assert.notEqual(fresh?.id, group?.id);
       assert.deepEqual(yield* groupOf(later), fresh);
       assert.deepEqual(yield* groupOf(first), group);
+
+      // While groups keep to Snoozed, a launch groups nothing and the agent keeps the group tool.
+      const snoozedOnly = { ...agent(true), groupsNewThreads: false };
+      assert.isTrue((yield* offered(snoozedOnly)).some((tool) => tool.name === "t3_thread_group"));
+      assert.isNull(yield* groupOf(yield* launch(snoozedOnly, "Ungrouped worker")));
+      assert.deepEqual(yield* groupOf(parent), fresh);
 
       // Launches that race from an ungrouped parent share one new group.
       yield* setGroup(parent, null);
