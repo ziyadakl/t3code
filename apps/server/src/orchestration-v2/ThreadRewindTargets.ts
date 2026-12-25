@@ -1,13 +1,15 @@
 import {
-  latestProviderTurnForAttempt,
   type MessageId,
-  type OrchestrationV2ProviderTurn,
-  type OrchestrationV2Run,
   ProviderThreadId,
   RunId,
   type ThreadId,
-  ThreadRewindChoice,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import {
+  latestProviderTurnForAttempt,
+  type OrchestrationV2ProviderTurn,
+  type OrchestrationV2Run,
+} from "@t3tools/contracts/orchestrationV2";
+import { ThreadRewindChoice } from "@t3tools/contracts/threadRewind";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";

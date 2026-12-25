@@ -1,9 +1,6 @@
-import type {
-  EnvironmentId,
-  ProjectId,
-  ProviderDriverKind,
-  ServerProviderSkill,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderSkill } from "@t3tools/contracts/server";
 import { createContext, type MouseEvent } from "react";
 
 export interface ComposerContextActions {

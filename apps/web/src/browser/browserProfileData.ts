@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { getMessages, msg } from "gt-react";
 
 import type { previewBridge } from "~/components/preview/previewBridge";

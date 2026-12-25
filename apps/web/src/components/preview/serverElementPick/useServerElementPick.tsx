@@ -4,7 +4,7 @@ import type {
   PreviewElementPickInput,
   PreviewElementPickResult,
 } from "@t3tools/client-runtime/preview/server-browser-stream";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { part, plural, T, useGT } from "gt-react";
 import { useInsertionEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 

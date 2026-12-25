@@ -8,7 +8,7 @@ import * as NodeNet from "node:net";
 import * as NodeStream from "node:stream";
 import * as NodeZlib from "node:zlib";
 
-import { PREVIEW_DIRECT_ENTER_PATH, PREVIEW_DIRECT_PING_PATH } from "@t3tools/contracts";
+import { PREVIEW_DIRECT_ENTER_PATH, PREVIEW_DIRECT_PING_PATH } from "@t3tools/contracts/preview";
 import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
 import { LOOPBACK_URL_HOSTNAMES } from "@t3tools/shared/preview";
 

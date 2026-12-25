@@ -1,5 +1,6 @@
 import type { PreviewElementPick } from "@t3tools/client-runtime/preview/server-browser-stream";
-import type { PreviewTabId, ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { PreviewTabId } from "@t3tools/contracts/preview";
 
 import { previewEnvironment } from "~/state/preview";
 import { useAtomCommand } from "~/state/use-atom-command";

@@ -5,7 +5,7 @@
  *
  * @module provider/Drivers/ClaudeSkillDispatch
  */
-import type { ServerProviderSkill } from "@t3tools/contracts";
+import type { ServerProviderSkill } from "@t3tools/contracts/server";
 
 import { collectAssistantCitations } from "@t3tools/shared/assistantCitations";
 import { SKILL_MENTION_PATTERN, SKILL_NAME_SOURCE } from "@t3tools/shared/composerInlineTokens";

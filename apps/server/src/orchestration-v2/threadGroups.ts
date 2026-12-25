@@ -5,9 +5,9 @@ import * as NodeCrypto from "node:crypto";
 import {
   isListedThreadLineage,
   type OrchestrationV2ThreadShell,
-  type ServerSettings,
   type ThreadGroup,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 
 const NAME_MAX_LENGTH = 80;
 

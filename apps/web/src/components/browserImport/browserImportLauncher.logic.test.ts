@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import type { BrowserImportSource } from "@t3tools/contracts";
+import type { BrowserImportSource } from "@t3tools/contracts/browserImport";
 
 import {
   importFailureReason,

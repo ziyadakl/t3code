@@ -1,13 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import type { PreviewAnnotationContextRecord } from "@t3tools/contracts/composerContext";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type {
-  PreviewAnnotationContextRecord,
   PreviewCommentId,
   PreviewCommentStatus,
   PreviewCommentThread,
-  ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/previewCommentThreads";
 import { useGT, useMessages } from "gt-react";
 
 import { newMessageId } from "~/lib/utils";

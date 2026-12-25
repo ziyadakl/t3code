@@ -4,12 +4,14 @@ import {
   CommandId,
   type EnvironmentId,
   type MessageId,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  type ScopedThreadRef,
   type ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import { PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts/chatAttachment";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import {
   type ThreadRewindChoice,
   threadRewindRestoresPrompt,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/threadRewind";
 import {
   squashAtomCommandFailure,
   type AtomCommandResult,

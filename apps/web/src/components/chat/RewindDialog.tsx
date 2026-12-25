@@ -1,4 +1,4 @@
-import type { ThreadRewindChoice } from "@t3tools/contracts";
+import type { ThreadRewindChoice } from "@t3tools/contracts/threadRewind";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 

@@ -1,4 +1,4 @@
-import type { MessageId } from "@t3tools/contracts";
+import type { MessageId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT, useMessages } from "gt-react";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useState, type KeyboardEvent } from "react";

@@ -1,10 +1,6 @@
-import {
-  EnvironmentId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ThreadId,
-  type ProviderContextBreakdown,
-} from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderContextBreakdown } from "@t3tools/contracts/contextBreakdown";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { deriveContextBreakdownView } from "@t3tools/client-runtime/state/context-breakdown";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import { expect, it } from "vite-plus/test";

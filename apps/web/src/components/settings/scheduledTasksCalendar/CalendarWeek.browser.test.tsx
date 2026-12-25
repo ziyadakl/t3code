@@ -1,11 +1,6 @@
-import {
-  EnvironmentId,
-  ProjectId,
-  ProviderInstanceId,
-  ScheduledTaskId,
-  type ScheduledTask,
-  type ScheduledTaskSchedule,
-} from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ScheduledTaskId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ScheduledTask, ScheduledTaskSchedule } from "@t3tools/contracts/scheduledTask";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 

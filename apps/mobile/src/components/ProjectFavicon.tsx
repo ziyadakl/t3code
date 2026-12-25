@@ -7,14 +7,15 @@ import { View } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { groupIconSvg } from "@t3tools/client-runtime/thread-group-editor";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
-import type { EnvironmentId, ProjectIconOverride } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProjectIconOverride } from "@t3tools/contracts/project";
 import {
   getProjectFaviconCacheKey,
   getProjectFaviconResourceKey,
   isProjectFaviconFallbackUrl,
 } from "@t3tools/shared/projectFavicon";
 import { useAtomValue } from "@effect/atom-react";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { projectFaviconUrlAtom } from "../state/assets";
 import { countGlyphs, projectAutoMonogram, projectIconColorClassNames } from "../lib/projectIcon";

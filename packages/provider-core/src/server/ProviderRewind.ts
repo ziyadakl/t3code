@@ -2,8 +2,10 @@
  * The optional `rewindFiles` session method (Claude Code style rewind): its error, input and
  * result. Fork feature (ADR 0003); `ProviderAdapter.ts` re-exports this file.
  */
-import type { ModelSelection, OrchestrationV2ProviderThread } from "@t3tools/contracts";
-import { ProviderDriverKind, ProviderThreadId } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { OrchestrationV2ProviderThread } from "@t3tools/contracts/orchestrationV2";
+import { ProviderThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import * as Schema from "effect/Schema";
 
 import type { ProviderAdapterRuntimePolicy } from "./ProviderAdapter.ts";

@@ -1,13 +1,13 @@
 // Opens one pass-through listener per previewed loopback port, so web clients can frame the real
 // page on its own origin instead of watching the server tab's video. See previewDirectListener.ts.
+import { AuthTerminalOperateScope } from "@t3tools/contracts/auth";
+import type { AuthSessionId } from "@t3tools/contracts/baseSchemas";
+import { allowsPreviewTunnel } from "@t3tools/contracts/managedPolicy";
 import {
-  allowsPreviewTunnel,
-  AuthTerminalOperateScope,
   PreviewDirectError,
-  type AuthSessionId,
   type PreviewDirectOpenInput,
   type PreviewDirectOpenResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/preview";
 import {
   disableTailscaleServe,
   ensureTailscaleServe,
@@ -28,7 +28,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
-import { ChildProcessSpawner } from "effect/process";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as EnvironmentAuthPolicy from "../auth/EnvironmentAuthPolicy.ts";
 import * as SessionStore from "../auth/SessionStore.ts";

@@ -1,12 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  AuthSettingsWriteScope,
-  type EnvironmentId,
-  type ProviderContextBreakdown,
-  type ProviderDriverKind,
-  type ProviderInstanceId,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderContextBreakdown } from "@t3tools/contracts/contextBreakdown";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   autoCompactPresets,
   type ContextBreakdownRow,
@@ -23,7 +19,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";

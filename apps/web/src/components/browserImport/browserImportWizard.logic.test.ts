@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { BrowserImportSite, BrowserImportSource } from "@t3tools/contracts";
+import type { BrowserImportSite, BrowserImportSource } from "@t3tools/contracts/browserImport";
 
 import {
   canCloseWizard,

@@ -1,8 +1,6 @@
-import {
-  type OrchestrationV2ProviderThread,
-  ProviderContextBreakdown,
-  type ThreadId,
-} from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderContextBreakdown } from "@t3tools/contracts/contextBreakdown";
+import type { OrchestrationV2ProviderThread } from "@t3tools/contracts/orchestrationV2";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

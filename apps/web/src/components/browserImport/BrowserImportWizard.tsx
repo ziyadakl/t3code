@@ -5,7 +5,7 @@ import type {
   BROWSER_IMPORT_FAILURE_COPY,
   BrowserImportSite,
   BrowserImportSource,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/browserImport";
 import { ArrowDownIcon, ArrowRightIcon, CheckIcon, HardDriveIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";

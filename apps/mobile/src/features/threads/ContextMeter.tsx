@@ -1,9 +1,9 @@
 // Fork feature (CUSTOM.md, "Context window meter on mobile"): a ring around the composer's model
 // icon and a Context window section at the top of Thread settings. Both read the thread's usage
 // with the same derivation as web and render from `buildContextMeterView`.
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useNavigation } from "@react-navigation/native";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { useGT } from "gt-react-native";
 import { createContext, use, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";

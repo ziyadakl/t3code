@@ -1,4 +1,4 @@
-import type { DesktopPreviewPointerEvent } from "@t3tools/contracts";
+import type { DesktopPreviewPointerEvent } from "@t3tools/contracts/ipc";
 import { agentCursorMarkup, playAgentCursorClick } from "@t3tools/shared/agentCursor";
 import { useEffect, useId, useRef, useState } from "react";
 

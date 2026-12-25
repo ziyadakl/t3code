@@ -5,12 +5,12 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type {
-  EnvironmentId,
   StorageOverview,
   StorageOverviewCategoryKey,
   StorageOverviewWorktree,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/storageOverview";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { Trash2Icon } from "lucide-react";
 import { useState } from "react";

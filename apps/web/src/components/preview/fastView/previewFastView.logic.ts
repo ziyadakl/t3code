@@ -2,7 +2,7 @@ import {
   asPreviewElementPick,
   type PreviewElementPick,
 } from "@t3tools/client-runtime/preview/server-browser-stream";
-import { PREVIEW_DIRECT_ENTER_PATH } from "@t3tools/contracts";
+import { PREVIEW_DIRECT_ENTER_PATH } from "@t3tools/contracts/preview";
 import { LOOPBACK_URL_HOSTNAMES } from "@t3tools/shared/preview";
 
 export interface FastViewTarget {

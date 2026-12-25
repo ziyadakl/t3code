@@ -1,4 +1,5 @@
-import { ProviderDriverKind, type ProviderContextBreakdown } from "@t3tools/contracts";
+import type { ProviderContextBreakdown } from "@t3tools/contracts/contextBreakdown";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

@@ -1,6 +1,7 @@
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
-import type { OrchestrationV2ProviderTurnTokenUsage, ProviderInstanceId } from "@t3tools/contracts";
+import type { OrchestrationV2ProviderTurnTokenUsage } from "@t3tools/contracts/orchestrationV2";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 
 const MINUTE_MS = 60_000;
 /** The row turns yellow for the last ten minutes. */

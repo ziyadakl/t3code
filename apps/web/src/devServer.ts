@@ -1,4 +1,4 @@
-import type { ProjectScript } from "@t3tools/contracts";
+import type { ProjectScript } from "@t3tools/contracts/project";
 
 /**
  * The thread terminal a dev server runs in. One fixed id per thread keeps the

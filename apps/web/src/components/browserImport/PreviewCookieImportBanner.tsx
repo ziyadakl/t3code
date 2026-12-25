@@ -1,4 +1,4 @@
-import type { BrowserImportSource } from "@t3tools/contracts";
+import type { BrowserImportSource } from "@t3tools/contracts/browserImport";
 import { T, useGT } from "gt-react";
 import { XIcon } from "lucide-react";
 

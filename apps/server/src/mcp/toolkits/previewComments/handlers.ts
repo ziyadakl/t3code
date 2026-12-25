@@ -1,4 +1,5 @@
-import { OrchestratorMcpFailure, type PreviewCommentThread } from "@t3tools/contracts";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
+import type { PreviewCommentThread } from "@t3tools/contracts/previewCommentThreads";
 import * as Effect from "effect/Effect";
 
 import * as PreviewCommentThreads from "../../../previewComments/PreviewCommentThreads.ts";

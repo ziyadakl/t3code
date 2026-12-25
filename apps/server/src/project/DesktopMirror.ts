@@ -6,7 +6,8 @@
  */
 import * as NodeOS from "node:os";
 
-import { CommandId, ProjectId, ThreadId, type DesktopMirrorSettings } from "@t3tools/contracts";
+import { CommandId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { DesktopMirrorSettings } from "@t3tools/contracts/settings";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";

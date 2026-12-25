@@ -3,9 +3,11 @@ import type {
   ComposerContextRecord,
   OrchestrationMessageContext,
   PreviewAnnotationContextRecord,
+} from "@t3tools/contracts/composerContext";
+import type {
   PreviewCommentId,
   PreviewCommentThread,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/previewCommentThreads";
 import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 
 export interface PreviewCommentEntry {

@@ -1,11 +1,11 @@
-import type { ContextMenuItem } from "@t3tools/contracts";
+import type { ContextMenuItem } from "@t3tools/contracts/ipc";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
-import type { AsyncResult } from "effect/reactivity";
+import type * as AsyncResult from "effect/reactivity/AsyncResult";
 import { getMessages, mSource, msg, plural, part } from "gt-react";
 import type { MessageResolver } from "../../i18n/messages";
 import type { SidebarThreadSummary } from "../../types";

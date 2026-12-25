@@ -4,12 +4,12 @@
  *
  * @module BrowserImportLauncher
  */
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { BrowserImportSource } from "@t3tools/contracts/browserImport";
 import {
   BROWSER_PROFILE_MAX_COUNT,
   resolveBrowserProfiles,
-  type BrowserImportSource,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/browserProfile";
 import { msg, T, useMessages } from "gt-react";
 import { useRef, useState, type ReactNode } from "react";
 

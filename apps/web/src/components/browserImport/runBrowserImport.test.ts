@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import type { BrowserImportResult, BrowserImportSource, BrowserProfile } from "@t3tools/contracts";
+import type { BrowserImportResult, BrowserImportSource } from "@t3tools/contracts/browserImport";
+import type { BrowserProfile } from "@t3tools/contracts/browserProfile";
 
 import {
   runBrowserImport,

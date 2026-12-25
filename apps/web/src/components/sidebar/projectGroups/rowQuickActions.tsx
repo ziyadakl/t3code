@@ -5,7 +5,7 @@
  * the status slot of a compact row.
  */
 import type { TimestampFormat } from "@t3tools/contracts/settings";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT } from "gt-react";
 import { CheckIcon, XIcon } from "lucide-react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import { type EnvironmentId, managedPolicyDeniedMessage } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { managedPolicyDeniedMessage } from "@t3tools/contracts/managedPolicy";
 
 import { clearBrowserProfileData } from "~/browser/browserProfileData";
 

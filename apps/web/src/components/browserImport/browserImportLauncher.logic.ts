@@ -2,8 +2,8 @@ import {
   BrowserImportFailureReason,
   type BrowserImportSite,
   type BrowserImportSource,
-  type PreviewRuntime,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/browserImport";
+import type { PreviewRuntime } from "@t3tools/contracts/preview";
 
 import type { SitesOutcome } from "./browserImportWizard.logic";
 

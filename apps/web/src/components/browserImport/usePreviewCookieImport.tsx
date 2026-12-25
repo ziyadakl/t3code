@@ -1,4 +1,5 @@
-import type { BrowserImportSource, EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { BrowserImportSource } from "@t3tools/contracts/browserImport";
 import { msg, useMessages } from "gt-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 

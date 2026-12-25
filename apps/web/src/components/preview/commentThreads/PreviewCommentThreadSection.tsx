@@ -1,9 +1,9 @@
+import type { PreviewAnnotationContextRecord } from "@t3tools/contracts/composerContext";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   PREVIEW_COMMENT_REPLY_MAX_CHARS,
-  type PreviewAnnotationContextRecord,
   type PreviewCommentThread,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/previewCommentThreads";
 import { T, useGT, useMessages } from "gt-react";
 import { CircleCheckIcon, MousePointerClickIcon } from "lucide-react";
 import { use, useState } from "react";

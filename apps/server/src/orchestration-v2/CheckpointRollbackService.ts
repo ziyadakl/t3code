@@ -1,16 +1,18 @@
 import {
   CheckpointId,
   CheckpointScopeId,
+  ProviderThreadId,
+  ThreadId,
   type CommandId,
+  type ProviderSessionId,
+} from "@t3tools/contracts/baseSchemas";
+import {
   isIntermediateCheckpointBaseline,
   latestProviderTurnForAttempt,
-  type OrchestrationV2DomainEvent,
-  type ProviderSessionId,
-  ProviderThreadId,
   repositoryRewindCheckpoint,
-  ThreadId,
-  VcsProcessExitError,
-} from "@t3tools/contracts";
+  type OrchestrationV2DomainEvent,
+} from "@t3tools/contracts/orchestrationV2";
+import { VcsProcessExitError } from "@t3tools/contracts/vcs";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -536,6 +538,8 @@ export const layer: Layer.Layer<
         }
         if (input.afterCommit !== undefined) yield* input.afterCommit(committed);
       },
+      // The opened session counts as in use until the rollback ends.
+      Effect.scoped,
     );
 
     const execute = Effect.fn("orchestrationV2.checkpointRollback.execute")(function* (input: {
@@ -667,15 +671,21 @@ export const layer: Layer.Layer<
           branch,
           projectCommands: TaskFolders.projectCommandsForLink(context.thread.linkOrigin),
           recreate: (checkout) =>
-            gitWorkflow.pruneWorktrees({ cwd: checkout.repositoryPath }).pipe(
-              Effect.andThen(
-                gitWorkflow.createWorktree(
-                  { cwd: checkout.repositoryPath, refName: branch, path: checkout.worktreePath },
-                  // The restore that follows needs index.lock.
-                  { refreshIndexBeforeReturning: true },
+            gitWorkflow
+              .pruneWorktrees({
+                cwd: checkout.repositoryPath,
+                path: checkout.worktreePath,
+                branch,
+              })
+              .pipe(
+                Effect.andThen(
+                  gitWorkflow.createWorktree(
+                    { cwd: checkout.repositoryPath, refName: branch, path: checkout.worktreePath },
+                    // The restore that follows needs index.lock.
+                    { refreshIndexBeforeReturning: true },
+                  ),
                 ),
               ),
-            ),
         });
       } else if (worktreePath != null && branch != null) {
         // Recreated only where the server would have made it, as turn start does.
@@ -692,7 +702,7 @@ export const layer: Layer.Layer<
           const project = yield* projects.get(context.thread.projectId);
           if (Option.isSome(project)) {
             const recreate = gitWorkflow
-              .pruneWorktrees({ cwd: project.value.workspaceRoot })
+              .pruneWorktrees({ cwd: project.value.workspaceRoot, path: worktreePath, branch })
               .pipe(
                 Effect.andThen(
                   gitWorkflow.createWorktree(

@@ -1,16 +1,16 @@
-import type {
-  BrowserImportInput,
-  BrowserImportResult,
-  BrowserImportSite,
-  BrowserImportSitesInput,
-  BrowserImportSource,
-  BrowserImportUnavailableReason,
-} from "@t3tools/contracts";
 import {
+  type BrowserImportInput,
+  type BrowserImportResult,
+  type BrowserImportSite,
+  type BrowserImportSitesInput,
+  type BrowserImportSource,
+  type BrowserImportUnavailableReason,
   BrowserImportFailureReason,
+} from "@t3tools/contracts/browserImport";
+import {
   type ManagedPolicyDocument,
   managedPolicyDeniedMessage,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/managedPolicy";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import type { Session } from "electron";
@@ -20,7 +20,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import { ChildProcessSpawner } from "effect/process";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import type { ManagedPolicyFileError } from "@t3tools/shared/managedPolicyFile";

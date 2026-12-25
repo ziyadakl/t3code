@@ -1,25 +1,25 @@
 import {
-  DEFAULT_MODEL,
-  DEFAULT_MODEL_BY_PROVIDER,
-  DEFAULT_PROVIDER_INTERACTION_MODE,
-  DEFAULT_RUNTIME_MODE,
-  isRuntimeModeAbove,
   AgentSessionImportProjectChangedError,
   AgentSessionImportProjectNotFoundError,
   type AgentSessionImportSource,
   AgentSessionScanError,
   AgentSessionSource,
-  EventId,
-  ProjectId,
-  ProviderDriverKind,
-  ThreadId,
-  TurnItemId,
   type AgentSessionImportInput,
   type AgentSessionImportResult,
-  type OrchestrationV2AppThread,
-  type OrchestrationV2DomainEvent,
-  type OrchestrationV2ProviderThread,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/agentSessions";
+import { EventId, ProjectId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import { DEFAULT_MODEL, DEFAULT_MODEL_BY_PROVIDER } from "@t3tools/contracts/model";
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2DomainEvent,
+  OrchestrationV2ProviderThread,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import {
+  DEFAULT_PROVIDER_INTERACTION_MODE,
+  DEFAULT_RUNTIME_MODE,
+  isRuntimeModeAbove,
+} from "@t3tools/contracts/providerPolicy";
 import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Context from "effect/Context";
@@ -52,6 +52,17 @@ import * as ProjectService from "./ProjectService.ts";
 const THREAD_METADATA_BATCH_SIZE = 10_000;
 const CLAUDE_SESSION_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+type ImportOutcome =
+  | "imported"
+  | "updated"
+  | "existing"
+  | "thread-diverged"
+  | "thread-deleting"
+  | "failed";
+type ImportSkipReason =
+  | AgentSessionScanner.AgentSessionSkipReason
+  | Exclude<ImportOutcome, "imported" | "updated" | "existing">;
 
 class AgentSessionUnresumableSessionError extends Schema.TaggedError<AgentSessionUnresumableSessionError>()(
   "AgentSessionUnresumableSessionError",
@@ -189,10 +200,9 @@ const make = Effect.gen(function* () {
   });
 
   /**
-   * Write one transcript as a settled thread bound to its native session. Returns "updated"
-   * when an imported thread took the new messages; null when `skipIfNativeOwned` found another
-   * owner, or when the imported thread ran turns in T3 Code and already holds every transcript
-   * message; false when it ran turns and lacks some, leaving the transcript unrecorded.
+   * Write one transcript as a settled thread bound to its native session. "updated": an imported
+   * thread took new messages; "existing": another thread owns the session, or a thread run here
+   * holds every message; "thread-diverged": it lacks some, so the transcript stays unrecorded.
    */
   const importThread = Effect.fn("importAgentThreadV2")(function* (input: {
     readonly projectId: ProjectId;
@@ -244,7 +254,11 @@ const make = Effect.gen(function* () {
     });
     const existing = yield* Effect.option(orchestrator.getThreadRecords(threadId, []));
     if (Option.isSome(existing)) {
-      if (existing.value.thread.projectId !== input.projectId) {
+      // A deleted thread is created again below, in the project that imports it now.
+      if (
+        existing.value.thread.deletedAt === null &&
+        existing.value.thread.projectId !== input.projectId
+      ) {
         return yield* new AgentSessionThreadProjectConflictError({
           threadId,
           expectedProjectId: input.projectId,
@@ -265,7 +279,7 @@ const make = Effect.gen(function* () {
           // The thread can be deleted or run between the first read and this lock.
           const { thread: lockedThread } = yield* orchestrator.getThreadRecords(threadId, []);
           if (lockedThread.deletedAt !== null || lockedThread.historyOrigin !== "v1_import") {
-            return false;
+            return "thread-diverged" as const;
           }
           const untouched = yield* untouchedImport(threadId);
           if (Option.isNone(untouched)) {
@@ -285,7 +299,7 @@ const make = Effect.gen(function* () {
               unmatched.set(key, left - 1);
               return left > 0;
             });
-            return holdsAll ? null : false;
+            return holdsAll ? ("existing" as const) : ("thread-diverged" as const);
           }
           yield* threadRecords.syncImport({
             threadId,
@@ -295,11 +309,10 @@ const make = Effect.gen(function* () {
           });
           yield* persistRuntime;
           yield* runtimes.recordImportedTranscript({ threadId, source });
-          return true;
+          return "updated" as const;
         }),
       );
-      if (synced !== true) return synced;
-      return "updated" as const;
+      return synced;
     }
 
     const model = thread.model ?? DEFAULT_MODEL_BY_PROVIDER[driver] ?? DEFAULT_MODEL;
@@ -439,12 +452,12 @@ const make = Effect.gen(function* () {
             });
           }),
         );
-    if (committed === null) return false;
+    if (committed === null) return "thread-deleting" as const;
     // Bulk import only: a thread started in T3 Code already owns this native session.
-    if (input.skipIfNativeOwned === true && committed.length === 0) return null;
+    if (input.skipIfNativeOwned === true && committed.length === 0) return "existing" as const;
     yield* persistRuntime;
     yield* runtimes.recordImportedTranscript({ threadId, source });
-    return true;
+    return "imported" as const;
   });
 
   /**
@@ -539,11 +552,16 @@ const make = Effect.gen(function* () {
     const importedThreadIds = new Set<ThreadId>();
     let importedCount = 0;
     let skippedCount = 0;
+    const skipped = new Map<ImportSkipReason, number>();
+    const skip = (reason: ImportSkipReason) => {
+      skippedCount += 1;
+      skipped.set(reason, (skipped.get(reason) ?? 0) + 1);
+    };
 
     yield* Stream.runForEach(outcomes, (outcome) =>
       Effect.gen(function* () {
         if (outcome._tag === "Skipped") {
-          skippedCount += 1;
+          skip(outcome.reason);
           return;
         }
         const source = outcome.source;
@@ -559,7 +577,7 @@ const make = Effect.gen(function* () {
           return;
         }
 
-        const imported = yield* importThread({
+        const imported: ImportOutcome = yield* importThread({
           projectId: input.projectId,
           workspaceRoot: project.workspaceRoot,
           threadId,
@@ -579,19 +597,25 @@ const make = Effect.gen(function* () {
               provider: outcome.thread.source,
               sessionId: outcome.thread.providerSessionId,
               cause,
-            }).pipe(Effect.as(false)),
+            }).pipe(Effect.as("failed" as const)),
           ),
         );
-        if (imported === true) {
+        if (imported === "imported") {
           importedThreadIds.add(threadId);
           importedCount += 1;
         } else if (imported === "updated") {
           importedThreadIds.add(threadId);
-        } else if (imported === false) {
-          skippedCount += 1;
+        } else if (imported !== "existing") {
+          skip(imported);
         }
       }),
     );
+    if (skippedCount > 0) {
+      yield* Effect.logWarning("Skipped agent sessions during import", {
+        projectId: input.projectId,
+        skipped: Object.fromEntries(skipped),
+      });
+    }
 
     return { importedCount, skippedCount } satisfies AgentSessionImportResult;
   });
@@ -699,7 +723,7 @@ const make = Effect.gen(function* () {
     importRecentAgentThreads,
     importNativeHistory,
     importThread: (input: Omit<Parameters<typeof importThread>[0], "skipIfNativeOwned">) =>
-      importThread(input).pipe(Effect.map((imported) => imported === true)),
+      importThread(input).pipe(Effect.map((imported) => imported === "imported")),
     appendImportedMessages,
     healImportedThread: threadRecords.healImportedThread,
     isUntouchedImport: (threadId: ThreadId) =>

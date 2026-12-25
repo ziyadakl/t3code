@@ -5,7 +5,7 @@ import type {
   BrowserImportFailureReason,
   BrowserImportSite,
   BrowserImportSource,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/browserImport";
 
 export interface WizardTargetProfile {
   readonly id: string;

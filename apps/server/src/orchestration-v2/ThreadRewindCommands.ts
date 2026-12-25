@@ -4,19 +4,18 @@
  * rewind-finished record. The orchestrator builds them once from its own
  * closures and routes one `case` per command here.
  */
-import {
-  type OrchestrationV2AppThread,
-  type OrchestrationV2Command,
-  type OrchestrationV2DomainEvent,
-  type OrchestrationV2InternalCommand,
-  type OrchestrationV2ProviderThread,
-  type OrchestrationV2ServerCommand,
-  type OrchestrationV2ThreadProjection,
-  type ProviderInstanceId,
-  type ProviderSessionId,
-  type ThreadId,
-  threadRewindRestores,
-} from "@t3tools/contracts";
+import type { ProviderSessionId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2Command,
+  OrchestrationV2DomainEvent,
+  OrchestrationV2InternalCommand,
+  OrchestrationV2ProviderThread,
+  OrchestrationV2ServerCommand,
+  OrchestrationV2ThreadProjection,
+} from "@t3tools/contracts/orchestrationV2";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { threadRewindRestores } from "@t3tools/contracts/threadRewind";
 import type * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as DateTime from "effect/DateTime";

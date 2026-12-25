@@ -9,7 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as HttpServerRequest from "effect/http/HttpServerRequest";
-import { ChildProcessSpawner } from "effect/process";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { readTailscaleStatus, readTailscaleWhois } from "@t3tools/tailscale";
 
 import { ServerSettingsService } from "../serverSettings.ts";

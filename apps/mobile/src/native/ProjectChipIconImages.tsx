@@ -1,5 +1,5 @@
 import { groupIconSvg } from "@t3tools/client-runtime/thread-group-editor";
-import type { ProjectIconColor, ProjectIconOverride } from "@t3tools/contracts";
+import type { ProjectIconColor, ProjectIconOverride } from "@t3tools/contracts/project";
 import {
   resolveSvgColorScheme,
   type FaviconColorScheme,
@@ -8,7 +8,8 @@ import * as Base64 from "effect/encoding/Base64";
 import * as Result from "effect/Result";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { Component, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { Platform, View } from "react-native";
 import Svg, { parse, Rect, SvgAst, Text, type JsxAST } from "react-native-svg";

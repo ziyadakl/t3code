@@ -1,4 +1,4 @@
-import type { ScheduledTaskSchedule } from "@t3tools/contracts";
+import type { ScheduledTaskSchedule } from "@t3tools/contracts/scheduledTask";
 import { msg, plural, part, useLocale, useMessages } from "gt-react";
 
 import { useNowMinute } from "../../../hooks/useNowMinute";

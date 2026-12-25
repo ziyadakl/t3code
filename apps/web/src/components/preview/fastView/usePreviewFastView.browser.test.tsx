@@ -1,9 +1,5 @@
-import {
-  EnvironmentId,
-  PreviewTabId,
-  ThreadId,
-  type PreviewDirectOpenResult,
-} from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { PreviewTabId, type PreviewDirectOpenResult } from "@t3tools/contracts/preview";
 import * as DateTime from "effect/DateTime";
 import * as Redacted from "effect/Redacted";
 import { useRef } from "react";

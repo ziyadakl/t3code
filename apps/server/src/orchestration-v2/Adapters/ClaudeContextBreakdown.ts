@@ -1,5 +1,8 @@
 import type { SDKControlGetContextUsageResponse } from "@anthropic-ai/claude-agent-sdk";
-import type { ProviderContextBreakdown, ProviderContextItem } from "@t3tools/contracts";
+import type {
+  ProviderContextBreakdown,
+  ProviderContextItem,
+} from "@t3tools/contracts/contextBreakdown";
 
 const tokens = (value: number) => (Number.isFinite(value) && value > 0 ? Math.round(value) : 0);
 

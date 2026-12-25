@@ -1,4 +1,4 @@
-import type { ProjectScript } from "@t3tools/contracts";
+import type { ProjectScript } from "@t3tools/contracts/project";
 import { T, useGT } from "gt-react";
 import { PlayIcon, ScrollTextIcon, SquareIcon } from "lucide-react";
 

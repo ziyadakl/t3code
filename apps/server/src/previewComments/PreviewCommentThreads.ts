@@ -3,9 +3,10 @@
  * `preview-annotation` context record, named by its contextId; only comments someone replied
  * to or resolved have a row, so any other comment reads as open with no replies.
  */
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { PreviewAnnotationContextRecord } from "@t3tools/contracts/composerContext";
 import {
   PREVIEW_COMMENT_REPLIES_MAX,
-  PreviewAnnotationContextRecord,
   type PreviewCommentAuthor,
   PreviewCommentError,
   type PreviewCommentId,
@@ -13,8 +14,7 @@ import {
   type PreviewCommentsSnapshot,
   type PreviewCommentStatus,
   PreviewCommentThread,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/previewCommentThreads";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";

@@ -1,12 +1,14 @@
 import {
   CommandId,
-  OrchestrationPreviewThreadRewindError,
   type MessageId,
-  type OrchestrationV2ThreadRewindPreview,
   type ProviderSessionId,
   type RunId,
   ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import {
+  OrchestrationPreviewThreadRewindError,
+  type OrchestrationV2ThreadRewindPreview,
+} from "@t3tools/contracts/threadRewind";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -196,7 +198,7 @@ const make = Effect.gen(function* () {
         deletions: result.deletions,
       };
     },
-    (effect, input) => effect.pipe(withRewindError(input.threadId)),
+    (effect, input) => effect.pipe(Effect.scoped, withRewindError(input.threadId)),
   );
 
   const restore: ThreadCodeRewindServiceV2["Service"]["restore"] = Effect.fn(
@@ -221,7 +223,7 @@ const make = Effect.gen(function* () {
       }
       return { restored: true as const, skippedLinks: result.skippedLinks };
     },
-    (effect, input) => effect.pipe(withRewindError(input.threadId)),
+    (effect, input) => effect.pipe(Effect.scoped, withRewindError(input.threadId)),
   );
 
   return ThreadCodeRewindServiceV2.of({ preview, restore });

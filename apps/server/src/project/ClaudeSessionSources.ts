@@ -4,7 +4,7 @@
  * also keeps one session card per session under its application support folder. Everything
  * here only reads, except `handOffTranscript`, which copies a transcript to another home.
  */
-import { ProviderInstanceId } from "@t3tools/contracts";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { normalizeProjectPathForComparison } from "@t3tools/shared/path";
 import * as Clock from "effect/Clock";

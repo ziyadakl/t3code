@@ -1,4 +1,4 @@
-import type { DesktopPreviewRecordingInput } from "@t3tools/contracts";
+import type { DesktopPreviewRecordingInput } from "@t3tools/contracts/ipc";
 import { appendAgentCursor, playAgentCursorClick } from "@t3tools/shared/agentCursor";
 
 import {

@@ -8,7 +8,7 @@ import {
   resolveSidebarFloatToTopStatusSet,
   type SidebarFloatToTopStatus,
 } from "@t3tools/contracts/settings";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useMemo } from "react";
 
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";

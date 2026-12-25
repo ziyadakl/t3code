@@ -1,10 +1,10 @@
 import type { PreviewElementPick } from "@t3tools/client-runtime/preview/server-browser-stream";
+import type { UploadChatImageAttachment } from "@t3tools/contracts/chatAttachment";
 import type {
   ImageContextRecord,
   OrchestrationMessageContext,
-  PreviewAnnotationPayload,
-  UploadChatImageAttachment,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/composerContext";
+import type { PreviewAnnotationPayload } from "@t3tools/contracts/ipc";
 import {
   formatComposerContextReference,
   toKindScopedComposerContextId,

@@ -3,20 +3,22 @@
 import type { ThreadCheckpointSummary } from "@t3tools/client-runtime/state/thread-checkpoints";
 import type { threadRewindFileRestore } from "@t3tools/client-runtime/state/thread-repositories";
 import type { ThreadHistoryGapSeam } from "@t3tools/client-runtime/state/threads";
+import type {
+  CommandId,
+  EnvironmentId,
+  MessageId,
+  RunId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
 import {
-  type CommandId,
-  type EnvironmentId,
-  type MessageId,
-  type OrchestrationV2Run,
   type OrchestrationV2ThreadRewindPreview,
-  type RunId,
-  type ScopedThreadRef,
   THREAD_REWIND_CHOICES,
-  type ThreadId,
   type ThreadRewindChoice,
   threadRewindPreviewOffersCode,
   threadRewindRestores,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/threadRewind";
 import * as Option from "effect/Option";
 import { getMessages, mSource, msg } from "gt-react";
 

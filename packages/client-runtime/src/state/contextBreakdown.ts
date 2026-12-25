@@ -2,9 +2,11 @@ import type {
   ProviderContextBreakdown,
   ProviderContextCategory,
   ProviderContextItem,
+} from "@t3tools/contracts/contextBreakdown";
+import type {
   ProviderDriverKind,
   ProviderInstanceConfig,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerInstance";
 
 export type ContextSectionKey =
   | "mcpTools"

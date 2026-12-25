@@ -1,11 +1,13 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type {
+  BrowserImportFailureReason,
+  BrowserImportSource,
+} from "@t3tools/contracts/browserImport";
 import {
   BROWSER_PROFILE_MAX_COUNT,
   resolveBrowserProfiles,
-  type BrowserImportFailureReason,
-  type BrowserImportSource,
   type BrowserProfile,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/browserProfile";
 import * as Schema from "effect/Schema";
 
 import { clearBrowserProfileData } from "~/browser/browserProfileData";

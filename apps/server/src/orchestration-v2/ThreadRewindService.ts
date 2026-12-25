@@ -9,9 +9,8 @@ import {
   type ProviderThreadId,
   type RunId,
   type ThreadId,
-  type ThreadRewindChoice,
-  threadRewindRestores,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import { type ThreadRewindChoice, threadRewindRestores } from "@t3tools/contracts/threadRewind";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

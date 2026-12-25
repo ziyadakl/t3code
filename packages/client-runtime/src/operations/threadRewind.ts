@@ -3,13 +3,9 @@
  * (docs/adr/0003-fork-features-in-own-files.md); `commands.ts` re-exports it so
  * existing importers keep working.
  */
-import {
-  CommandId,
-  ORCHESTRATION_V2_WS_METHODS,
-  type MessageId,
-  type ThreadRewindChoice,
-  TrimmedNonEmptyString,
-} from "@t3tools/contracts";
+import { CommandId, type MessageId, TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
+import { ORCHESTRATION_V2_WS_METHODS } from "@t3tools/contracts/orchestrationV2";
+import type { ThreadRewindChoice } from "@t3tools/contracts/threadRewind";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 

@@ -2,8 +2,8 @@ import type { ThreadStructureVisibleTurnItem } from "@t3tools/client-runtime/sta
 import {
   ComposerContextId,
   type PreviewAnnotationContextRecord,
-  type PreviewCommentThread,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/composerContext";
+import type { PreviewCommentThread } from "@t3tools/contracts/previewCommentThreads";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

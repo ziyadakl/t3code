@@ -5,7 +5,7 @@
  *
  * @module SensitiveSites
  */
-import type { BrowserImportSensitiveKind } from "@t3tools/contracts";
+import type { BrowserImportSensitiveKind } from "@t3tools/contracts/browserImport";
 import { parse } from "tldts";
 
 const SENSITIVE_SITES: ReadonlyArray<readonly [BrowserImportSensitiveKind, ReadonlyArray<string>]> =

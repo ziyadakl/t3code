@@ -1,4 +1,4 @@
-import { type ServerProviderSkill, type ServerProviderSlashCommand } from "@t3tools/contracts";
+import type { ServerProviderSkill, ServerProviderSlashCommand } from "@t3tools/contracts/server";
 import { parseCompactCommand } from "@t3tools/shared/compactCommand";
 import * as Predicate from "effect/Predicate";
 

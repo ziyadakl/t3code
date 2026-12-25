@@ -10,12 +10,11 @@ import { vi } from "vite-plus/test";
 import { chromium } from "playwright-core";
 import {
   AuthOrchestrationReadScope,
-  AuthSessionId,
   AuthTerminalOperateScope,
-  EnvironmentId,
-  PREVIEW_DIRECT_ENTER_PATH,
   type AuthWebSocketTicketUse,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
+import { AuthSessionId, EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { PREVIEW_DIRECT_ENTER_PATH } from "@t3tools/contracts/preview";
 import type { TailscaleServeRootHolder } from "@t3tools/tailscale";
 import * as FileSystem from "effect/FileSystem";
 import * as Effect from "effect/Effect";

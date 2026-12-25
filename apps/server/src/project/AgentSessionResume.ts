@@ -9,13 +9,12 @@ import {
   AgentSessionImportProjectNotFoundError,
   AgentSessionResumeError,
   AgentSessionScanError,
-  ThreadId,
   type AgentSessionListResumableInput,
-  type ProjectId,
   type AgentSessionListResumableResult,
   type AgentSessionResumeInput,
   type AgentSessionResumeResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/agentSessions";
+import { ThreadId, type ProjectId } from "@t3tools/contracts/baseSchemas";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

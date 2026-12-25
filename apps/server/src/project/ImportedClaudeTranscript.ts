@@ -1,4 +1,5 @@
-import { MessageId, ThreadId, type OrchestrationV2Run } from "@t3tools/contracts";
+import { MessageId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2Run } from "@t3tools/contracts/orchestrationV2";
 
 import { isImportedTranscriptRun } from "../orchestration-v2/ThreadRewindTargets.ts";
 import type { AgentSessionThread, AgentSessionThreadMessage } from "./AgentSessionScanner.ts";

@@ -1,9 +1,9 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  type EnvironmentId,
   MIN_SCHEDULED_TASK_INTERVAL_MS,
   type ScheduledTask,
   type ScheduledTaskSchedule,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/scheduledTask";
 import { msg } from "gt-react";
 
 import type { MessageResolver } from "../../../i18n/messages";

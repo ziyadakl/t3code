@@ -2,11 +2,11 @@ import type {
   PreviewElementPickInput,
   PreviewElementPickResult,
 } from "@t3tools/client-runtime/preview/server-browser-stream";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   PREVIEW_DIRECT_PING_PATH,
   type PreviewDirectUnavailableReason,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/preview";
 import * as Redacted from "effect/Redacted";
 import { useGT } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";

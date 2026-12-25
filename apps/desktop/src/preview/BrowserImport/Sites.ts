@@ -6,7 +6,7 @@
  *
  * @module Sites
  */
-import type { BrowserImportSite } from "@t3tools/contracts";
+import type { BrowserImportSite } from "@t3tools/contracts/browserImport";
 import { getDomain } from "tldts";
 
 import { bareHost, type CookieMetadata } from "./CookieDatabase.ts";

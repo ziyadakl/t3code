@@ -2,8 +2,9 @@
  * The Claude side of message rewind. Fork feature (ADR 0003); `ClaudeAdapter.ts` keeps
  * one-line seams into this file. It imports that file's types only: values arrive as arguments.
  */
-import type { OrchestrationV2ProviderTurn } from "@t3tools/contracts";
-import type { ProviderDriverKind, ProviderSessionId, ThreadId } from "@t3tools/contracts";
+import type { OrchestrationV2ProviderTurn } from "@t3tools/contracts/orchestrationV2";
+import type { ProviderSessionId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import type {
   Query as ClaudeQuery,
