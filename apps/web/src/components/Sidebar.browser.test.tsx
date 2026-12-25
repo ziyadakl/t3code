@@ -269,6 +269,8 @@ it("offers a way back when the environment filter hides every thread", async () 
 // regression: #33251 opening a thread outside the project filter reset it to All projects
 it("keeps unrelated projects filtered out when a thread outside the filter opens", async () => {
   using stack = new DisposableStack();
+  // Fork: folded project groups hide these threads; use the flat list.
+  using _flat = flatInbox();
   const ui = useUiStateStore.getState();
   stack.defer(() => useUiStateStore.setState(ui, true));
   const [filtered, opened, unrelated] = [project("web"), project("api"), project("docs")];
