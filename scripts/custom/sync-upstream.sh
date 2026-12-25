@@ -264,8 +264,9 @@ check() {
     "vp run lint:mobile"
   )
   for cmd in "${cmds[@]}"; do
-    # A command may sit on its own "run:" line or inside a multi-line run block.
-    if ! grep -qE "^[[:space:]]*(- )?(run: )?${cmd}[[:space:]]*\$" "$ci"; then
+    # A command may sit on its own "run:" line, inside a multi-line run block, or behind the Lint
+    # job's `start "<label>"` helper that runs the checks side by side.
+    if ! grep -qE "^[[:space:]]*(- )?(run: )?(start \"[^\"]*\" )?${cmd}[[:space:]]*\$" "$ci"; then
       echo "$ci no longer runs '$cmd'. Update the list in $0 to match it." >&2
       return 1
     fi
