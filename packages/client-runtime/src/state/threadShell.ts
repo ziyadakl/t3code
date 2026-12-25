@@ -1361,11 +1361,34 @@ export function createEnvironmentThreadShellAtoms(input: {
     sameQuietThreadShell,
   ).pipe(Atom.withLabel("environment-navigation-thread-shells"));
 
+  /** `threadShellsAtom` with the group of threads outside Snoozed too, for edits to a whole group. */
+  const groupMemberShellsAtom = Atom.make((get): ReadonlyArray<EnvironmentThreadShell> => {
+    const environmentIds = Array.from(enabledEnvironmentIds(get(input.catalogValueAtom)));
+    const keepsToSnoozed = (id: EnvironmentId) =>
+      get(input.threadGroupsEnabledAtom(id)) === "snoozed";
+    if (!environmentIds.some(keepsToSnoozed)) return get(threadShellsAtom);
+    return environmentIds.flatMap((id) => {
+      const requests = get(pendingSubagentRequestsAtom(id));
+      const threads = keepsToSnoozed(id) ? storedThreads(get, id) : get(environmentThreadsAtom(id));
+      return threads.map((thread) => scopedThread(id, thread, requests, undefined));
+    });
+  }).pipe(
+    Atom.withEquality(arrayElementsEqual<EnvironmentThreadShell>),
+    Atom.withLabel("environment-group-member-shells"),
+  );
+
   // Hidden members (including older subagents with a group) must not keep a settled group in pickers.
   const readListedGroups = createListedThreadGroupsCache();
-  const listedThreadGroupsAtom = Atom.make((get) =>
-    readListedGroups(get(navigationThreadShellsAtom)),
-  );
+  const listedThreadGroupsAtom = Atom.make((get) => {
+    const listed = get(navigationThreadShellsAtom);
+    const members = get(groupMemberShellsAtom);
+    if (members === get(threadShellsAtom)) return readListedGroups(listed);
+    // A group whose threads all woke up is still offered, so its name never makes a second group.
+    const groups = new Map(members.map((thread) => [shellKey(thread), thread.group]));
+    return readListedGroups(
+      listed.map((thread) => ({ ...thread, group: groups.get(shellKey(thread)) ?? null })),
+    );
+  });
 
   // Quiet subagent children grouped by parent thread; suppresses streaming ticks on running subagents.
   const subagentChildrenByParentAtomFamily = Atom.family((environmentId: EnvironmentId) => {
@@ -1434,6 +1457,7 @@ export function createEnvironmentThreadShellAtoms(input: {
     quietThreadShellsAtom,
     liveNavigationThreadShellsAtom,
     navigationThreadShellsAtom,
+    groupMemberShellsAtom,
     listedThreadGroupsAtom,
     delegatedUnderParentAtom,
     pendingSubagentRequestsAtom,

@@ -505,6 +505,7 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
         capabilities: new Set(["orchestration"]),
         issuedAt: 0,
         threadGroups,
+        groupsNewThreads: threadGroups,
       });
       const groupOf = (threadId: ThreadId) =>
         projections.getThreadShell(threadId).pipe(Effect.map((shell) => shell?.group ?? null));

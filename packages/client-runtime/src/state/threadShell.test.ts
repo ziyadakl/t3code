@@ -169,6 +169,22 @@ describe("v2 thread shell lists", () => {
         registry.get(threads.threadShellsAtom).flatMap((t) => (t.group ? [t.id] : []));
 
       expect(grouped()).toEqual([short.id, long.id]);
+      // A rename or ungroup still reaches the members that show no group, and pickers offer theirs.
+      const members = registry.get(threads.groupMemberShellsAtom);
+      expect(members.flatMap((t) => (t.group ? [t.id] : []))).toEqual([
+        awake.id,
+        short.id,
+        long.id,
+        asked.id,
+      ]);
+      registry.set(snapshotAtom(environmentId), { ...v2ShellSnapshot, threads: [awake] });
+      expect(grouped()).toEqual([]);
+      expect(registry.get(threads.listedThreadGroupsAtom)).toEqual([group]);
+      registry.set(snapshotAtom(environmentId), {
+        ...v2ShellSnapshot,
+        threads: [awake, short, long, asked, subagent],
+      });
+      expect(grouped()).toEqual([short.id, long.id]);
       const list = registry.get(threads.environmentThreadsAtom(environmentId));
       vi.advanceTimersByTime(4 * 60_000);
       expect(registry.get(threads.environmentThreadsAtom(environmentId))).toBe(list);

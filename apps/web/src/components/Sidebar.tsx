@@ -170,6 +170,7 @@ import {
   useServerConfigEnvironmentIds,
   useQuietThreadShells,
   readEnvironmentThreadGroupsEnabled,
+  readThreadCanGroup,
 } from "../state/entities";
 import { environmentPresentations } from "../state/presentation";
 import { primaryServerKeybindingsAtom } from "../state/server";
@@ -826,7 +827,9 @@ function partitionSidebarThreads(input: SidebarThreadPartitionInput) {
             );
             const grouped = optimisticDrop.group
               ? { ...projected, group: optimisticDrop.group.to }
-              : projected;
+              : readThreadCanGroup(projected)
+                ? projected
+                : { ...projected, group: null };
             const section: SidebarSection =
               optimisticDrop.section === "pinned"
                 ? "pinned"
@@ -912,7 +915,7 @@ function isOptimisticDropReleased(input: {
   if (
     optimisticDrop.group &&
     (thread.group?.id ?? null) === optimisticDrop.group.from &&
-    readEnvironmentThreadGroupsEnabled(thread.environmentId, thread)
+    readThreadCanGroup(thread)
   )
     return false;
   if (optimisticDrop.order === null) {
@@ -2791,7 +2794,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       target.group === from ||
       (listed !== "pinned" && listed !== "active") ||
       !reorderableKeys.has(activeKey) ||
-      !readEnvironmentThreadGroupsEnabled(thread.environmentId, thread)
+      !readThreadCanGroup(thread)
         ? undefined
         : { from, to };
     if (plan.kind === "none") {
@@ -3485,9 +3488,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   AuthOrchestrationOperateScope,
                 ),
                 canTriage: threadTriagePermitted(threadRef.environmentId),
-                ...(readEnvironmentThreadGroupsEnabled(thread.environmentId, thread)
-                  ? { grouped: !!thread.group }
-                  : {}),
+                ...(readThreadCanGroup(thread) ? { grouped: !!thread.group } : {}),
                 branch: thread.branch ?? null,
                 isPinned,
                 isSettled,

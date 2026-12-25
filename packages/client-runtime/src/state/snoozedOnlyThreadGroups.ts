@@ -1,7 +1,7 @@
 import type { OrchestrationV2ThreadShell, ServerSettings } from "@t3tools/contracts";
 
 import type { EnvironmentThreadShell } from "./models.ts";
-import { effectiveSnoozed, type ThreadSnoozeShell } from "./threadSettled.ts";
+import { effectiveSnoozed } from "./threadSettled.ts";
 
 /** Which of a machine's threads show their group: none, all, or only the ones in Snoozed. */
 export type ThreadGroupsMode = boolean | "snoozed";
@@ -16,16 +16,9 @@ export function threadGroupsMode(
   return settings.threadGroupsSnoozedOnly === true ? "snoozed" : true;
 }
 
-/** Whether `thread` shows and can change its group. Without a thread, whether a new one can join. */
-export function threadGroupsApply(
-  mode: ThreadGroupsMode,
-  thread?: ThreadSnoozeShell,
-  // oxlint-disable-next-line effecttsgo/global-date -- A snooze ends at a wall-clock time.
-  now = new Date().toISOString(),
-): boolean {
-  return mode === "snoozed"
-    ? thread !== undefined && effectiveSnoozed(thread, { now })
-    : mode === true;
+/** Whether a thread, snoozed or not, shows its group and can change it. */
+export function threadGroupsApply(mode: ThreadGroupsMode, snoozed: boolean): boolean {
+  return mode === "snoozed" ? snoozed : mode;
 }
 
 /** A timer set before the computer slept fires late, so the wait for a wake is cut into minutes. */

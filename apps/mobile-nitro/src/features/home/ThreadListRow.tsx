@@ -1488,7 +1488,7 @@ function ThreadListRowView(props: ThreadRowData) {
       thread.handoff?.state !== "departed" &&
       thread.handoff?.state !== "departing";
     const canGroupThreads =
-      canOperate && threadGroupsApply(threadGroupsMode(config?.settings), thread);
+      canOperate && threadGroupsApply(threadGroupsMode(config?.settings), snoozedRow);
     const threadGroups = canGroupThreads
       ? appAtomRegistry.get(environmentThreadShells.listedThreadGroupsAtom)
       : [];

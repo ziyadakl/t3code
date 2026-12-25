@@ -1,4 +1,7 @@
-import { threadGroupsMode } from "@t3tools/client-runtime/state/snoozed-only-thread-groups";
+import {
+  threadGroupsApply,
+  threadGroupsMode,
+} from "@t3tools/client-runtime/state/snoozed-only-thread-groups";
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { DraftId } from "~/composerDraftStore";
@@ -97,11 +100,13 @@ export function DraftHeroHeadline({
     draftId ? (store.getDraftSession(draftId)?.group?.name ?? null) : null,
   );
   // A machine with Thread groups off starts the thread ungrouped, so the draft names no group.
-  const sendsToGroup =
+  const sendsToGroup = threadGroupsApply(
     threadGroupsMode(
       environments.find((entry) => entry.environmentId === activeProjectRef?.environmentId)
         ?.serverConfig?.settings,
-    ) === true;
+    ),
+    false,
+  );
   const openAddProject = () => openCommandPalette({ open: "add-project", draftId });
   const { scratchEnvironmentId, scratchWorkspaceRootFor, openScratchProject } = useScratchProject();
   const openProjectDraft = useNewThreadHandler();

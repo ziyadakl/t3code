@@ -32,6 +32,11 @@ function liveThreads(): ReadonlyArray<Thread> {
   return appAtomRegistry.get(environmentThreadShells.threadShellsAtom);
 }
 
+/** Every thread with its group, also one that shows none while groups keep to Snoozed. */
+function groupMembers(): ReadonlyArray<Thread> {
+  return appAtomRegistry.get(environmentThreadShells.groupMemberShellsAtom);
+}
+
 function liveThread(thread: Thread): Thread {
   return (
     liveThreads().find(
@@ -133,11 +138,11 @@ export async function addThreadToNewGroup(input: Thread) {
 }
 
 export function threadGroupDraft(group: ThreadGroup) {
-  return groupDraft(group, liveThreads());
+  return groupDraft(group, groupMembers());
 }
 
 export function editThreadGroup(draft: ReturnType<typeof threadGroupDraft>) {
-  const changes = threadGroupEdits(draft, liveThreads());
+  const changes = threadGroupEdits(draft, groupMembers());
   const targets = changes.map(({ thread }) => thread);
   if (targets.length === 0 || !canChange(targets)) return;
   impactHaptic();
@@ -145,14 +150,14 @@ export function editThreadGroup(draft: ReturnType<typeof threadGroupDraft>) {
 }
 
 export async function ungroupThreadGroup(group: ThreadGroup) {
-  if (!canChange(threadGroupEditTargets(liveThreads(), group.id))) return;
+  if (!canChange(threadGroupEditTargets(groupMembers(), group.id))) return;
   const confirmed = await confirm({
     title: m(msg`Ungroup ${{ name: group.name }}?`),
     message: m(msg("Threads stay in their current lists.")),
     confirmText: m(msg("Ungroup threads")),
   });
   if (!confirmed) return;
-  const targets = threadGroupEditTargets(liveThreads(), group.id);
+  const targets = threadGroupEditTargets(groupMembers(), group.id);
   if (targets.length === 0 || !canChange(targets)) return;
   impactHaptic();
   await setThreadGroups(targets.map((thread) => ({ thread, group: null })));

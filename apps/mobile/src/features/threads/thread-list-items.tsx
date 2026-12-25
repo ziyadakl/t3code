@@ -45,7 +45,10 @@ import { issueChoiceLabels } from "@t3tools/client-runtime/issue-presentation";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { canMarkThreadUnread } from "@t3tools/client-runtime/state/thread-selection";
-import type { ThreadGroupsMode } from "@t3tools/client-runtime/state/snoozed-only-thread-groups";
+import {
+  threadGroupsApply,
+  type ThreadGroupsMode,
+} from "@t3tools/client-runtime/state/snoozed-only-thread-groups";
 import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { shouldRecedeThreadListRow } from "@t3tools/client-runtime/state/thread-status";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
@@ -1872,8 +1875,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   );
   const canTurnIntoProject = canTurnThreadIntoProject(thread);
   const groupMenuItems = useMemo<MenuAction[]>(() => {
-    if (!props.canGroupThreads) return [];
-    if (props.canGroupThreads === "snoozed" && !props.snoozed) return [];
+    if (!threadGroupsApply(props.canGroupThreads ?? false, props.snoozed === true)) return [];
     const joinable = (props.threadGroups ?? []).filter((group) => group.id !== thread.group?.id);
     const grouped = thread.group != null;
     // iOS menus hold three levels, so a grouped thread's moves and removal share one submenu.
