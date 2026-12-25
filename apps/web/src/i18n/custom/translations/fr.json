@@ -1,4 +1,7 @@
 {
+  "34023a58c097bce8": "bêta groupes de fils uniquement reportés barre latérale masquer groupes actifs épinglés réglés",
+  "056e026ce85d7d20": "Quand les groupes de fils sont activés, n’affiche les groupes que dans Reportés. Les forks et les fils lancés par l’agent ne rejoignent plus un groupe automatiquement. Un fil qui se réveille quitte son groupe jusqu’à ce que vous le reportiez à nouveau.",
+  "248a045b3b12b44e": "Uniquement dans Reportés",
   "df0b8f9f4fef7f54": "Expiré",
   "e2e3bcdc78ccb092": "Cache",
   "3fee7fa726d6d77b": "Cache expiré",

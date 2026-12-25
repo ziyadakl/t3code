@@ -5,6 +5,7 @@ import * as NodeCrypto from "node:crypto";
 import {
   isListedThreadLineage,
   type OrchestrationV2ThreadShell,
+  type ServerSettings,
   type ThreadGroup,
 } from "@t3tools/contracts";
 
@@ -14,6 +15,11 @@ const NAME_MAX_LENGTH = 80;
 const groupName = (title: string) =>
   graphemePrefix(title.replace(/[\p{Cc}\s]+/gu, " ").trim(), NAME_MAX_LENGTH).trim() ||
   "Thread group";
+
+/** Whether a new thread or a fork may start in a group. Groups kept to Snoozed take no awake thread. */
+export const groupsNewThreads = (
+  settings: Pick<ServerSettings, "threadGroupsEnabled" | "threadGroupsSnoozedOnly">,
+) => settings.threadGroupsEnabled && !settings.threadGroupsSnoozedOnly;
 
 /** False for a thread that thread lists show under another thread or run, so it shares no group. */
 export const canShareGroup = (

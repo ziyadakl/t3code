@@ -38,6 +38,10 @@ import type {
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
+import {
+  threadGroupsApply,
+  threadGroupsMode,
+} from "@t3tools/client-runtime/state/snoozed-only-thread-groups";
 import type { ThreadCheckpointSummary } from "@t3tools/client-runtime/state/thread-checkpoints";
 import { Atom } from "effect/reactivity";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -576,11 +580,19 @@ export function useEnvironmentSupportsReviewFileGroups(environmentId: Environmen
   );
 }
 
-/** Whether the environment's Labs → Thread groups setting is on. */
-export function readEnvironmentThreadGroupsEnabled(environmentId: EnvironmentId): boolean {
-  return (
-    appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId)?.settings
-      .threadGroupsEnabled === true
+/**
+ * Whether the environment's Labs → Thread groups settings let `thread` show and change its group.
+ * Without a thread, whether they let a new one start in a group.
+ */
+export function readEnvironmentThreadGroupsEnabled(
+  environmentId: EnvironmentId,
+  thread?: EnvironmentThreadShell,
+): boolean {
+  return threadGroupsApply(
+    threadGroupsMode(
+      appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId)?.settings,
+    ),
+    thread,
   );
 }
 

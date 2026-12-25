@@ -1,4 +1,6 @@
 {
+  "aa7a6979ed0f4f5d": "Thread-Gruppen nur unter „Zurückgestellt“",
+  "056e026ce85d7d20": "Wenn Thread-Gruppen aktiviert sind, werden Gruppen nur unter „Zurückgestellt“ angezeigt. Forks und vom Agenten gestartete Threads kommen nicht mehr automatisch dazu. Ein Thread, der aufwacht, verlässt seine Gruppe, bis du ihn wieder zurückstellst.",
   "208a3c7629cc1df1": "threads nach projekt gruppieren",
   "7dbb5c85af84395e": "oben anzeigen",
   "67d4289167207f9b": "braucht dich",

@@ -74,10 +74,10 @@ export function ungrouped(threads: readonly Thread[]): GroupChange[] {
 /**
  * The groups a menu offers for `threads`, by name: each unsettled group that does not hold all
  * of them.
- * Null when a thread's machine has Thread groups off, so the menu has no group items.
+ * Null when a thread's machine does not group it, so the menu has no group items.
  */
 export function joinableGroups(threads: readonly Thread[]): ThreadGroup[] | null {
-  if (!threads.every((thread) => readEnvironmentThreadGroupsEnabled(thread.environmentId)))
+  if (!threads.every((thread) => readEnvironmentThreadGroupsEnabled(thread.environmentId, thread)))
     return null;
   return appAtomRegistry
     .get(environmentThreadShells.listedThreadGroupsAtom)

@@ -45,6 +45,7 @@ import { issueChoiceLabels } from "@t3tools/client-runtime/issue-presentation";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { canMarkThreadUnread } from "@t3tools/client-runtime/state/thread-selection";
+import type { ThreadGroupsMode } from "@t3tools/client-runtime/state/snoozed-only-thread-groups";
 import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { shouldRecedeThreadListRow } from "@t3tools/client-runtime/state/thread-status";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
@@ -1497,7 +1498,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   readonly canShareWithGuest: boolean;
   readonly canMoveThreads: boolean;
   /** The thread's machine has Thread groups on and this connection may change its threads. */
-  readonly canGroupThreads?: boolean;
+  readonly canGroupThreads?: ThreadGroupsMode;
   /** The listed groups by name, for Add to group. */
   readonly threadGroups?: ReadonlyArray<ThreadGroup>;
   readonly reorderSupported?: boolean;
@@ -1871,7 +1872,8 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   );
   const canTurnIntoProject = canTurnThreadIntoProject(thread);
   const groupMenuItems = useMemo<MenuAction[]>(() => {
-    if (props.canGroupThreads !== true) return [];
+    if (!props.canGroupThreads) return [];
+    if (props.canGroupThreads === "snoozed" && !props.snoozed) return [];
     const joinable = (props.threadGroups ?? []).filter((group) => group.id !== thread.group?.id);
     const grouped = thread.group != null;
     // iOS menus hold three levels, so a grouped thread's moves and removal share one submenu.
@@ -1906,7 +1908,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
           },
       ...(grouped ? [{ id: "group:remove", title: gt`Remove from group`, image: "minus" }] : []),
     ];
-  }, [gt, props.canGroupThreads, props.threadGroups, thread.group]);
+  }, [gt, props.canGroupThreads, props.snoozed, props.threadGroups, thread.group]);
   const canMarkUnread = canMarkThreadUnread(thread);
   const secondaryMetaItems = useMemo<MenuAction[]>(
     () => [

@@ -912,7 +912,7 @@ function isOptimisticDropReleased(input: {
   if (
     optimisticDrop.group &&
     (thread.group?.id ?? null) === optimisticDrop.group.from &&
-    readEnvironmentThreadGroupsEnabled(thread.environmentId)
+    readEnvironmentThreadGroupsEnabled(thread.environmentId, thread)
   )
     return false;
   if (optimisticDrop.order === null) {
@@ -2791,7 +2791,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       target.group === from ||
       (listed !== "pinned" && listed !== "active") ||
       !reorderableKeys.has(activeKey) ||
-      !readEnvironmentThreadGroupsEnabled(thread.environmentId)
+      !readEnvironmentThreadGroupsEnabled(thread.environmentId, thread)
         ? undefined
         : { from, to };
     if (plan.kind === "none") {
@@ -3485,7 +3485,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   AuthOrchestrationOperateScope,
                 ),
                 canTriage: threadTriagePermitted(threadRef.environmentId),
-                ...(readEnvironmentThreadGroupsEnabled(thread.environmentId)
+                ...(readEnvironmentThreadGroupsEnabled(thread.environmentId, thread)
                   ? { grouped: !!thread.group }
                   : {}),
                 branch: thread.branch ?? null,

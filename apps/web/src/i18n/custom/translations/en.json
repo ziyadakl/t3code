@@ -1,4 +1,7 @@
 {
+  "34023a58c097bce8": "beta thread groups snoozed only sidebar hide groups active pinned settled",
+  "056e026ce85d7d20": "With Thread groups on, show groups only in Snoozed. Forks and agent-started threads no longer join by themselves. A thread that wakes up leaves its group until you snooze it again.",
+  "248a045b3b12b44e": "Only in Snoozed",
   "df0b8f9f4fef7f54": "Expired",
   "e2e3bcdc78ccb092": "Cache",
   "3fee7fa726d6d77b": "Cache expired",

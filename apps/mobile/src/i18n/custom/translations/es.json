@@ -1,4 +1,6 @@
 {
+  "aa7a6979ed0f4f5d": "Grupos de hilos solo en Pospuestos",
+  "056e026ce85d7d20": "Con los grupos de hilos activados, muestra los grupos solo en Pospuestos. Las bifurcaciones y los hilos iniciados por el agente ya no se añaden automáticamente. Un hilo que se reactiva sale de su grupo hasta que lo vuelvas a posponer.",
   "208a3c7629cc1df1": "agrupar hilos por proyecto",
   "7dbb5c85af84395e": "subir al principio",
   "67d4289167207f9b": "te necesitan",

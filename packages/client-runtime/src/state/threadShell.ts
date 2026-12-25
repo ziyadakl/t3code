@@ -30,6 +30,7 @@ import {
   threadFollowsConnection,
   threadRuntimeIsActive,
 } from "./models.ts";
+import { groupOnlySnoozedThreads, type ThreadGroupsMode } from "./snoozedOnlyThreadGroups.ts";
 import { createListedThreadGroupsCache } from "./threadGroups.ts";
 import { hiddenThreadKeys, NO_HIDDEN_THREADS } from "./threadTagFilter.ts";
 import { type EnvironmentCatalogState, enabledEnvironmentIds } from "./connections.ts";
@@ -521,8 +522,8 @@ export function createEnvironmentThreadShellAtoms(input: {
   readonly hiddenThreadTagsAtom: (
     environmentId: EnvironmentId,
   ) => Atom.Atom<ReadonlyArray<string> | null>;
-  /** The environment's Thread groups setting. While off, its threads read as having no group. */
-  readonly threadGroupsEnabledAtom: (environmentId: EnvironmentId) => Atom.Atom<boolean>;
+  /** The environment's Thread groups setting. A thread it does not group reads as having no group. */
+  readonly threadGroupsEnabledAtom: (environmentId: EnvironmentId) => Atom.Atom<ThreadGroupsMode>;
 }) {
   // Point reads and aggregate lists share values without keeping an atom alive
   // for every listed thread. Replaced source objects can be collected.
@@ -573,19 +574,42 @@ export function createEnvironmentThreadShellAtoms(input: {
 
   // One copy for each thread, so rows keep their identity between snapshots.
   const ungrouped = new WeakMap<OrchestrationV2ThreadShell, OrchestrationV2ThreadShell>();
+  const ungroup = (thread: OrchestrationV2ThreadShell) => {
+    if (!thread.group) return thread;
+    let copy = ungrouped.get(thread);
+    if (!copy) ungrouped.set(thread, (copy = { ...thread, group: null }));
+    return copy;
+  };
+  /** An environment's threads with every group they have, whatever its setting shows. */
+  const storedThreads = (get: Atom.AtomContext, environmentId: EnvironmentId) =>
+    get(input.snapshotAtom(environmentId))?.threads ?? EMPTY_THREADS;
   const environmentThreadsAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get): ReadonlyArray<OrchestrationV2ThreadShell> => {
-      let threads = get(input.snapshotAtom(environmentId))?.threads ?? EMPTY_THREADS;
-      if (
-        !get(input.threadGroupsEnabledAtom(environmentId)) &&
-        threads.some((thread) => thread.group)
-      ) {
-        threads = threads.map((thread) => {
-          if (!thread.group) return thread;
-          let copy = ungrouped.get(thread);
-          if (!copy) ungrouped.set(thread, (copy = { ...thread, group: null }));
-          return copy;
-        });
+      let threads = storedThreads(get, environmentId);
+      const groups = get(input.threadGroupsEnabledAtom(environmentId));
+      if (groups !== true && threads.some((thread) => thread.group)) {
+        if (groups === "snoozed") {
+          // A subagent's request wakes its parent, so the rows need it to tell who is snoozed.
+          const requests = get(pendingSubagentRequestsAtom(environmentId));
+          const grouped = groupOnlySnoozedThreads({
+            threads,
+            present: (thread) => scopedThread(environmentId, thread, requests, undefined),
+            ungroup,
+          });
+          // A recheck that changes no row keeps the list, so nothing below it runs again.
+          const previous = Option.getOrNull(get.self<ReadonlyArray<OrchestrationV2ThreadShell>>());
+          threads =
+            previous !== null && arrayElementsEqual(previous, grouped.threads)
+              ? previous
+              : grouped.threads;
+          if (grouped.recheckInMs !== null) {
+            // oxlint-disable-next-line effecttsgo/global-timers -- A synchronous atom reschedules itself.
+            const timer = setTimeout(() => get.refreshSelf(), grouped.recheckInMs);
+            get.addFinalizer(() => clearTimeout(timer));
+          }
+        } else {
+          threads = threads.map(ungroup);
+        }
       }
       // A family changes the list and its visibility filter together. Publish inside
       // the batch so subscribers never see new children with the old hidden keys.
@@ -712,7 +736,7 @@ export function createEnvironmentThreadShellAtoms(input: {
   const localSubagentRequestsAtom = Atom.family((environmentId: EnvironmentId) => {
     let previous: ReadonlyMap<ThreadId, RolledUpRequest> = EMPTY_SUBAGENT_REQUESTS;
     return Atom.make((get) => {
-      const next = pendingSubagentRequestsByThread(get(environmentThreadsAtom(environmentId)));
+      const next = pendingSubagentRequestsByThread(storedThreads(get, environmentId));
       if (sameRequests(previous, next)) return previous;
       previous = next;
       return next;
@@ -737,7 +761,7 @@ export function createEnvironmentThreadShellAtoms(input: {
       }>
     >();
     for (const runsIn of enabledEnvironmentIds(get(input.catalogValueAtom))) {
-      for (const thread of get(environmentThreadsAtom(runsIn))) {
+      for (const thread of storedThreads(get, runsIn)) {
         const from = thread.delegatedFrom;
         if (from === undefined || from.environmentId === runsIn) continue;
         const task = { runsIn, thread, parentThreadId: from.threadId };
@@ -766,7 +790,7 @@ export function createEnvironmentThreadShellAtoms(input: {
         });
         if (delegated.length === 0) continue;
         const requests = pendingSubagentRequestsByThread(
-          get(environmentThreadsAtom(environmentId)),
+          storedThreads(get, environmentId),
           delegated,
         );
         if (sameRequests(requestsOf(environmentId), requests)) continue;

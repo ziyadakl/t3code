@@ -3641,7 +3641,19 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       });
       const joiner = (yield* orchestrator.getThreadProjection(joinerId)).thread;
       assert.equal(DateTime.formatIso(joiner.snoozedUntil!), "2099-07-25T09:00:00.000Z");
-      yield* settings.updateSettings({ threadGroupsEnabled: false });
+      // Groups kept to Snoozed take no new thread, and still take one put there by hand.
+      yield* settings.updateSettings({ threadGroupsSnoozedOnly: true });
+      assert.isNull(yield* createdGroup("lifecycle-snoozed-only-create"));
+      yield* orchestrator.dispatch({
+        type: "thread.group.set",
+        commandId: CommandId.make("lifecycle-snoozed-only-set"),
+        threadId: ThreadId.make("lifecycle-snoozed-only-create"),
+        group,
+      });
+      yield* settings.updateSettings({
+        threadGroupsEnabled: false,
+        threadGroupsSnoozedOnly: false,
+      });
       assert.isNull(yield* createdGroup("lifecycle-ungrouped-create"));
 
       const preAutoProjection = yield* orchestrator.getThreadProjection(threadId);

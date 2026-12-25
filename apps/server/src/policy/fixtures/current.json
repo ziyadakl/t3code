@@ -141,6 +141,7 @@
     },
     "textGenerators": { "value": {}, "locked": true },
     "threadGroupsEnabled": { "value": false, "locked": true },
+    "threadGroupsSnoozedOnly": { "value": false, "locked": true },
     "threadTitleInstructions": { "value": "", "locked": true },
     "trustedTailscaleDevices": { "value": [], "locked": true },
     "usageHistoryRetentionDays": { "value": 92, "locked": true },

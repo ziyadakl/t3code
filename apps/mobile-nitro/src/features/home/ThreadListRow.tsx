@@ -43,6 +43,10 @@ import {
   type ThreadRowProviderInstance,
 } from "@t3tools/client-runtime/state/thread-provider-instance";
 import type { EnvironmentThreadSearchMatch } from "@t3tools/client-runtime/state/thread-search";
+import {
+  threadGroupsApply,
+  threadGroupsMode,
+} from "@t3tools/client-runtime/state/snoozed-only-thread-groups";
 import { canSnooze } from "@t3tools/client-runtime/state/thread-settled";
 import { shouldRecedeThreadListRow } from "@t3tools/client-runtime/state/thread-status";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
@@ -1483,7 +1487,8 @@ function ThreadListRowView(props: ThreadRowData) {
       offersLinkedEnvironments(config) &&
       thread.handoff?.state !== "departed" &&
       thread.handoff?.state !== "departing";
-    const canGroupThreads = canOperate && config?.settings.threadGroupsEnabled === true;
+    const canGroupThreads =
+      canOperate && threadGroupsApply(threadGroupsMode(config?.settings), thread);
     const threadGroups = canGroupThreads
       ? appAtomRegistry.get(environmentThreadShells.listedThreadGroupsAtom)
       : [];
