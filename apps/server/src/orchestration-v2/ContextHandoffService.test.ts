@@ -433,6 +433,7 @@ it.layer(layerTest)("ContextHandoffService token cap", (it) => {
             "  title: Cart",
             "  selector: #checkout",
             "  component: CheckoutButton",
+            'reply: when done, call t3_preview_comment_reply with commentId "annotation" saying what changed, resolve:true once fixed',
             "[Element picked]",
             "url: http://localhost:5173/cart",
             "tag: button",

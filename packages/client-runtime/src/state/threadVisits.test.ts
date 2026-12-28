@@ -68,7 +68,20 @@ function setup(threadName: string, initial: Omit<Shell, "environmentId" | "id"> 
   const threadOpens = makeThreadOpenLedger();
   const tracker = createThreadVisitTracker({
     threadOpens,
-    threadShellAtom: () => shellAtom,
+    // Real shells carry the server row as `source`, which mark-unread detection reads.
+    threadShellAtom: () =>
+      Atom.make((get) => {
+        const shell = get(shellAtom);
+        const completedAt = shell?.latestRun?.completedAt;
+        return shell === null
+          ? null
+          : {
+              ...shell,
+              source: {
+                latestRunCompletedAt: completedAt ? DateTime.makeUnsafe(completedAt) : null,
+              },
+            };
+      }),
     sessionGenerationAtom: () => sessionGenerationAtom,
     visit: {
       label: "test-visit",

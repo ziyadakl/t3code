@@ -3904,7 +3904,11 @@ export const resolveClaudeRollbackResumeSessionAt = Effect.fn(
       if (providerTurnsAfterTarget.length === 0) {
         return null;
       }
-      const promptResumeAt = yield* claudePromptResumeAt(target.providerTurn);
+      // A stopped turn resumes only at a prompt its transcript stored: Claude never wrote the others.
+      const promptResumeAt =
+        target.providerTurn.status === "interrupted"
+          ? null
+          : yield* claudePromptResumeAt(target.providerTurn);
       if (promptResumeAt !== null) {
         return promptResumeAt;
       }
@@ -15986,7 +15990,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         }) {
           const message = input.message;
           const context = yield* Ref.get(activeTurn);
-          if (recordClaudePromptEcho(context, message)) return;
+          // A local command's echo is conversation (a finished /compact resumes there), not a prompt echo.
+          if (!isClaudeLocalCommandEcho(message) && recordClaudePromptEcho(context, message))
+            return;
           const liveQuery = yield* Ref.get(queryContext);
           // The API answering again is recovery; a long text or tool input block emits nothing
           // else. Judged here, in arrival order: held and buffered frames are handled later.
