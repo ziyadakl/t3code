@@ -1,4 +1,7 @@
 {
+  "7785b9c923092c58": "Environnement d’exécution",
+  "72d1c7bd9f9a10ec": "Previous month",
+  "8b20245acb50edfd": "Next month",
   "34023a58c097bce8": "bêta groupes de fils uniquement reportés barre latérale masquer groupes actifs épinglés réglés",
   "056e026ce85d7d20": "Quand les groupes de fils sont activés, n’affiche les groupes que dans Reportés. Les forks et les fils lancés par l’agent ne rejoignent plus un groupe automatiquement. Un fil qui se réveille quitte son groupe jusqu’à ce que vous le reportiez à nouveau.",
   "248a045b3b12b44e": "Uniquement dans Reportés",
@@ -56,8 +59,6 @@
   "453a001b3505691b": "Up next",
   "794739ac2a723aa4": [["project"], " on ", ["machine"]],
   "15f0cb8229fe6435": ["in ", ["countdown"]],
-  "72d1c7bd9f9a10ec": "Previous month",
-  "8b20245acb50edfd": "Next month",
   "73683d4b9b2c717e": [
     ["date"],
     ", ",

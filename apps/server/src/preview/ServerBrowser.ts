@@ -4168,7 +4168,8 @@ const make = Effect.gen(function* () {
       () =>
         Effect.promise(async () => {
           tab.viewers.delete(viewer);
-          await cancelElementPick(viewer);
+          // Marks the pick cancelled at once; its page call must not delay the control hand-off below.
+          const pickCancelled = cancelElementPick(viewer);
           const leaving = tab.control.disconnect(viewer.id, async () => {
             await releaseViewerInput(viewer, session);
             viewer.requestedSize = null;
@@ -4180,7 +4181,7 @@ const make = Effect.gen(function* () {
             broadcastControl(tab);
             reportLiveTabs();
           }
-          await leaving;
+          await Promise.all([pickCancelled, leaving]);
           syncPainting(tab);
           if (tab.desktop && !tab.closing) await applySetting(tab, tab.setting);
           broadcastControl(tab);
@@ -4231,23 +4232,6 @@ const make = Effect.gen(function* () {
         runFork(ack);
         scheduleSettle();
         return;
-      }
-      const arrivedAt = Date.now();
-      recentFrames.push(arrivedAt);
-      while (recentFrames[0]! < arrivedAt - SCREENCAST_MOTION_WINDOW_MS) recentFrames.shift();
-      if (!motion && recentFrames.length >= SCREENCAST_MOTION_FRAMES) {
-        motion = true;
-        void startScreencast(0.5);
-      } else if (
-        motion &&
-        recentFrames.length <= 2 &&
-        arrivedAt - viewer.scrolledAt > SCREENCAST_SETTLE_MS
-      ) {
-        motion = false;
-        // The arriving frame is still downscaled; ensure settle sends a crisp still if idle.
-        mayHaveDropped = true;
-        recentFrames.length = 0;
-        void startScreencast(1);
       }
       if (pushFrame(data, size, ack) === "dropped") mayHaveDropped = true;
       scheduleSettle();

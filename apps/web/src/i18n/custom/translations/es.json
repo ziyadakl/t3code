@@ -1,4 +1,7 @@
 {
+  "7785b9c923092c58": "Entorno de ejecución",
+  "72d1c7bd9f9a10ec": "Previous month",
+  "8b20245acb50edfd": "Next month",
   "34023a58c097bce8": "beta grupos de hilos solo pospuestos barra lateral ocultar grupos activos fijados resueltos",
   "056e026ce85d7d20": "Con los grupos de hilos activados, muestra los grupos solo en Pospuestos. Las bifurcaciones y los hilos iniciados por el agente ya no se añaden automáticamente. Un hilo que se reactiva sale de su grupo hasta que lo vuelvas a posponer.",
   "248a045b3b12b44e": "Solo en Pospuestos",
@@ -56,8 +59,6 @@
   "453a001b3505691b": "Up next",
   "794739ac2a723aa4": [["project"], " on ", ["machine"]],
   "15f0cb8229fe6435": ["in ", ["countdown"]],
-  "72d1c7bd9f9a10ec": "Previous month",
-  "8b20245acb50edfd": "Next month",
   "73683d4b9b2c717e": [
     ["date"],
     ", ",

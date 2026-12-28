@@ -1,4 +1,7 @@
 {
+  "7785b9c923092c58": "Körmiljö",
+  "72d1c7bd9f9a10ec": "Previous month",
+  "8b20245acb50edfd": "Next month",
   "34023a58c097bce8": "beta trådgrupper endast snoozade sidofält dölj grupper aktiva fästa avslutade",
   "056e026ce85d7d20": "När trådgrupper är på visas grupper endast i Snoozade. Förgreningar och trådar som agenten startar läggs inte längre till automatiskt. En tråd som vaknar lämnar sin grupp tills du snoozar den igen.",
   "248a045b3b12b44e": "Endast i Snoozade",
@@ -56,8 +59,6 @@
   "453a001b3505691b": "Up next",
   "794739ac2a723aa4": [["project"], " on ", ["machine"]],
   "15f0cb8229fe6435": ["in ", ["countdown"]],
-  "72d1c7bd9f9a10ec": "Previous month",
-  "8b20245acb50edfd": "Next month",
   "73683d4b9b2c717e": [
     ["date"],
     ", ",

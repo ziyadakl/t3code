@@ -1,4 +1,7 @@
 {
+  "7785b9c923092c58": "Ambiente de execução",
+  "72d1c7bd9f9a10ec": "Previous month",
+  "8b20245acb50edfd": "Next month",
   "34023a58c097bce8": "beta grupos de threads somente adiadas barra lateral ocultar grupos ativas fixadas concluídas",
   "056e026ce85d7d20": "Com os grupos de threads ativados, mostra os grupos somente em Adiadas. Forks e threads iniciadas pelo agente não entram mais automaticamente. Uma thread que volta a ficar ativa sai do grupo até você adiá-la de novo.",
   "248a045b3b12b44e": "Somente em Adiadas",
@@ -60,8 +63,6 @@
   "453a001b3505691b": "Up next",
   "794739ac2a723aa4": [["project"], " on ", ["machine"]],
   "15f0cb8229fe6435": ["in ", ["countdown"]],
-  "72d1c7bd9f9a10ec": "Previous month",
-  "8b20245acb50edfd": "Next month",
   "73683d4b9b2c717e": [
     ["date"],
     ", ",

@@ -1,4 +1,7 @@
 {
+  "7785b9c923092c58": "Laufzeit",
+  "72d1c7bd9f9a10ec": "Previous month",
+  "8b20245acb50edfd": "Next month",
   "34023a58c097bce8": "beta thread-gruppen nur zurückgestellt seitenleiste gruppen ausblenden aktiv angeheftet erledigt",
   "056e026ce85d7d20": "Wenn Thread-Gruppen aktiviert sind, werden Gruppen nur unter „Zurückgestellt“ angezeigt. Forks und vom Agenten gestartete Threads kommen nicht mehr automatisch dazu. Ein Thread, der aufwacht, verlässt seine Gruppe, bis du ihn wieder zurückstellst.",
   "248a045b3b12b44e": "Nur unter „Zurückgestellt“",
@@ -56,8 +59,6 @@
   "453a001b3505691b": "Up next",
   "794739ac2a723aa4": [["project"], " on ", ["machine"]],
   "15f0cb8229fe6435": ["in ", ["countdown"]],
-  "72d1c7bd9f9a10ec": "Previous month",
-  "8b20245acb50edfd": "Next month",
   "73683d4b9b2c717e": [
     ["date"],
     ", ",
