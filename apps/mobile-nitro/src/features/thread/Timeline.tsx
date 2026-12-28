@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { toServerClock } from "@t3tools/client-runtime/clock";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
@@ -61,7 +62,7 @@ import {
 } from "@t3tools/shared/assistantCitations";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { blankCodexQuestionFences } from "@t3tools/shared/codexQuestionBlocks";
-import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
+import { formatWholeSecondsDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import { proposedPlanTitle, stripDisplayedPlanMarkdown } from "@t3tools/shared/proposedPlanText";
 import { hostedThreadLink } from "@t3tools/shared/threadLinks";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
@@ -964,6 +965,8 @@ const UserMessage = memo(function UserMessage(props: {
 });
 
 const noStreamingText = Atom.make<string | null>(null);
+const noThread = Atom.make(null);
+const selectThreadTitle = (shell: { readonly title: string } | null) => shell?.title.trim();
 
 const AssistantMessage = memo(function AssistantMessage(props: {
   readonly entry: Extract<ThreadFeedEntry, { type: "message" }>;
@@ -1082,7 +1085,7 @@ const RunFold = memo(function RunFold(props: {
   const theme = useTheme();
   const styles = getTimelineThemeStyles(theme);
   const m = useMessages();
-  const { toggleFold, openAgents } = useActions();
+  const { threadRef, toggleFold, openAgents } = useActions();
   const { entry } = props;
   const active = !entry.expanded && entry.agents?.active;
   const count = !entry.expanded && (active || entry.agents?.total);
@@ -1108,7 +1111,12 @@ const RunFold = memo(function RunFold(props: {
   const loading = !working && entry.expanded && hasDeferredWork && error === null;
   const label = working
     ? m(
-        msg`Working for ${{ duration: formatDuration(Math.max(0, nowMs - Date.parse(workingSince)), m) }}`,
+        msg`Working for ${{
+          duration: formatWholeSecondsDuration(
+            toServerClock(threadRef.environmentId, nowMs) - Date.parse(workingSince),
+            m,
+          ),
+        }}`,
       )
     : error === null
       ? entry.label
@@ -1645,6 +1653,13 @@ const WorkRow = memo(function WorkRow(props: {
       ? environmentThreadDetails.reasoningTextAtom(threadRef, item.id)
       : noStreamingText,
   );
+  // apps/mobile's thread-read row: named after the thread it read, with an arrow that opens it.
+  const readTarget = threadReadTarget(item, threadRef.environmentId);
+  const readShellTitle = useAtomValue(
+    readTarget === null ? noThread : environmentThreadShells.quietThreadShellAtom(readTarget.ref),
+    selectThreadTitle,
+  );
+  const readTitle = readShellTitle || readTarget?.title;
   const mcpSignIn = useMcpSignIn(threadRef.environmentId, item);
   const openAgentThread = useOpenAgentThread();
   if (item.type === "error" && item.status === "failed") return <ErrorRow row={row} />;
@@ -1653,14 +1668,6 @@ const WorkRow = memo(function WorkRow(props: {
       ? { ...row.workEntry, detail: liveReasoningText }
       : row.workEntry;
   const tool = resolveWorkEntryToolPresentation(workEntry);
-  // apps/mobile's thread-read row: named after the thread it read, with an arrow that opens it.
-  const readTarget = threadReadTarget(item, threadRef.environmentId);
-  const readTitle =
-    readTarget === null
-      ? null
-      : appAtomRegistry
-          .get(environmentThreadShells.threadShellAtom(readTarget.ref))
-          ?.title.trim() || readTarget.title;
   // A finished agent's notice opens that agent's thread instead of expanding.
   const notifiedThreadId =
     item.type === "notification" ? notificationChildThreadId(item.source) : undefined;
@@ -1799,7 +1806,11 @@ const WorkRow = memo(function WorkRow(props: {
           fontSize={14}
           fontWeight="medium"
           color={
-            mcpSignIn.signedIn ? theme.online : mcpSignIn.turnedOff ? theme.muted : theme.primary
+            mcpSignIn.signedIn
+              ? theme.online
+              : mcpSignIn.turnedOff
+                ? theme.muted
+                : theme.primaryText
           }
         >
           {mcpSignIn.signedIn

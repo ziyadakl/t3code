@@ -184,12 +184,17 @@ export interface RollbackConversationInput {
   /** File work that runs once the provider rewound. */
   readonly restoreFiles: Effect.Effect<void, unknown>;
   /**
+   * Whether `restoreFiles` restores files, told to the provider (`rollbackThread`'s
+   * `restoreFiles`): background work left running could overwrite them. Absent: not said.
+   */
+  readonly restoresFiles?: boolean;
+  /**
    * Re-reads the source under the thread lock, before the rewind commits: a concurrent
    * checkpoint capture can commit between the first read and the lock. `null` means the
    * thread was deleted, so nothing is committed.
    */
   readonly refreshSource?: Effect.Effect<RefreshedRollbackSource | null, unknown>;
-  /** Cleanup that runs after the rewind commits, once stale checkpoint refs are gone. */
+  /** Cleanup that runs after the rewind commits, alongside the stale checkpoint ref removal. */
   readonly afterCommit?: (committed: RollbackSource) => Effect.Effect<void, unknown>;
   /** Repositories a rewind command left as they were, reported on the thread first. */
   readonly unrestored?: {
@@ -293,14 +298,32 @@ export const layer: Layer.Layer<
             providerThreadId: providerThread.id,
             ...(input.checkpointId === undefined ? {} : { checkpointId: input.checkpointId }),
           });
-        const { session } = yield* openProviderThreadSession(
-          { sessions, runtimePolicy },
-          {
-            projection: { thread: source.thread, providerSessions: source.providerSessions },
-            providerThread,
-            providerSessionId: input.providerSessionId,
-          },
+        const existingSession = source.providerSessions.find(
+          (candidate) => candidate.id === input.providerSessionId,
         );
+        // Non-truncating providers (ACP) discard the native session instead of rewriting it, so
+        // rollback never needs to cold-spawn or reload the outgoing process.
+        const nonTruncatingProvider =
+          existingSession?.capabilities.threads.canRollbackThread === true &&
+          existingSession.capabilities.checkpointing.providerCanRollbackConversation === false;
+        let session: ProviderAdapter.ProviderAdapterSessionRuntime | undefined;
+        if (nonTruncatingProvider) {
+          yield* sessions.checkCompatible({
+            providerSessionId: input.providerSessionId,
+            instanceId: source.thread.modelSelection.instanceId,
+            expectedDriver: providerThread.nativeThreadRef?.driver ?? providerThread.driver,
+          });
+          session = Option.getOrUndefined(yield* sessions.get(input.providerSessionId));
+        } else {
+          session = (yield* openProviderThreadSession(
+            { sessions, runtimePolicy },
+            {
+              projection: { thread: source.thread, providerSessions: source.providerSessions },
+              providerThread,
+              providerSessionId: input.providerSessionId,
+            },
+          )).session;
+        }
         if (input.afterSessionOpen !== undefined) yield* input.afterSessionOpen;
 
         const providerThreadTurns = source.providerTurns.filter(
@@ -350,14 +373,38 @@ export const layer: Layer.Layer<
         // A first prompt stopped before the provider started left no native conversation to rewind.
         const providerNeverStarted =
           providerThread.nativeThreadRef?.nativeId == null && providerThreadTurns.length === 0;
+        const clearedNonTruncatingThread = () => {
+          const { deliveredInstructions: _discarded, ...nativeMetadata } =
+            providerThread.nativeMetadata ?? {};
+          return {
+            providerThread: {
+              ...providerThread,
+              nativeThreadRef: null,
+              nativeConversationHeadRef: null,
+              ...(providerThread.nativeMetadata === null ? {} : { nativeMetadata }),
+              status: "not_loaded" as const,
+            },
+          };
+        };
+        const nothingToDiscard = runsToRollback.length === 0;
+        // Work an earlier rewind to this point left running could overwrite the restored files.
+        const endsKeptWork =
+          nothingToDiscard &&
+          input.restoresFiles === true &&
+          providerThread.rollbackKeptBackgroundWork === true;
         const snapshot =
-          runsToRollback.length === 0 || providerNeverStarted
+          (nothingToDiscard && !endsKeptWork) || providerNeverStarted
             ? { providerThread }
-            : yield* session.rollbackThread({
-                providerThread,
-                target: rollbackTarget,
-                providerThreadTurns,
-              });
+            : session === undefined
+              ? clearedNonTruncatingThread()
+              : yield* session.rollbackThread({
+                  providerThread,
+                  target: rollbackTarget,
+                  providerThreadTurns,
+                  ...(input.restoresFiles === undefined
+                    ? {}
+                    : { restoreFiles: input.restoresFiles }),
+                });
         yield* input.restoreFiles;
 
         // Thread commands write full provider thread rows under this lock. Without
@@ -520,23 +567,34 @@ export const layer: Layer.Layer<
 
         // After the rewind commits: these wait on the folder's lock, which a turn-end capture can
         // hold until its Git timeout. Still before this effect ends, so the next turn's baseline
-        // is taken after them.
-        for (const scope of source.scopes) {
-          const staleRefs = committed.staleCheckpoints.filter(
-            (candidate) => candidate.scopeId === scope.id && candidate.status !== "missing",
-          );
-          if (staleRefs.length > 0) {
-            yield* checkpoints.deleteStaleRefs({ scope, checkpoints: staleRefs }).pipe(
-              Effect.catch((cause) =>
-                Effect.logWarning("Edit from here kept stale checkpoint refs", {
-                  threadId: input.threadId,
-                  cause,
-                }),
-              ),
+        // is taken after them. Ref removal and the caller's cleanup run concurrently to shorten
+        // the lock hold.
+        const deleteStaleRefs = Effect.forEach(
+          source.scopes,
+          (scope) => {
+            const staleRefs = committed.staleCheckpoints.filter(
+              (candidate) => candidate.scopeId === scope.id && candidate.status !== "missing",
             );
-          }
-        }
-        if (input.afterCommit !== undefined) yield* input.afterCommit(committed);
+            return staleRefs.length === 0
+              ? Effect.void
+              : checkpoints.deleteStaleRefs({ scope, checkpoints: staleRefs }).pipe(
+                  Effect.catch((cause) =>
+                    Effect.logWarning("Edit from here kept stale checkpoint refs", {
+                      threadId: input.threadId,
+                      cause,
+                    }),
+                  ),
+                );
+          },
+          { discard: true },
+        );
+        yield* Effect.all(
+          [
+            deleteStaleRefs,
+            input.afterCommit === undefined ? Effect.void : input.afterCommit(committed),
+          ],
+          { concurrency: 2, discard: true },
+        );
       },
       // The opened session counts as in use until the rollback ends.
       Effect.scoped,
@@ -857,6 +915,7 @@ export const layer: Layer.Layer<
             ),
           );
         }),
+        restoresFiles: restoreFiles,
         restoreFiles: Effect.gen(function* () {
           if (restoreFiles) {
             yield* checkpoints.restore({

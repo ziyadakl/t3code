@@ -13,7 +13,8 @@ import * as Option from "effect/Option";
 
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import "~/index.css";
-import { act, render } from "../../../test/render";
+import { act, fakeTimers, render } from "../../../test/render";
+import { SharedTooltipProvider } from "../ui/shared-tooltip";
 import {
   ComposerPromptEditorTiptap,
   type ComposerPromptEditorHandle,
@@ -190,10 +191,10 @@ function mount(
     );
   }
   return render(
-    <>
+    <SharedTooltipProvider>
       <Composer />
       <button type="button">Outside</button>
-    </>,
+    </SharedTooltipProvider>,
   );
 }
 
@@ -365,6 +366,33 @@ describe("citation comment skill list", () => {
     await userEvent.keyboard("/tri");
     expect(textarea()?.value).toBe("/tri");
     expect(options()).toEqual([]);
+  });
+});
+
+it("keeps the Save tooltip off the comment when the pointer it opened under moves slightly", async () => {
+  using source = setup();
+  const save = () => document.querySelector<HTMLButtonElement>("[data-citation-save]")!;
+  {
+    // Leaves the pointer where Save appears, as clicking Cite does.
+    await using _placement = await mount(source.sourceAnchor, () => true);
+    await userEvent.hover(save(), { position: { x: 20, y: 10 } });
+  }
+  await using _screen = await mount(source.sourceAnchor, () => true);
+  {
+    using _timers = fakeTimers();
+    await userEvent.hover(save(), { position: { x: 22, y: 11 } });
+    expect(save().matches(":hover")).toBe(true);
+    await act(() => vi.advanceTimersByTime(1_000));
+  }
+  await typeComment("Please double check this part");
+
+  // The popup slides into place, so its box is only right once that transition ends.
+  await vi.waitFor(() => {
+    const popup = document.querySelector('[data-slot="tooltip-popup"]');
+    expect(popup).not.toBeNull();
+    expect(popup!.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      textarea()!.getBoundingClientRect().bottom,
+    );
   });
 });
 
