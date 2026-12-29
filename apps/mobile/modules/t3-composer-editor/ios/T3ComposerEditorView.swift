@@ -138,6 +138,10 @@ private final class ComposerTextView: UITextView {
   var alternateSubmitTitle = "Send Message"
   private var bypassTextPasteInterception = false
   private var isShowingInlinePrediction = false
+  private var isPasting = false
+  private(set) var isApplyingListEdit = false
+  /// Where a space the user just typed ends. Backspace right after typing `1. ` deletes only that space.
+  private var typedSpaceEnd: Int?
 
   override var keyCommands: [UIKeyCommand]? {
     var commands = super.keyCommands ?? []
@@ -213,7 +217,9 @@ private final class ComposerTextView: UITextView {
 
   @objc private func insertNewline(_ sender: UIKeyCommand) {
     guard !isReadOnly, markedTextRange == nil else { return }
-    insertText("\n")
+    if !handleListInput("\n", replacing: selectedRange) {
+      insertText("\n")
+    }
   }
 
   @objc private func pasteInline(_ sender: UIKeyCommand) {
@@ -307,6 +313,8 @@ private final class ComposerTextView: UITextView {
       onPasteContext?(context)
       return
     }
+    isPasting = true
+    defer { isPasting = false }
     super.paste(sender)
   }
 
@@ -340,16 +348,48 @@ private final class ComposerTextView: UITextView {
       return
     }
 
+    let caret = selectedRange.location
+    if typedSpaceEnd != caret, applyListEdit({ $0.backspaceEdit(at: caret) }) {
+      return
+    }
+
     super.deleteBackward()
   }
 
-  private func replaceDisplayRange(_ range: NSRange) {
+  /// Runs desktop's list keys on text the keyboard is about to insert. True when it changed the list instead.
+  func handleListInput(_ text: String, replacing range: NSRange) -> Bool {
+    guard !isApplyingListEdit else { return false }
+    typedSpaceEnd = text == " " ? range.location + 1 : nil
+    guard text == "\n", !isPasting else { return false }
+    return applyListEdit { $0.returnEdit(replacing: range) }
+  }
+
+  private func applyListEdit(_ makeEdit: (ComposerListText) -> ComposerListEdit?) -> Bool {
+    guard markedTextRange == nil || isShowingInlinePrediction else { return false }
+    // A chip is one character here. Unaccepted grey text is not part of the draft.
+    let draft = NSMutableString(string: textStorage.string)
+    if let prediction = inlinePredictionRange { draft.deleteCharacters(in: prediction) }
+    guard let edit = makeEdit(ComposerListText(draft as String)) else { return false }
+    isApplyingListEdit = true
+    if isShowingInlinePrediction { setMarkedText("", selectedRange: NSRange(location: 0, length: 0)) }
+    // Last first, so earlier ranges stay valid.
+    for replacement in edit.replacements.reversed() {
+      replaceDisplayRange(replacement.range, with: replacement.text)
+    }
+    let caret = NSRange(location: edit.caret, length: 0)
+    if !NSEqualRanges(selectedRange, caret) { selectedRange = caret }
+    isApplyingListEdit = false
+    delegate?.textViewDidChange?(self)
+    return true
+  }
+
+  private func replaceDisplayRange(_ range: NSRange, with text: String = "") {
     guard let start = position(from: beginningOfDocument, offset: range.location),
           let end = position(from: start, offset: range.length),
           let textRange = textRange(from: start, to: end) else {
       return
     }
-    replace(textRange, withText: "")
+    replace(textRange, withText: text)
   }
 
   func loadAttachments(from providers: [NSItemProvider]) {
@@ -1102,11 +1142,12 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
   }
 
   public func textViewDidChange(_ textView: UITextView) {
+    guard !self.textView.isApplyingListEdit else { return }
     emitTextChange()
   }
 
   public func textViewDidChangeSelection(_ textView: UITextView) {
-    guard !isApplyingControlledValue else {
+    guard !isApplyingControlledValue, !self.textView.isApplyingListEdit else {
       return
     }
     restoreBaseTypingAttributes()
@@ -1125,7 +1166,7 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
     replacementText text: String
   ) -> Bool {
     restoreBaseTypingAttributes()
-    return !isReadOnly
+    return !isReadOnly && !self.textView.handleListInput(text, replacing: range)
   }
 
   public func textDroppableView(
