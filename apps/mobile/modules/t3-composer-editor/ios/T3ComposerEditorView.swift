@@ -138,7 +138,8 @@ private final class ComposerTextView: UITextView {
   var alternateSubmitTitle = "Send Message"
   private var bypassTextPasteInterception = false
   private var isShowingInlinePrediction = false
-  private var isPasting = false
+  /// UIKit inserts pasted text after `paste(_:)` returns, so this lasts until the next insertion.
+  private var isPastingLineBreak = false
   private(set) var isApplyingListEdit = false
   /// Where a space the user just typed ends. Backspace right after typing `1. ` deletes only that space.
   private var typedSpaceEnd: Int?
@@ -313,8 +314,7 @@ private final class ComposerTextView: UITextView {
       onPasteContext?(context)
       return
     }
-    isPasting = true
-    defer { isPasting = false }
+    isPastingLineBreak = pasteboard.string == "\n"
     super.paste(sender)
   }
 
@@ -360,7 +360,12 @@ private final class ComposerTextView: UITextView {
   func handleListInput(_ text: String, replacing range: NSRange) -> Bool {
     guard !isApplyingListEdit else { return false }
     typedSpaceEnd = text == " " ? range.location + 1 : nil
-    guard text == "\n", !isPasting else { return false }
+    defer { isPastingLineBreak = false }
+    // Undo and Redo put a line break back through here too.
+    guard text == "\n", !isPastingLineBreak,
+          undoManager?.isUndoing != true, undoManager?.isRedoing != true else {
+      return false
+    }
     return applyListEdit { $0.returnEdit(replacing: range) }
   }
 

@@ -101,7 +101,7 @@ func runComposerListTests() {
     view.editor.selectedRange = NSRange(location: 8, length: 0)
     press("return", in: view)
     check(view.text == "1. see \(source)\n2. \n3. \(source)", "Wrong list around chips: \(view.text)")
-    check(view.chip(at: 7) === chips[0] && view.chip(at: 15) === chips[1], "A list edit rebuilt a chip")
+    check(view.chip(at: 7) === chips[0] && view.chip(at: 16) === chips[1], "A list edit rebuilt a chip")
   }
 
   // A grey prediction the user did not accept does not stop the list or join it.
@@ -124,6 +124,9 @@ func runComposerListTests() {
     let saved = UIPasteboard.general.items
     UIPasteboard.general.string = "\n"
     pasted.editor.paste(nil)
+    // UIKit inserts pasted text on a later main-queue turn.
+    let deadline = Date(timeIntervalSinceNow: 5)
+    while pasted.onComposerChange.payloads.isEmpty, Date() < deadline { endKeyPress() }
     UIPasteboard.general.items = saved
     check(marked(pasted) == "1. a\n|", "A pasted line break continued the list: \(marked(pasted))")
 
