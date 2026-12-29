@@ -234,6 +234,8 @@ do {
   check(view.text == "hi ok", "Redo did not cut again: \(view.text)")
 }
 
+runComposerListTests()
+
 print("composer editor tests passed")
 
 private let dropEditor = ComposerTextView()

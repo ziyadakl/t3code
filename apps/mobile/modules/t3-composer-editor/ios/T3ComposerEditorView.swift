@@ -138,6 +138,11 @@ private final class ComposerTextView: UITextView {
   var alternateSubmitTitle = "Send Message"
   private var bypassTextPasteInterception = false
   private var isShowingInlinePrediction = false
+  /// UIKit inserts pasted text after `paste(_:)` returns, so this lasts until the next insertion.
+  private var isPastingLineBreak = false
+  private(set) var isApplyingListEdit = false
+  /// Where a space the user just typed ends. Backspace right after typing `1. ` deletes only that space.
+  fileprivate var typedSpaceEnd: Int?
 
   override var keyCommands: [UIKeyCommand]? {
     var commands = super.keyCommands ?? []
@@ -213,7 +218,9 @@ private final class ComposerTextView: UITextView {
 
   @objc private func insertNewline(_ sender: UIKeyCommand) {
     guard !isReadOnly, markedTextRange == nil else { return }
-    insertText("\n")
+    if !handleListInput("\n", replacing: selectedRange) {
+      insertText("\n")
+    }
   }
 
   @objc private func pasteInline(_ sender: UIKeyCommand) {
@@ -307,6 +314,7 @@ private final class ComposerTextView: UITextView {
       onPasteContext?(context)
       return
     }
+    isPastingLineBreak = pasteboard.string == "\n"
     super.paste(sender)
   }
 
@@ -340,16 +348,62 @@ private final class ComposerTextView: UITextView {
       return
     }
 
+    if typedSpaceEnd != selectedRange.location,
+       applyListEdit(at: selectedRange, { $0.backspaceEdit(at: $1.location) }) {
+      return
+    }
+
     super.deleteBackward()
   }
 
-  private func replaceDisplayRange(_ range: NSRange) {
+  /// Runs desktop's list keys on text the keyboard is about to insert. True when it changed the list instead.
+  func handleListInput(_ text: String, replacing range: NSRange) -> Bool {
+    guard !isApplyingListEdit else { return false }
+    typedSpaceEnd = text == " " ? range.location + 1 : nil
+    defer { isPastingLineBreak = false }
+    // Undo and Redo put a line break back through here too.
+    guard text == "\n", !isPastingLineBreak,
+          undoManager?.isUndoing != true, undoManager?.isRedoing != true else {
+      return false
+    }
+    return applyListEdit(at: range) { $0.returnEdit(replacing: $1) }
+  }
+
+  private func applyListEdit(
+    at range: NSRange,
+    _ makeEdit: (ComposerListText, NSRange) -> ComposerListEdit?
+  ) -> Bool {
+    guard markedTextRange == nil || isShowingInlinePrediction else { return false }
+    // A chip is one character here. Unaccepted grey text is not part of the draft.
+    let draft = NSMutableString(string: textStorage.string)
+    var range = range
+    if let prediction = inlinePredictionRange {
+      draft.deleteCharacters(in: prediction)
+      let outside = { $0 <= prediction.location ? $0 : max(prediction.location, $0 - prediction.length) }
+      let start = outside(range.location)
+      range = NSRange(location: start, length: outside(NSMaxRange(range)) - start)
+    }
+    guard let edit = makeEdit(ComposerListText(draft as String), range) else { return false }
+    isApplyingListEdit = true
+    if isShowingInlinePrediction { setMarkedText("", selectedRange: NSRange(location: 0, length: 0)) }
+    // Last first, so earlier ranges stay valid.
+    for replacement in edit.replacements.reversed() {
+      replaceDisplayRange(replacement.range, with: replacement.text)
+    }
+    let caret = NSRange(location: edit.caret, length: 0)
+    if !NSEqualRanges(selectedRange, caret) { selectedRange = caret }
+    isApplyingListEdit = false
+    delegate?.textViewDidChange?(self)
+    return true
+  }
+
+  private func replaceDisplayRange(_ range: NSRange, with text: String = "") {
     guard let start = position(from: beginningOfDocument, offset: range.location),
           let end = position(from: start, offset: range.length),
           let textRange = textRange(from: start, to: end) else {
       return
     }
-    replace(textRange, withText: "")
+    replace(textRange, withText: text)
   }
 
   func loadAttachments(from providers: [NSItemProvider]) {
@@ -1102,14 +1156,18 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
   }
 
   public func textViewDidChange(_ textView: UITextView) {
+    guard !self.textView.isApplyingListEdit else { return }
     emitTextChange()
   }
 
   public func textViewDidChangeSelection(_ textView: UITextView) {
-    guard !isApplyingControlledValue else {
+    guard !isApplyingControlledValue, !self.textView.isApplyingListEdit else {
       return
     }
     restoreBaseTypingAttributes()
+    if self.textView.selectedRange.location != self.textView.typedSpaceEnd {
+      self.textView.typedSpaceEnd = nil
+    }
     // UIKit moves the selection before textViewDidChange runs. Emitting here
     // would pair the post-edit text with a pre-edit revision counter, so let
     // the change event that follows carry both; only pure caret moves emit.
@@ -1125,7 +1183,7 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
     replacementText text: String
   ) -> Bool {
     restoreBaseTypingAttributes()
-    return !isReadOnly
+    return !isReadOnly && !self.textView.handleListInput(text, replacing: range)
   }
 
   public func textDroppableView(

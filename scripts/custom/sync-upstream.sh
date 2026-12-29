@@ -6,9 +6,10 @@
 #   scripts/custom/sync-upstream.sh start   merge upstream/main into a new sync branch
 #   scripts/custom/sync-upstream.sh check   run CI's lint, typecheck and unused-code checks side by
 #                                           side, build the web app (React Compiler on), and fail on
-#                                           release links that name the fork or on fork-edited native
-#                                           mobile files; about 40 seconds. CI runs every test. It
-#                                           starts by printing the footprint before and after
+#                                           release links that name the fork, or when CI skips the
+#                                           native lint while the fork edits native mobile files;
+#                                           about 40 seconds. CI runs every test. It starts by
+#                                           printing the footprint before and after
 #   scripts/custom/sync-upstream.sh footprint [ref]   print how many Upstream files <ref> (default
 #                                           HEAD) edits against upstream/main, and the lines changed
 set -euo pipefail
@@ -38,9 +39,9 @@ native_rule_matches() { # native_rule_matches <ci-changes.cjs>
   [ "$js" = "$native_pattern$native_rest" ]
 }
 
-# Native mobile files the fork edits or adds against <upstream-ref>, one per line. CI skips the
-# macOS lint on sync/upstream-* branches (ci.yml, changes job): a sync's native changes are then
-# Upstream's own, already linted by Upstream. That holds only while this list is empty.
+# Native mobile files the fork edits or adds against <upstream-ref>, one per line. CI may skip the
+# macOS lint on sync/upstream-* branches (ci.yml, changes job) only while this list is empty: a
+# sync's native changes are then Upstream's own, already linted by Upstream.
 fork_native_files() { # fork_native_files <upstream-ref> <fork-ref>
   local base changed
   # Capture git's output first: inside a pipe its failure (a bad ref) would read as "no files".
@@ -278,7 +279,7 @@ check() {
     return 1
   fi
   native="$(fork_native_files upstream/main HEAD)" || return $?
-  if [ -n "$native" ]; then
+  if [ -n "$native" ] && grep -q "mobile_native:.*sync/upstream-" "$ci"; then
     echo "The fork edits these native mobile files, but CI skips the macOS lint on sync branches:" >&2
     indent <<<"$native" >&2
     echo "Remove the sync/upstream-* skip from mobile_native in $ci (changes job) first." >&2
