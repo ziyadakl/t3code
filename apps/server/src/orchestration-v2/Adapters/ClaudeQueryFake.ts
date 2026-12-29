@@ -519,6 +519,8 @@ export interface FakeClaudeQueryOptions {
   readonly allocateSessionId?: Effect.Effect<string, ClaudeAdapter.ClaudeAgentSdkQueryRunnerError>;
   readonly onOpen?: QueryHook<ClaudeAdapter.ClaudeAgentSdkQueryOpenInput>;
   readonly onOffer?: QueryHook<SDKUserMessage>;
+  /** How the real runner reopened the first session after Claude refused its rewind point. */
+  readonly rewindPointRecovery?: ClaudeAdapter.ClaudeAgentSdkQuerySession["rewindPointRecovery"];
   readonly onSetModel?: QueryHook<string>;
   readonly onApplyFlagSettings?: QueryHook<ClaudeFlagSettings>;
   readonly onSetPermissionMode?: QueryHook<PermissionMode>;
@@ -963,6 +965,9 @@ export const makeFakeClaudeQueryRunner = Effect.fn("ClaudeQueryFake.make")(funct
           options.mcp?.callMcpTool ?? (() => Effect.die("ClaudeQueryFake: unexpected callMcpTool")),
         listPermissionRules: options.mcp?.listPermissionRules ?? Effect.succeed([]),
         ...(options.contextUsage === undefined ? {} : { contextUsage: options.contextUsage }),
+        ...(options.rewindPointRecovery === undefined || processIndex > 0
+          ? {}
+          : { rewindPointRecovery: options.rewindPointRecovery }),
         ...(options.mcp?.unavailableMcpServers === undefined
           ? {}
           : { unavailableMcpServers: options.mcp.unavailableMcpServers }),

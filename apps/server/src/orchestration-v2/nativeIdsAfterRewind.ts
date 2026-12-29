@@ -1,8 +1,10 @@
 import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderThreadId } from "@t3tools/contracts/baseSchemas";
 
+import { compareConversationOrder } from "./ThreadRewindTargets.ts";
+
 /**
- * The provider's ids for what was sent and answered since the thread's newest rewind. A provider
+ * The provider's ids for what was sent and answered since a provider thread's newest rewind. The
  * thread stays pinned to the point it was rewound to until a turn finishes, so a turn the server
  * did not see finish is found only here. Fork feature (ADR 0003).
  */
@@ -10,12 +12,17 @@ export function nativeIdsAfterRewind(
   projection: Pick<OrchestrationV2ThreadProjection, "runs" | "attempts" | "providerTurns">,
   providerThreadId: ProviderThreadId,
 ): ReadonlyArray<string> {
-  // A rewind always takes back at least one run, and every later run is numbered above it.
-  const takenBack = projection.runs.filter((run) => run.status === "rolled_back");
-  if (takenBack.length === 0) return [];
-  const rewoundUpTo = Math.max(...takenBack.map((run) => run.ordinal));
+  // A rewind always takes back at least one run. Imported prompts happened first, whatever their
+  // ordinals say.
+  const newestTakenBack = projection.runs
+    .filter((run) => run.status === "rolled_back" && run.providerThreadId === providerThreadId)
+    .toSorted(compareConversationOrder)
+    .at(-1);
+  if (newestTakenBack === undefined) return [];
   const laterRunIds = new Set(
-    projection.runs.filter((run) => run.ordinal > rewoundUpTo).map((run) => run.id),
+    projection.runs
+      .filter((run) => compareConversationOrder(run, newestTakenBack) > 0)
+      .map((run) => run.id),
   );
   const laterAttemptIds = new Set(
     projection.attempts

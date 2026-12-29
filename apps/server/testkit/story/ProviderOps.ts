@@ -53,7 +53,6 @@ export interface StartTurnCallView extends CallViewBase {
   readonly cwd: string | null;
   readonly providerThreadId: ProviderThreadId;
   readonly pendingBackgroundTaskIds: ReadonlyArray<string>;
-  /** Set only while the provider thread is pinned to a rewind point. */
   readonly nativeIdCountAfterRewind: number | undefined;
   readonly raw: ProviderAdapter.ProviderAdapterTurnInput;
 }

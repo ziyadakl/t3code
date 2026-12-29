@@ -697,10 +697,11 @@ export interface ProviderAdapterTurnInput {
   readonly runOrdinal: number;
   readonly nativeThreadHasTurns?: boolean;
   /**
-   * Set while `providerThread` is pinned to a rewind point: the provider's ids for what was sent
-   * and answered since that rewind. If the native session holds one, the pin is out of date.
+   * The provider's ids for what was sent and answered since `providerThread` was last rewound, or
+   * undefined when T3 Code cannot read them. A native session that holds one has moved past the
+   * rewind point. Only Claude reads it: only its pinned head outlives a turn cut by a restart.
    */
-  readonly nativeIdsAfterRewind?: ReadonlyArray<string>;
+  readonly readNativeIdsAfterRewind?: Effect.Effect<ReadonlyArray<string> | undefined>;
   readonly providerTurnOrdinal: number;
   readonly restartContinuationOfRunId?: RunId;
   readonly resume?: true;

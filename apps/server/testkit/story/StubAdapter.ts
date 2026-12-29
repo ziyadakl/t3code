@@ -280,7 +280,8 @@ export const make = (input: {
             pendingBackgroundTaskIds: (turn.providerThread.pendingBackgroundTasks ?? []).map(
               (task) => task.taskId,
             ),
-            nativeIdCountAfterRewind: turn.nativeIdsAfterRewind?.length,
+            nativeIdCountAfterRewind: (yield* turn.readNativeIdsAfterRewind ?? Effect.undefined)
+              ?.length,
             raw: turn,
           });
           yield* command?.onSend ?? turn.onPromptOffer ?? Effect.void;

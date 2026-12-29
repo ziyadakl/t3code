@@ -222,7 +222,7 @@ interface ClaudeTurnOptions {
   readonly runId?: RunId;
   readonly providerTurnOrdinal?: number;
   readonly nativeThreadHasTurns?: boolean;
-  readonly nativeIdsAfterRewind?: ReadonlyArray<string>;
+  readonly nativeIdsAfterRewind?: ReadonlyArray<string> | "unreadable";
   readonly title?: string;
   readonly attachments?: ProviderAdapter.ProviderAdapterTurnMessage["attachments"];
   readonly modelSelection?: ModelSelection;
@@ -364,7 +364,11 @@ const makeClaudeHarness = Effect.fn("ClaudeAdapter.test.makeHarness")(function* 
           : { nativeThreadHasTurns: opts.nativeThreadHasTurns }),
         ...(opts.nativeIdsAfterRewind === undefined
           ? {}
-          : { nativeIdsAfterRewind: opts.nativeIdsAfterRewind }),
+          : {
+              readNativeIdsAfterRewind: Effect.succeed(
+                opts.nativeIdsAfterRewind === "unreadable" ? undefined : opts.nativeIdsAfterRewind,
+              ),
+            }),
         ...(opts.appContext === undefined ? {} : { appContext: opts.appContext }),
         ...(opts.inlineContextLength === undefined
           ? {}
@@ -9161,6 +9165,59 @@ describe("ClaudeAdapter rollback", () => {
       const options = h.claude.latestOptions();
       assert.equal(options?.resume, NATIVE_SESSION);
       assert.equal(options?.resumeSessionAt, stored ? undefined : pinnedHead);
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect.each([
+    { reopened: "on a copy", copied: true },
+    { reopened: "whole, because T3 Code could not read what followed", copied: false },
+  ])("tells the user once that a rewound thread reopened $reopened", ({ copied }) =>
+    Effect.gen(function* () {
+      const copy = "copy-ending-at-the-rewind-point";
+      const h = yield* makeClaudeHarness({
+        query: copied ? { rewindPointRecovery: { type: "copied", sessionId: copy } } : {},
+      });
+      const notices = () => {
+        const messages = h.harness
+          .events()
+          .flatMap((event) =>
+            event.type === "turn_item.updated" && event.turnItem.type === "system_notice"
+              ? [event.turnItem.message]
+              : [],
+          );
+        return messages.filter((message) => message.includes("reopened"));
+      };
+      yield* h.startTurn("Continue.", {
+        providerThread: {
+          ...h.providerThread,
+          nativeConversationHeadRef: {
+            driver: ClaudeAdapter.CLAUDE_PROVIDER,
+            nativeId: "00000000-0000-4000-8000-000000025510",
+            strength: "weak",
+          },
+        },
+        nativeIdsAfterRewind: copied ? [] : "unreadable",
+        providerTurnOrdinal: 2,
+        nativeThreadHasTurns: true,
+      });
+      yield* h.harness.awaitEventOf(
+        "turn_item.updated",
+        (event) => event.turnItem.type === "system_notice",
+      );
+      assert.lengthOf(notices(), 1);
+      assert.include(notices()[0], copied ? "a copy that ends exactly there" : "the whole chat");
+      if (copied) {
+        // Saved before any reply, so a restart during this turn resumes the copy, unpinned.
+        assert.equal(h.lastProviderThread().nativeThreadRef?.nativeId, copy);
+        assert.isNull(h.lastProviderThread().nativeConversationHeadRef);
+      }
+      yield* h.finishTurn("Done.");
+      yield* h.startTurn("Next.", {
+        providerThread: h.lastProviderThread(),
+        providerTurnOrdinal: 3,
+        nativeThreadHasTurns: true,
+      });
+      assert.lengthOf(notices(), 1);
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 

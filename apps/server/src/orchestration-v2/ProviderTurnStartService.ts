@@ -3930,10 +3930,6 @@ export const layer: Layer.Layer<
               Effect.orElseSucceed(() => alone),
             )
           : alone;
-      const afterRewind =
-        runningProviderThread.nativeConversationHeadRef === null
-          ? undefined
-          : nativeIdsAfterRewind(yield* fullTurnRecords, runningProviderThread.id);
       const launch = runExecution.startRootRun({
         commandId: CommandId.make(`command:effect:provider-turn.start:${run.id}`),
         appThread: projection.thread,
@@ -3969,7 +3965,15 @@ export const layer: Layer.Layer<
         ),
         providerTurnOrdinal: nextProviderTurnOrdinal(projection, providerThread.id, attempt.id),
         resume: manualResume && unsentResumeMessage === undefined,
-        ...(afterRewind === undefined ? {} : { nativeIdsAfterRewind: afterRewind }),
+        readNativeIdsAfterRewind: fullTurnRecords.pipe(
+          Effect.map((records) => nativeIdsAfterRewind(records, runningProviderThread.id)),
+          Effect.catch((cause) =>
+            Effect.logWarning("orchestration-v2.rewind-records-unreadable", {
+              threadId: input.threadId,
+              cause,
+            }).pipe(Effect.as(undefined)),
+          ),
+        ),
         // An imported session's native thread holds its history, so the first turn resumes it;
         // the importer derives the provider thread id from that native id, which a resume
         // fallback's new id would not match.
