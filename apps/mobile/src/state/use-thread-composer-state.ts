@@ -69,6 +69,7 @@ import {
 import { uuidv4 } from "../lib/uuid";
 import { useNowMinuteMs } from "../lib/clock";
 
+import { separateTextFromLists } from "../lib/composerListText";
 import { makeQueuedMessageMetadata } from "../lib/commandMetadata";
 import {
   describeUnavailableModelSelection,
@@ -666,7 +667,9 @@ export function useThreadComposerState(input: {
       input: {
         threadId: thread.id,
         runId: edit.runId,
-        text: restoreAttachmentOnlyBootstrapPrompt(text, payload.attachments.length > 0),
+        text: separateTextFromLists(
+          restoreAttachmentOnlyBootstrapPrompt(text, payload.attachments.length > 0),
+        ),
         ...(!edit.followsThreadSelection || draft.modelSelection
           ? { modelSelection: draft.modelSelection ?? thread.modelSelection }
           : {}),

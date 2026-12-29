@@ -22,6 +22,7 @@ describe("separateTextFromLists", () => {
     ["an indented line in an item", "1. a\n   more\n2. b"],
     ["a gap that is already there", "1. a\n\nb"],
     ["a code block", "```\n1. a\nb\n```"],
+    ["a pasted diff", "@@ -1,2 +1,2 @@\n-  return a\n-}\n+  return b;\n+}"],
     ["ordinary lines", "hello\n1995. was good\nbye"],
   ])("leaves %s alone", (_, text) => {
     expect(sent(text)).toBe(text);
