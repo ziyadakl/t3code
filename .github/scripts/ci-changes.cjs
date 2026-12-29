@@ -42,6 +42,8 @@ const EXTRA_OWNERS = [
     /^apps\/mobile\/modules\/t3-preview-tunnel\/ios\/T3SocksListener\.swift$/,
     ["@t3tools/mobile-nitro"],
   ],
+  // Fork: ComposerListCases.browser.test.tsx runs the iPhone composer's list cases.
+  [/^apps\/mobile\/modules\/t3-composer-editor\/tests\/list-cases\.json$/, ["@t3tools/web"]],
 ];
 const RUST = /^native\/(resource-monitor|kde-snap-shot|hyprland-snap-shot)\//;
 

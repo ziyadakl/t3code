@@ -142,7 +142,7 @@ private final class ComposerTextView: UITextView {
   private var isPastingLineBreak = false
   private(set) var isApplyingListEdit = false
   /// Where a space the user just typed ends. Backspace right after typing `1. ` deletes only that space.
-  private var typedSpaceEnd: Int?
+  fileprivate var typedSpaceEnd: Int?
 
   override var keyCommands: [UIKeyCommand]? {
     var commands = super.keyCommands ?? []
@@ -348,8 +348,8 @@ private final class ComposerTextView: UITextView {
       return
     }
 
-    let caret = selectedRange.location
-    if typedSpaceEnd != caret, applyListEdit({ $0.backspaceEdit(at: caret) }) {
+    if typedSpaceEnd != selectedRange.location,
+       applyListEdit(at: selectedRange, { $0.backspaceEdit(at: $1.location) }) {
       return
     }
 
@@ -366,15 +366,24 @@ private final class ComposerTextView: UITextView {
           undoManager?.isUndoing != true, undoManager?.isRedoing != true else {
       return false
     }
-    return applyListEdit { $0.returnEdit(replacing: range) }
+    return applyListEdit(at: range) { $0.returnEdit(replacing: $1) }
   }
 
-  private func applyListEdit(_ makeEdit: (ComposerListText) -> ComposerListEdit?) -> Bool {
+  private func applyListEdit(
+    at range: NSRange,
+    _ makeEdit: (ComposerListText, NSRange) -> ComposerListEdit?
+  ) -> Bool {
     guard markedTextRange == nil || isShowingInlinePrediction else { return false }
     // A chip is one character here. Unaccepted grey text is not part of the draft.
     let draft = NSMutableString(string: textStorage.string)
-    if let prediction = inlinePredictionRange { draft.deleteCharacters(in: prediction) }
-    guard let edit = makeEdit(ComposerListText(draft as String)) else { return false }
+    var range = range
+    if let prediction = inlinePredictionRange {
+      draft.deleteCharacters(in: prediction)
+      let outside = { $0 <= prediction.location ? $0 : max(prediction.location, $0 - prediction.length) }
+      let start = outside(range.location)
+      range = NSRange(location: start, length: outside(NSMaxRange(range)) - start)
+    }
+    guard let edit = makeEdit(ComposerListText(draft as String), range) else { return false }
     isApplyingListEdit = true
     if isShowingInlinePrediction { setMarkedText("", selectedRange: NSRange(location: 0, length: 0)) }
     // Last first, so earlier ranges stay valid.
@@ -1156,6 +1165,9 @@ public final class T3ComposerEditorView: ExpoView, UITextViewDelegate, UITextDro
       return
     }
     restoreBaseTypingAttributes()
+    if self.textView.selectedRange.location != self.textView.typedSpaceEnd {
+      self.textView.typedSpaceEnd = nil
+    }
     // UIKit moves the selection before textViewDidChange runs. Emitting here
     // would pair the post-edit text with a pre-edit revision counter, so let
     // the change event that follows carry both; only pure caret moves emit.

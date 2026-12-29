@@ -71,7 +71,7 @@ struct ComposerListText {
     let continuesCheckbox = !checkbox.isEmpty && selection.location >= checkboxEnd
     let hasContent = NSMaxRange(content) > (continuesCheckbox ? checkboxEnd : item.contentStart)
     let hasNestedItems = self.item(after: item.line).map { $0.width > item.width } ?? false
-    if !hasContent && !hasNestedItems {
+    if !hasContent && (continuesCheckbox || !hasNestedItems) {
       return lift(item, replacingThrough: NSMaxRange(item.line), afterReturn: true)
     }
 
@@ -118,7 +118,8 @@ struct ComposerListText {
     guard (item.kind == .task) == (parent.kind == .task) else { return nil }
     var lifted = Item(
       line: item.line, indent: parent.indent, kind: parent.kind,
-      marker: Self.marker(after: parent.marker), space: afterReturn ? " " : item.space, box: item.box
+      marker: Self.marker(after: parent.marker), space: afterReturn ? " " : item.space,
+      box: afterReturn ? Self.unticked(item.box) : item.box
     )
     if item.kind == .task { lifted.space = parent.space }
     return ComposerListEdit(
@@ -134,7 +135,9 @@ struct ComposerListText {
     -> [ComposerListEdit.Replacement] {
     var below: [Item] = []
     var last = line
-    while let next = self.item(after: last), next.width >= item.width {
+    // Items of one list may be indented unevenly; it ends where an item reaches the level above.
+    let margin = min(item.width, parent(of: item)?.contentColumn ?? 0)
+    while let next = self.item(after: last), next.width >= margin {
       below.append(next)
       last = next.line
     }

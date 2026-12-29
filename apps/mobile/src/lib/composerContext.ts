@@ -23,6 +23,7 @@ import {
 } from "@t3tools/contracts/composerContext";
 import type { ServerProviderSkill } from "@t3tools/contracts/server";
 import * as Schema from "effect/Schema";
+import { separateTextFromLists } from "./composerListText";
 import {
   ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
   collectComposerContextReferences,
@@ -251,6 +252,6 @@ export function serializeComposerMessageForServer(
 ): { text: string; context?: OrchestrationMessageContext } {
   const text = isImageReferencesOnly(composerText)
     ? ATTACHMENT_ONLY_BOOTSTRAP_PROMPT
-    : composerText;
+    : separateTextFromLists(composerText);
   return { text, ...(context ? { context } : {}) };
 }

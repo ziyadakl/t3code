@@ -84,6 +84,13 @@ func runComposerListTests() {
     for key in ["1", ".", " "] { type(key, in: view) }
     press("backspace", in: view)
     check(marked(view) == "1.|", "Backspace after typing a marker removed more than its space: \(marked(view))")
+
+    // Once the caret has moved away and back, Backspace removes the marker again.
+    type(" ", in: view)
+    view.editor.selectedRange = NSRange(location: 0, length: 0)
+    view.editor.selectedRange = NSRange(location: 3, length: 0)
+    press("backspace", in: view)
+    check(marked(view) == "|", "Backspace kept a marker the caret came back to: \(marked(view))")
   }
 
   // Chips on the item and on a renumbered line stay chips.
@@ -105,12 +112,13 @@ func runComposerListTests() {
   }
 
   // A grey prediction the user did not accept does not stop the list or join it.
-  do {
-    let view = makeEditor(marked: "1. mil|")
+  for coversPrediction in [false, true] {
+    let view = makeEditor(marked: "1. mil|\n2. eggs")
     let prediction = NSAttributedString(string: "k", attributes: [.foregroundColor: UIColor.systemGray])
     view.editor.setAttributedMarkedText(prediction, selectedRange: NSRange(location: 0, length: 0))
-    press("return", in: view)
-    check(marked(view) == "1. mil\n2. |", "A prediction broke the list: \(marked(view))")
+    let range = NSRange(location: 6, length: coversPrediction ? 1 : 0)
+    check(!view.textView(view.editor, shouldChangeTextIn: range, replacementText: "\n"), "A prediction stopped the list")
+    check(marked(view) == "1. mil\n2. |\n3. eggs", "A prediction broke the list: \(marked(view))")
   }
 
   // Return belongs to an input method while it composes, a paste stays as copied, and a locked draft stays put.

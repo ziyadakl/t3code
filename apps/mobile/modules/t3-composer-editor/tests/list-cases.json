@@ -1,13 +1,28 @@
 [
-  { "name": "the next number", "key": "return", "before": "1. eggs|", "after": "1. eggs\n2. |" },
+  {
+    "name": "the next number",
+    "key": "return",
+    "before": "1. eggs|",
+    "after": "1. eggs\n2. |"
+  },
   {
     "name": "counts on from any number",
     "key": "return",
     "before": "5. five|",
     "after": "5. five\n6. |"
   },
-  { "name": "9 to 10", "key": "return", "before": "9. nine|", "after": "9. nine\n10. |" },
-  { "name": "99 to 100", "key": "return", "before": "99. a|", "after": "99. a\n100. |" },
+  {
+    "name": "9 to 10",
+    "key": "return",
+    "before": "9. nine|",
+    "after": "9. nine\n10. |"
+  },
+  {
+    "name": "99 to 100",
+    "key": "return",
+    "before": "99. a|",
+    "after": "99. a\n100. |"
+  },
   {
     "name": "a bracket instead of a dot",
     "key": "return",
@@ -26,14 +41,24 @@
     "before": "999999999. a|",
     "after": "999999999. a\n999999999. |"
   },
-  { "name": "wide spacing", "key": "return", "before": "1.   a|", "after": "1.   a\n2. |" },
+  {
+    "name": "wide spacing",
+    "key": "return",
+    "before": "1.   a|",
+    "after": "1.   a\n2. |"
+  },
   {
     "name": "empty item ends the list",
     "key": "return",
     "before": "1. a\n2. |",
     "after": "1. a\n|"
   },
-  { "name": "only an empty item", "key": "return", "before": "1. |", "after": "|" },
+  {
+    "name": "only an empty item",
+    "key": "return",
+    "before": "1. |",
+    "after": "|"
+  },
   {
     "name": "empty item in the middle",
     "key": "return",
@@ -94,16 +119,36 @@
     "before": "1. a|\n2) b",
     "after": "1. a\n2. |\n2) b"
   },
-  { "name": "bullet", "key": "return", "before": "- a|", "after": "- a\n- |" },
-  { "name": "star bullet", "key": "return", "before": "* a|", "after": "* a\n* |" },
-  { "name": "plus bullet", "key": "return", "before": "+ a|", "after": "+ a\n+ |" },
+  {
+    "name": "bullet",
+    "key": "return",
+    "before": "- a|",
+    "after": "- a\n- |"
+  },
+  {
+    "name": "star bullet",
+    "key": "return",
+    "before": "* a|",
+    "after": "* a\n* |"
+  },
+  {
+    "name": "plus bullet",
+    "key": "return",
+    "before": "+ a|",
+    "after": "+ a\n+ |"
+  },
   {
     "name": "empty bullet ends the list",
     "key": "return",
     "before": "- a\n- |",
     "after": "- a\n|"
   },
-  { "name": "checkbox", "key": "return", "before": "- [ ] a|", "after": "- [ ] a\n- [ ] |" },
+  {
+    "name": "checkbox",
+    "key": "return",
+    "before": "- [ ] a|",
+    "after": "- [ ] a\n- [ ] |"
+  },
   {
     "name": "ticked checkbox continues unticked",
     "key": "return",
@@ -146,7 +191,12 @@
     "before": "1. |[ ] b",
     "after": "1. \n2. |[ ] b"
   },
-  { "name": "star checkbox", "key": "return", "before": "* [x] a|", "after": "* [x] a\n* [ ] |" },
+  {
+    "name": "star checkbox",
+    "key": "return",
+    "before": "* [x] a|",
+    "after": "* [x] a\n* [ ] |"
+  },
   {
     "name": "nested bullet",
     "key": "return",
@@ -201,7 +251,12 @@
     "before": "1. a\n   - [ ] |\n2. c",
     "after": "1. a\n   - [ ] \n|\n2. c"
   },
-  { "name": "indented list", "key": "return", "before": "  1. a|", "after": "  1. a\n  2. |" },
+  {
+    "name": "indented list",
+    "key": "return",
+    "before": "  1. a|",
+    "after": "  1. a\n  2. |"
+  },
   {
     "name": "empty indented item ends the list",
     "key": "return",
@@ -214,8 +269,18 @@
     "before": "Buy:\n1. a|",
     "after": "Buy:\n1. a\n2. |"
   },
-  { "name": "plain line", "key": "return", "before": "hello|", "after": "hello\n|" },
-  { "name": "no space after the dot", "key": "return", "before": "1.a|", "after": "1.a\n|" },
+  {
+    "name": "plain line",
+    "key": "return",
+    "before": "hello|",
+    "after": "hello\n|"
+  },
+  {
+    "name": "no space after the dot",
+    "key": "return",
+    "before": "1.a|",
+    "after": "1.a\n|"
+  },
   {
     "name": "ten digits are not a list",
     "key": "return",
@@ -265,6 +330,31 @@
     "after": "1. a\n2. |"
   },
   {
+    "name": "empty numbered checkbox with sub-items",
+    "key": "return",
+    "before": "1. [ ] |\n   - x",
+    "after": "|\n   - x"
+  },
+  {
+    "name": "empty nested ticked checkbox moves out unticked",
+    "key": "return",
+    "before": "- [ ] a\n  - [x] |",
+    "after": "- [ ] a\n- [ ] |",
+    "desktop": "- [ ] a\n- [ ]|"
+  },
+  {
+    "name": "a later item indented less",
+    "key": "return",
+    "before": " 8. a|\n 9. b\n10. c",
+    "after": " 8. a\n 9. |\n 10. b\n11. c"
+  },
+  {
+    "name": "the next item indented less",
+    "key": "return",
+    "before": "  1. a|\n2. b",
+    "after": "  1. a\n  2. |\n3. b"
+  },
+  {
     "name": "Backspace removes the number",
     "key": "backspace",
     "before": "1. a\n2. |b\n3. c",
@@ -290,7 +380,12 @@
     "before": "1. a\n2. |\n3. c",
     "after": "1. a\n|\n3. c"
   },
-  { "name": "Backspace on a bullet", "key": "backspace", "before": "- a\n- |", "after": "- a\n|" },
+  {
+    "name": "Backspace on a bullet",
+    "key": "backspace",
+    "before": "- a\n- |",
+    "after": "- a\n|"
+  },
   {
     "name": "Backspace on a checkbox",
     "key": "backspace",
