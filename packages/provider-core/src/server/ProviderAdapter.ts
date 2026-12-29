@@ -696,6 +696,11 @@ export interface ProviderAdapterTurnInput {
   readonly runId: RunId;
   readonly runOrdinal: number;
   readonly nativeThreadHasTurns?: boolean;
+  /**
+   * Set while `providerThread` is pinned to a rewind point: the provider's ids for what was sent
+   * and answered since that rewind. If the native session holds one, the pin is out of date.
+   */
+  readonly nativeIdsAfterRewind?: ReadonlyArray<string>;
   readonly providerTurnOrdinal: number;
   readonly restartContinuationOfRunId?: RunId;
   readonly resume?: true;

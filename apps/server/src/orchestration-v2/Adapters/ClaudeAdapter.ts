@@ -17,6 +17,13 @@ import {
   wrapQueryRewindFiles,
   type ClaudeRewindProtocolLogEvent,
 } from "./ClaudeRewind.ts";
+import {
+  awaitClaudeRewindPoint,
+  claudeRewindPointRecoveryNotice,
+  claudeTranscriptHoldsAny,
+  withClaudeRewindPointRecovery,
+  type ClaudeRewindPointRecovery,
+} from "./ClaudeRewindPoint.ts";
 import { normalizeCompactCommand } from "@t3tools/shared/compactCommand";
 import {
   canSuggestPrompt,
@@ -2268,6 +2275,12 @@ export const makeClaudeQueryRunner = (
           Effect.tap((queryRuntime) =>
             restore(
               Effect.gen(function* () {
+                if (options.resumeSessionAt !== undefined) {
+                  yield* awaitClaudeRewindPoint(() => queryRuntime.initializationResult()).pipe(
+                    Effect.timeoutOption(CLAUDE_BOOT_TIMEOUT),
+                    Effect.mapError((cause) => queryRunnerError(cause, "query")),
+                  );
+                }
                 if (mcpServers !== undefined) {
                   const timedOut = (phase: ClaudeMcpRegistrationTimeoutError["phase"]) => () =>
                     Effect.logWarning("orchestration-v2.claude-mcp-registration-timeout", {
@@ -2756,7 +2769,7 @@ export const makeClaudeQueryRunner = (
       );
     });
 
-    return ClaudeAgentSdkQueryRunner.of({
+    return withClaudeRewindPointRecovery({
       allocateSessionId: random.uuidV4(),
       open: Effect.fn("ClaudeAgentSdkQueryRunner.open")(function* (
         input: ClaudeAgentSdkQueryOpenInput,
@@ -6724,6 +6737,8 @@ interface ClaudeLiveQueryContext {
   // Root messages this process streamed; what it holds beyond the history it resumed.
   readonly emittedMessageUuids: Set<string>;
   transcriptPath: string | undefined;
+  /** Set until a turn tells the user how a refused rewind point was recovered. */
+  rewindPointRecovery: ClaudeRewindPointRecovery | undefined;
   // Set once this process runs a skill with hooks of its own; they last until it exits.
   hasSkillHooks: boolean;
 }
@@ -16848,6 +16863,24 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           return newest?.path;
         });
 
+        // A transcript that cannot be read counts as holding later work: showing taken-back
+        // messages again costs less than forgetting that work.
+        const sentSinceRewind = Effect.fnUntraced(
+          function* (nativeThreadId: string, ids: ReadonlyArray<string>) {
+            if (ids.length === 0) return false;
+            const transcriptPath = yield* locateClaudeTranscript(nativeThreadId);
+            return (
+              transcriptPath !== undefined &&
+              (yield* claudeTranscriptHoldsAny(fileSystem.stream(transcriptPath), ids))
+            );
+          },
+          Effect.catch((cause) =>
+            Effect.logWarning("orchestration-v2.claude-rewind-transcript-unreadable", {
+              cause,
+            }).pipe(Effect.as(true)),
+          ),
+        );
+
         // Auto-memory lives outside the workspace and is read by every later session, so the
         // notes removed turns wrote would outlive the rewind; undo the ones nobody changed since.
         const undoRemovedAutoMemoryWrites = Effect.fn("ClaudeAdapter.undoRemovedAutoMemoryWrites")(
@@ -17104,7 +17137,13 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               turnInput.runtimePolicy,
             ),
           });
-          const resumeSessionAt = yield* getNativeConversationHeadId(turnInput.providerThread);
+          const rewindPoint = yield* getNativeConversationHeadId(turnInput.providerThread);
+          // Once a later turn is in the transcript, resuming at the rewind point would forget it.
+          const resumeSessionAt =
+            rewindPoint !== undefined &&
+            (yield* sentSinceRewind(nativeThreadId, turnInput.nativeIdsAfterRewind ?? []))
+              ? undefined
+              : rewindPoint;
           const existing = yield* Ref.get(queryContext);
           // Continuations keep the live process regardless of selection; one the process can
           // run live still applies, so a thread that only wakes follows its model change.
@@ -17366,7 +17405,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           const hasPersistedProviderTurn =
             turnInput.nativeThreadHasTurns ?? turnInput.providerTurnOrdinal > 1;
           const shouldResume =
-            resumeSessionAt !== undefined || openedWithResume || hasPersistedProviderTurn;
+            rewindPoint !== undefined || openedWithResume || hasPersistedProviderTurn;
           const sdkSettings = withThreadSkillSettings(
             launchArgSettings === undefined
               ? undefined
@@ -17565,6 +17604,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             fallbackTaskOutputRoots: settingsTaskOutputRoots(resolvedTurnCwd, launchArgSettings),
             emittedMessageUuids: new Set(),
             transcriptPath: undefined,
+            rewindPointRecovery: querySession.rewindPointRecovery,
             hasSkillHooks: false,
           };
           // One step, so the replaced process cannot exit between the install and the handoff.
@@ -17580,6 +17620,10 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           });
           if (shouldResume) {
             yield* markOpenedNativeThread(nativeThreadId);
+          }
+          if (context.rewindPointRecovery?.type === "copied") {
+            // Before the prompt goes out, so a restart during this turn resumes the copy.
+            yield* adoptNativeSessionId(context, context.rewindPointRecovery.sessionId);
           }
           const newestTaskRuns = new Map<string, string>();
           yield* querySession.messages.pipe(
@@ -18164,6 +18208,14 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               }
               // An init that arrived before this turn attached, as on a reused session.
               yield* announceAutoFallback(context, querySession);
+              if (querySession.rewindPointRecovery !== undefined) {
+                yield* emitSystemNotice(
+                  context,
+                  `rewind-point-recovered:${context.providerTurnId}`,
+                  claudeRewindPointRecoveryNotice(querySession.rewindPointRecovery),
+                );
+                querySession.rewindPointRecovery = undefined;
+              }
               yield* emitProviderEvent({
                 type: "provider_turn.updated",
                 driver: CLAUDE_PROVIDER,

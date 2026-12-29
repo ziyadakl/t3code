@@ -222,6 +222,7 @@ interface ClaudeTurnOptions {
   readonly runId?: RunId;
   readonly providerTurnOrdinal?: number;
   readonly nativeThreadHasTurns?: boolean;
+  readonly nativeIdsAfterRewind?: ReadonlyArray<string>;
   readonly title?: string;
   readonly attachments?: ProviderAdapter.ProviderAdapterTurnMessage["attachments"];
   readonly modelSelection?: ModelSelection;
@@ -361,6 +362,9 @@ const makeClaudeHarness = Effect.fn("ClaudeAdapter.test.makeHarness")(function* 
         ...(opts.nativeThreadHasTurns === undefined
           ? {}
           : { nativeThreadHasTurns: opts.nativeThreadHasTurns }),
+        ...(opts.nativeIdsAfterRewind === undefined
+          ? {}
+          : { nativeIdsAfterRewind: opts.nativeIdsAfterRewind }),
         ...(opts.appContext === undefined ? {} : { appContext: opts.appContext }),
         ...(opts.inlineContextLength === undefined
           ? {}
@@ -9112,6 +9116,52 @@ describe("ClaudeAdapter rollback", () => {
         assert.equal(h.claude.processCount(), 2);
         assert.equal(h.claude.latestOptions()?.resumeSessionAt, expectedHeadAfterInterrupt);
       }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect.each([
+    { resumes: "at its newest message once a later turn is stored", stored: true },
+    { resumes: "at the rewind point while no later turn is stored", stored: false },
+  ])("a rewound thread resumes $resumes", ({ stored }) =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const environment = yield* savedClaudeHome(NATIVE_SESSION);
+      const laterPrompt = "00000000-0000-4000-8000-000000017423";
+      yield* fileSystem.writeFileString(
+        path.join(
+          environment.CLAUDE_CONFIG_DIR,
+          "projects",
+          "-workspace",
+          `${NATIVE_SESSION}.jsonl`,
+        ),
+        // The torn line and the queue line are what a killed Claude leaves for a prompt it never stored.
+        [
+          `{"type":"user","uuid":"${laterPrompt}","mess`,
+          encodeJsonString({ type: "queue-operation", uuid: laterPrompt }),
+          ...(stored ? [encodeJsonString({ type: "user", uuid: laterPrompt })] : []),
+          "",
+        ].join("\n"),
+        { flag: "a" },
+      );
+      const h = yield* makeClaudeHarness({ environment });
+      const pinnedHead = "00000000-0000-4000-8000-000000025510";
+      yield* h.startTurn("Continue.", {
+        providerThread: {
+          ...h.providerThread,
+          nativeConversationHeadRef: {
+            driver: ClaudeAdapter.CLAUDE_PROVIDER,
+            nativeId: pinnedHead,
+            strength: "weak",
+          },
+        },
+        nativeIdsAfterRewind: [laterPrompt],
+        providerTurnOrdinal: 3,
+        nativeThreadHasTurns: true,
+      });
+      const options = h.claude.latestOptions();
+      assert.equal(options?.resume, NATIVE_SESSION);
+      assert.equal(options?.resumeSessionAt, stored ? undefined : pinnedHead);
+    }).pipe(Effect.provide(layerAdapterTest)),
   );
 
   it.effect.each([

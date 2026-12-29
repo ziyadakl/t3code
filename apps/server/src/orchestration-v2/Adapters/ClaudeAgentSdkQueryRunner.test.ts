@@ -168,6 +168,82 @@ it.effect("finds a subagent's launch call under the instance's own CLAUDE_CONFIG
   ).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
+// regression: pingdotgg/t3code#17423 a compaction after the rewind point killed the chat for good
+it.effect.each([
+  { recovery: "a copy that ends at the rewind point", stored: true },
+  { recovery: "the whole session when the point is gone", stored: false },
+])("reopens a session Claude refuses to resume at its rewind point: $recovery", ({ stored }) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const configDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-claude-refused-" });
+    const kept = "aaaaaaaa-0000-4000-8000-000000000002";
+    const takenBack = sessionEntry("aaaaaaaa-0000-4000-8000-000000000003", kept, {
+      role: "assistant",
+      content: [{ type: "text", text: "taken back" }],
+    });
+    const projectDir = yield* writeClaudeSession(configDir, [
+      sessionEntry("aaaaaaaa-0000-4000-8000-000000000001", null, { role: "user", content: "hi" }),
+      sessionEntry(kept, "aaaaaaaa-0000-4000-8000-000000000001", {
+        role: "assistant",
+        content: [{ type: "text", text: "kept" }],
+      }),
+      takenBack,
+    ]);
+    const rewindPoint = stored ? kept : "aaaaaaaa-0000-4000-8000-00000000dead";
+    const opened: Array<ClaudeSdk.Options | undefined> = [];
+    const runner = yield* ClaudeAgentSdkQueryRunner.pipe(
+      Effect.provide(
+        makeTestQueryRunner({
+          query: ({ options }) => {
+            opened.push(options);
+            return {
+              close: () => {},
+              [Symbol.asyncDispose]: async () => {},
+              initializationResult: async () => {
+                if (options?.resumeSessionAt !== undefined) {
+                  throw new Error(
+                    `No message found with message.uuid of: ${options.resumeSessionAt}`,
+                  );
+                }
+                return {};
+              },
+            } as unknown as ClaudeSdk.Query;
+          },
+        }),
+      ),
+    );
+    const { mcpServers: _mcpServers, ...options } = resumedMcpQueryInput.options;
+    const session = yield* runner.open({
+      ...resumedMcpQueryInput,
+      options: {
+        ...options,
+        cwd: "/repo",
+        env: { ...process.env, CLAUDE_CONFIG_DIR: configDir },
+        resumeSessionAt: rewindPoint,
+      },
+    });
+    yield* Effect.addFinalizer(() => session.close.pipe(Effect.orDie));
+
+    assert.deepEqual(
+      opened.map((open) => open?.resumeSessionAt),
+      [rewindPoint, undefined],
+    );
+    if (!stored) {
+      assert.deepEqual(session.rewindPointRecovery, { type: "whole_session" });
+      assert.equal(opened[1]?.resume, FORK_SESSION_ID);
+      return;
+    }
+    const copy = opened[1]?.resume;
+    assert.isString(copy);
+    assert.notEqual(copy, FORK_SESSION_ID);
+    assert.deepEqual(session.rewindPointRecovery, { type: "copied", sessionId: copy! });
+    const transcript = yield* fileSystem.readFileString(path.join(projectDir, `${copy}.jsonl`));
+    assert.include(transcript, '"text":"kept"');
+    assert.notInclude(transcript, "taken back");
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
 const realQueryRunner = makeTestQueryRunner();
 
 const resumedMcpQueryInput = {

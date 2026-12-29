@@ -1,3 +1,4 @@
+import type { ClaudeRewindPointRecovery } from "./ClaudeRewindPoint.ts";
 import type {
   ForkSessionOptions,
   ForkSessionResult,
@@ -266,6 +267,8 @@ export interface ClaudeAgentSdkQuerySession {
   readonly hasListeningServer: Effect.Effect<boolean>;
   /** User MCP servers left out after Claude never finished registering them. */
   readonly unavailableMcpServers?: ReadonlyArray<string>;
+  /** Set when Claude refused the rewind point this session was to resume at. */
+  readonly rewindPointRecovery?: ClaudeRewindPointRecovery;
 }
 
 export class ClaudeAgentSdkQueryRunnerError extends Schema.TaggedError<ClaudeAgentSdkQueryRunnerError>()(
