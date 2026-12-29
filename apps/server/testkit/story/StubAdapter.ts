@@ -42,6 +42,8 @@ export interface StoryProviderConfig {
   readonly prefersMessageReferences?: boolean;
   readonly backgroundTasksEndWithProcess?: true;
   readonly rollbackKeepsBackgroundWork?: true;
+  /** A rollback pins the provider thread here until a turn finishes, as Claude's does. */
+  readonly rollbackPinsTo?: string;
   /** Commands the provider has when a turn starts, read as OpenCode reads its live list. */
   readonly commands?: ReadonlyArray<string>;
   readonly hasPendingBackgroundWork?: Effect.Effect<boolean>;
@@ -278,6 +280,8 @@ export const make = (input: {
             pendingBackgroundTaskIds: (turn.providerThread.pendingBackgroundTasks ?? []).map(
               (task) => task.taskId,
             ),
+            nativeIdCountAfterRewind: (yield* turn.readNativeIdsAfterRewind ?? Effect.undefined)
+              ?.length,
             raw: turn,
           });
           yield* command?.onSend ?? turn.onPromptOffer ?? Effect.void;
@@ -363,6 +367,15 @@ export const make = (input: {
                       ...(input.config.rollbackKeepsBackgroundWork === true
                         ? { rollbackKeptBackgroundWork: true as const }
                         : {}),
+                      ...(input.config.rollbackPinsTo === undefined
+                        ? {}
+                        : {
+                            nativeConversationHeadRef: {
+                              driver,
+                              nativeId: input.config.rollbackPinsTo,
+                              strength: "weak" as const,
+                            },
+                          }),
                     },
                     messages: [],
                     runtimeRequests: [],

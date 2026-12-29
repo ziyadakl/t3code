@@ -54,6 +54,37 @@ describe("Spec: Server Restart Continuation & Recovery", () => {
     },
   );
 
+  // regression: a restart resumed at the rewind point and dropped the work done since
+  it.effect("tells the provider what was sent after a rewind when a restart cuts that turn", () => {
+    const t1 = Thread.ref("restart-after-rewind");
+    return Story.make({
+      name: "restart-after-rewind",
+      continueThreadsAfterServerUpdate: true,
+      providers: { codex: { rollbackPinsTo: "native:kept-reply" } },
+    })(
+      Story.runningTurn(t1, "kept"),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.when(Thread.send(t1, "taken back")),
+      Story.turnStarts(t1, "taken back"),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.when(Thread.rollback(t1, 1, { restoreFiles: false })),
+      Story.call(Provider.rollbackThread, { threadId: t1 }),
+      Story.succeed(Provider.rollbackThread),
+
+      Story.when(Thread.send(t1, "new work")),
+      Story.call(Provider.startTurn, { threadId: t1, nativeIdCountAfterRewind: 0 }),
+      Story.succeed(Provider.startTurn),
+      Story.emit(Provider.turnRunning(t1)),
+
+      Story.reconcile("startup"),
+      Story.call(Provider.startTurn, { threadId: t1, nativeIdCountAfterRewind: 1 }),
+      Story.succeed(Provider.startTurn),
+      Story.emit(Provider.turnRunning(t1)),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.runs(t1, ["completed", "rolled_back", "cancelled", "completed"]),
+    );
+  });
+
   it.effect("cancels an interrupted turn without continuing when continuation is disabled", () => {
     const t1 = Thread.ref("restart-disabled");
     return noContinueStory(

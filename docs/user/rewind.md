@@ -49,7 +49,8 @@ After **Restore code and conversation** or **Restore conversation**, the
 selected prompt and its attachments return to the composer for editing and
 resending. Any unsent draft stays above the restored prompt. Your next message
 continues Claude's own session from that point, so Claude forgets the later
-turns. If the code is restored but the conversation rewind fails, a notice says
+turns. If Claude cannot reopen the chat at that point, a notice says whether T3
+Code reopened a copy that ends there or the whole chat. If the code is restored but the conversation rewind fails, a notice says
 so; choose **Restore conversation** to try again.
 
 A rewind is refused while a message waits in the queue; send or remove it
