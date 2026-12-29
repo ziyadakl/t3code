@@ -421,6 +421,7 @@ import {
   resolveWorkspaceFilePath,
   resolveWorkspaceRelativeFilePath,
 } from "../files/filePath";
+import { MessageRewindButton, RewindableMessage, useRewindFromText } from "./MessageRewind";
 import { useForkFromRun } from "./useForkFromRun";
 import { resolveUserMessageIntentBadge } from "./userMessageIntentBadge";
 import {
@@ -3106,18 +3107,20 @@ function renderFeedEntry(
                         }
                         bubbleColor={userBubbleColor}
                       >
-                        <UserMessageContent
-                          text={renderedText}
-                          environmentId={props.environmentId}
-                          context={message.context}
-                          markdownStyles={styles}
-                          reviewCommentColors={props.reviewCommentColors}
-                          skills={props.skills}
-                          linkHandlers={props.markdownLinkHandlers}
-                          renderImage={props.renderMarkdownImage}
-                          onCancelPendingWorkRowCopy={props.onCancelPendingWorkRowCopy}
-                          reply={message.projectedItem}
-                        />
+                        <RewindableMessage message={message}>
+                          <UserMessageContent
+                            text={renderedText}
+                            environmentId={props.environmentId}
+                            context={message.context}
+                            markdownStyles={styles}
+                            reviewCommentColors={props.reviewCommentColors}
+                            skills={props.skills}
+                            linkHandlers={props.markdownLinkHandlers}
+                            renderImage={props.renderMarkdownImage}
+                            onCancelPendingWorkRowCopy={props.onCancelPendingWorkRowCopy}
+                            reply={message.projectedItem}
+                          />
+                        </RewindableMessage>
                       </CollapsibleUserMessageBody>
                     </MarkdownImageAvailableWidthContext>
                   ) : null}
@@ -3173,6 +3176,7 @@ function renderFeedEntry(
                   <SymbolView name="pencil" size={14} tintColor={iconSubtleColor} />
                 </Pressable>
               ) : null}
+              <MessageRewindButton message={message} tintColor={iconSubtleColor} />
               {renderedText.trim().length > 0 ? (
                 <UserMessageCopyButton
                   text={renderedText}
@@ -3477,6 +3481,7 @@ function UserMessageMarkdownContent(props: UserMessageContentProps) {
   const text = props.text;
   const models = useModelMentions(props.environmentId, text);
   const messages = useMessages();
+  const onRewind = useRewindFromText();
   const segments = parseReviewCommentMessageSegments(text, messages);
   const hasReviewComment = segments.some((segment) => segment.kind === "review-comment");
   const contextClipboardFragment = props.context
@@ -3492,6 +3497,7 @@ function UserMessageMarkdownContent(props: UserMessageContentProps) {
       <SelectableMarkdownText
         markdown={text}
         userMessage
+        onRewind={onRewind}
         contextClipboardFragment={contextClipboardFragment}
         skills={props.skills}
         models={models}
@@ -3526,6 +3532,7 @@ function UserMessageMarkdownContent(props: UserMessageContentProps) {
             key={segment.id}
             markdown={text}
             userMessage
+            onRewind={onRewind}
             contextClipboardFragment={contextClipboardFragment}
             skills={props.skills}
             models={models}

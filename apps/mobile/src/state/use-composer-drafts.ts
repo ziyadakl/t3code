@@ -559,6 +559,8 @@ export interface ComposerDraftContent {
   readonly context?: OrchestrationMessageContext;
   readonly attachments: ReadonlyArray<DraftComposerAttachment>;
   readonly sourceShareId?: string;
+  /** Gives a document without a chip in `text` one, as a shared file gets. */
+  readonly chipsMissingFiles?: true;
 }
 
 export interface ComposerDraftWorkspaceSelection {
@@ -2154,7 +2156,9 @@ export function mergeComposerDraftContentState(
         context,
         ...(importedShareIds ? { importedShareIds } : {}),
       },
-      content.sourceShareId ? attachments.slice(existing.attachments.length) : [],
+      content.sourceShareId || content.chipsMissingFiles
+        ? attachments.slice(existing.attachments.length)
+        : [],
     ),
   };
 }

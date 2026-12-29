@@ -247,6 +247,11 @@ import {
   type FloatingWorkingStatus,
 } from "./floating-working-status";
 import { ThreadGoalSheet } from "./ThreadGoalSheet";
+import {
+  MessageRewindProvider,
+  useFeedWhileRewinding,
+  useRewindingMessageId,
+} from "./MessageRewind";
 import { ThreadStatusLine, type ThreadStatusLineModel } from "./thread-context-divider";
 import {
   derivePendingUserInputMaxHeight,
@@ -533,10 +538,13 @@ function ThreadTimelineFeed(
     sequence,
     projectedMessages,
   });
-  const feed = appendAcceptedThreadMessages(
-    baseFeed,
-    pendingAcknowledgments,
-    pendingCreation.length > 0 ? pendingCreationMessage : null,
+  const feed = useFeedWhileRewinding(
+    threadKey,
+    appendAcceptedThreadMessages(
+      baseFeed,
+      pendingAcknowledgments,
+      pendingCreation.length > 0 ? pendingCreationMessage : null,
+    ),
   );
   // A message on its way is already taking the merged context along.
   const mergeBackPending =
@@ -747,6 +755,32 @@ function ThreadDetailBody(
     AuthOrchestrationOperateScope,
   );
   const visitThread = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
+  const rewinding = useRewindingMessageId(selectedThreadKey) !== null;
+  const rewindProvider = props.serverConfig?.providers.find(
+    ({ instanceId }) => instanceId === props.selectedThread.modelSelection.instanceId,
+  );
+  const rewindProps = {
+    thread:
+      props.selectedThreadDetailRef === null
+        ? null
+        : {
+            ref: props.selectedThreadDetailRef,
+            draftKey: selectedThreadKey,
+            worktreePath: props.selectedThread.worktreePath,
+            providerRestoresCode: rewindProvider?.supportsMessageRewindCodeRestore !== false,
+          },
+    threadKey: selectedThreadKey,
+    provider: rewindProvider,
+    canOperateThread: props.canOperateThread,
+    connected: props.connectionStateLabel === "connected",
+    isWorking: props.activeThreadBusy,
+    flushComposer: async () => composerEditorRef.current?.flushPendingInput(),
+    focusComposer: () => {
+      const end = getComposerDraftSnapshot(selectedThreadKey).text.length;
+      composerEditorRef.current?.focus();
+      composerEditorRef.current?.setSelection({ start: end, end });
+    },
+  };
   const latestRun = props.selectedThread.latestRun;
   useFocusEffect(useCallback(() => reviewPrompt.threadShown(latestRun), [latestRun]));
   const anyRunStop = useAtomValue(
@@ -1952,18 +1986,20 @@ function ThreadDetailBody(
             )}
           >
             <WorkspaceMutationIdProvider threadRef={props.selectedThreadDetailRef}>
-              <ColumnWidth width={columnWidth}>
-                <McpServerIconsProvider environmentId={props.environmentId}>
-                  {props.selectedThreadFeed !== undefined ? (
-                    <ThreadFeed {...feedProps} feed={props.selectedThreadFeed} />
-                  ) : (
-                    <ThreadTimelineFeed
-                      {...feedProps}
-                      pendingCreationMessage={props.pendingCreationMessage ?? null}
-                    />
-                  )}
-                </McpServerIconsProvider>
-              </ColumnWidth>
+              <MessageRewindProvider {...rewindProps}>
+                <ColumnWidth width={columnWidth}>
+                  <McpServerIconsProvider environmentId={props.environmentId}>
+                    {props.selectedThreadFeed !== undefined ? (
+                      <ThreadFeed {...feedProps} feed={props.selectedThreadFeed} />
+                    ) : (
+                      <ThreadTimelineFeed
+                        {...feedProps}
+                        pendingCreationMessage={props.pendingCreationMessage ?? null}
+                      />
+                    )}
+                  </McpServerIconsProvider>
+                </ColumnWidth>
+              </MessageRewindProvider>
             </WorkspaceMutationIdProvider>
           </RenderErrorBoundary>
         </View>
@@ -2380,7 +2416,9 @@ function ThreadDetailBody(
                               : props.creationState?.kind === "preparing" &&
                                   !props.creationState.serverOwned
                                 ? gt`Starting the task…`
-                                : null
+                                : rewinding
+                                  ? gt`Rewinding…`
+                                  : null
                         }
                         interactionLocked={props.draftMode?.interactionLocked}
                         draftKey={props.composerDraftKey ?? undefined}

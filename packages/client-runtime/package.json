@@ -234,6 +234,8 @@
     "./state/thread-provider-instance": "./src/state/threadProviderInstance.ts",
     "./state/thread-order": "./src/state/threadOrder.ts",
     "./state/thread-relationships": "./src/state/threadRelationships.ts",
+    "./state/message-rewind": "./src/state/messageRewind.ts",
+    "./state/wait-for-atom-value": "./src/state/waitForAtomValue.ts",
     "./state/thread-checkpoints": "./src/state/threadCheckpoints.ts",
     "./state/thread-repositories": "./src/state/threadRepositories.ts",
     "./state/thread-execution": "./src/state/threadExecution.ts",
