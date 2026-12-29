@@ -72,7 +72,7 @@ struct ComposerListText {
     let hasContent = NSMaxRange(content) > (continuesCheckbox ? checkboxEnd : item.contentStart)
     let hasNestedItems = self.item(after: item.line).map { $0.width > item.width } ?? false
     if !hasContent && !hasNestedItems {
-      return lift(item, replacingThrough: NSMaxRange(item.line), restartsNumbers: true)
+      return lift(item, replacingThrough: NSMaxRange(item.line), afterReturn: true)
     }
 
     var next = item
@@ -99,7 +99,7 @@ struct ComposerListText {
     guard let item = item(on: line(at: caret)), caret == item.contentStart, !isInCodeBlock(item.line) else {
       return nil
     }
-    if let edit = lift(item, replacingThrough: caret, restartsNumbers: false) {
+    if let edit = lift(item, replacingThrough: caret, afterReturn: false) {
       return edit
     }
     let lineBreak = item.line.location - 1
@@ -110,7 +110,7 @@ struct ComposerListText {
 
   /// Moves an item out one level, or out of the list. nil when desktop cannot: a task moves only
   /// into a task list, and other items only into other lists.
-  private func lift(_ item: Item, replacingThrough end: Int, restartsNumbers: Bool) -> ComposerListEdit? {
+  private func lift(_ item: Item, replacingThrough end: Int, afterReturn: Bool) -> ComposerListEdit? {
     let range = NSRange(location: item.line.location, length: end - item.line.location)
     guard let parent = parent(of: item) else {
       return ComposerListEdit(replacements: [.init(range: range, text: "")])
@@ -118,12 +118,12 @@ struct ComposerListText {
     guard (item.kind == .task) == (parent.kind == .task) else { return nil }
     var lifted = Item(
       line: item.line, indent: parent.indent, kind: parent.kind,
-      marker: Self.marker(after: parent.marker), space: item.space, box: item.box
+      marker: Self.marker(after: parent.marker), space: afterReturn ? " " : item.space, box: item.box
     )
     if item.kind == .task { lifted.space = parent.space }
     return ComposerListEdit(
       replacements: [.init(range: range, text: lifted.prefix)]
-        + changesBelow(item.line, under: lifted, restarting: restartsNumbers ? item : nil)
+        + changesBelow(item.line, under: lifted, restarting: afterReturn ? item : nil)
     )
   }
 

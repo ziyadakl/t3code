@@ -1,5 +1,10 @@
-import { flatToMarkdown, serializeEditorDoc } from "@t3tools/client-runtime/composer-editor/rich-text-doc";
-import { flatToPm, markdownToFlat, pmToFlat } from "@t3tools/client-runtime/composer-editor/rich-text-doc";
+import {
+  flatToMarkdown,
+  flatToPm,
+  markdownToFlat,
+  pmToFlat,
+  serializeEditorDoc,
+} from "@t3tools/client-runtime/composer-editor/rich-text-doc";
 import type { Editor } from "@tiptap/core";
 import { createRef } from "react";
 import { expect, it } from "vite-plus/test";
