@@ -1,4 +1,5 @@
 {
+  "1615f139dc17a6e5": "The rewind was not confirmed. Check the chat before you try again.",
   "6fd2125368e97c50": "Restore code and conversation",
   "1b2479df57060ca8": "Restore conversation",
   "88fce047772ffbd6": "Restore code",
@@ -22,7 +23,6 @@
   "fe45b97cb3ccb43a": "Go back to before this message.",
   "0217f595b1b45273": "Never mind",
   "17e070feffc35cfc": "Rewinding…",
-  "8f6b363facdff4b1": "The connection dropped before the rewind was confirmed. Check the chat, then try again.",
   "a715ce72da3d53da": "Wait for attachments to finish preparing before rewinding.",
   "980cff31e6185c9d": "Make room for this message's attachments in the composer before rewinding.",
   "c7b7ceb884664b8e": "This message has an attachment that cannot be restored.",

@@ -773,7 +773,7 @@ function ThreadDetailBody(
     provider: rewindProvider,
     canOperateThread: props.canOperateThread,
     connected: props.connectionStateLabel === "connected",
-    isWorking: props.activeThreadBusy,
+    isWorking: props.activeThreadBusy || props.isCompacting || (props.runlessWorkActive ?? false),
     flushComposer: async () => composerEditorRef.current?.flushPendingInput(),
     focusComposer: () => {
       const end = getComposerDraftSnapshot(selectedThreadKey).text.length;

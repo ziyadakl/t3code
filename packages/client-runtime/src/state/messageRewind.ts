@@ -1,6 +1,6 @@
 /**
  * Rewinding a thread to before a sent message: the choices, when each is available, and how a
- * rewind's end is recognized. Web (`messageRewind.logic.ts`) and the phone (`useMessageRewind.ts`)
+ * rewind's end is recognized. Web (`messageRewind.logic.ts`) and the phone (its `messageRewind.ts`)
  * run this one copy. Fork feature (docs/adr/0003-fork-features-in-own-files.md).
  */
 import type {
@@ -327,6 +327,11 @@ export function checkpointTurnCountBefore(
   return findRevertCheckpoint(projection, turnCount) === undefined ? undefined : turnCount;
 }
 
+/** A timer this late did not run late; the phone was asleep. */
+const SLEEP_LATENESS_MS = 5_000;
+// oxlint-disable-next-line effecttsgo/global-date -- a promise API for UI code, outside any Effect runtime
+const wallClock = () => Date.now();
+
 export interface MessageRewindDeps<E> {
   readonly registry: AtomRegistry.AtomRegistry;
   readonly threadStateAtom: (ref: ScopedThreadRef) => Atom.Atom<EnvironmentThreadState>;
@@ -411,7 +416,7 @@ export function createMessageRewindSteps<E>(deps: MessageRewindDeps<E>) {
   /**
    * Runs `revert` and resolves with the server's notice once the rewind is done; rejects on its
    * recorded failure. `turnCount` bounds the wait on web when the message is paged out, but drifts
-   * from run ordinals; with `endsWhenReplaced`, a later rewind's record makes it look for the message.
+   * from run ordinals; with `forPhone`, a later rewind's record makes it look for the message.
    */
   async function waitForRewindOutcome(
     threadRef: ScopedThreadRef,
@@ -422,7 +427,7 @@ export function createMessageRewindSteps<E>(deps: MessageRewindDeps<E>) {
       readonly awaitsRecordedOutcome?: boolean;
       readonly timeoutMs?: number;
       readonly turnCount?: number;
-      readonly endsWhenReplaced?: boolean;
+      readonly forPhone?: boolean;
     } = {},
   ): Promise<string | null> {
     const timeoutMs = options.timeoutMs ?? 120_000;
@@ -450,11 +455,7 @@ export function createMessageRewindSteps<E>(deps: MessageRewindDeps<E>) {
             undefined,
           )
         : undefined;
-    if (
-      targetRun === undefined &&
-      pagedOutWitness === undefined &&
-      options.endsWhenReplaced !== true
-    ) {
+    if (targetRun === undefined && pagedOutWitness === undefined && options.forPhone !== true) {
       throw new Error(
         turnCount === undefined
           ? "The message to rewind is no longer available."
@@ -493,7 +494,7 @@ export function createMessageRewindSteps<E>(deps: MessageRewindDeps<E>) {
         }
         const currentRequestId = thread.thread.rollbackRequestId;
         if (currentRequestId === requestId) recordedOurs = true;
-        if (options.endsWhenReplaced === true) {
+        if (options.forPhone === true) {
           if (!accepted) return;
           const replaced =
             currentRequestId !== requestId &&
@@ -524,10 +525,17 @@ export function createMessageRewindSteps<E>(deps: MessageRewindDeps<E>) {
           finish();
       };
       unsubscribe = deps.registry.subscribe(threadAtom, inspect);
-      // oxlint-disable-next-line effecttsgo/global-timers -- a promise API for UI code, outside any Effect runtime
-      timeout = globalThis.setTimeout(() => {
-        finish(new Error("Timed out waiting for the thread to rewind."));
-      }, timeoutMs);
+      const startTimeout = () => {
+        const deadline = wallClock() + timeoutMs;
+        // oxlint-disable-next-line effecttsgo/global-timers -- a promise API for UI code, outside any Effect runtime
+        timeout = globalThis.setTimeout(() => {
+          // A phone that slept fires this on waking, before the thread has caught up. Wait again.
+          if (options.forPhone === true && wallClock() > deadline + SLEEP_LATENESS_MS) {
+            startTimeout();
+          } else finish(new Error("Timed out waiting for the thread to rewind."));
+        }, timeoutMs);
+      };
+      startTimeout();
       Promise.resolve()
         .then(revert)
         .then(() => {

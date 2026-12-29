@@ -7,7 +7,7 @@ import type { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts/base
 import type { ThreadRewindChoice } from "@t3tools/contracts/threadRewind";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { msg, useGT, useMessages } from "gt-react-native";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -49,6 +49,8 @@ export function MessageRewindSheet(props: {
   const m = useMessages();
   const { question } = props;
   const [open, setOpen] = useState(true);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drops the dry run's subscription however the sheet goes away
+  useEffect(() => question.release, [question]);
   const chosen = useRef<ThreadRewindChoice | null>(null);
   // Shows a dry run that was still out when the sheet opened.
   const liveMessageId: MessageId | null =

@@ -1,4 +1,5 @@
 // Fork (rewind on the phone): turns a sent message back into a composer draft.
+import { collectComposerModelMentions } from "@t3tools/client-runtime/composer-model-mentions";
 import { withoutVoiceReferences } from "@t3tools/client-runtime/user-message";
 import type { ThreadFeedMessage } from "@t3tools/client-runtime/work-log/thread-feed";
 import type {
@@ -32,7 +33,12 @@ export function restoredMessageDraft(
       message.context,
       sent,
     ).trim(),
-    (value) => collectComposerInlineTokens(value, { findMath: markdownMathRanges }),
+    (value) => [
+      ...collectComposerInlineTokens(value, { findMath: markdownMathRanges }),
+      ...collectComposerModelMentions(value).filter((mention) =>
+        /\s/u.test(value[mention.end] ?? ""),
+      ),
+    ],
   );
   if (message.context === undefined) return { text };
   const copyIds = new Map(sent.map((attachment, index) => [attachment.id, copies[index]?.id]));

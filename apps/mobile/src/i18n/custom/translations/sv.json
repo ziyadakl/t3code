@@ -1,4 +1,5 @@
 {
+  "1615f139dc17a6e5": "Tillbakaspolningen bekräftades inte. Kontrollera chatten innan du försöker igen.",
   "6fd2125368e97c50": "Återställ kod och konversation",
   "1b2479df57060ca8": "Återställ konversation",
   "88fce047772ffbd6": "Återställ kod",
@@ -22,7 +23,6 @@
   "fe45b97cb3ccb43a": "Gå tillbaka till före det här meddelandet.",
   "0217f595b1b45273": "Strunt samma",
   "17e070feffc35cfc": "Spolar tillbaka…",
-  "8f6b363facdff4b1": "Anslutningen bröts innan tillbakaspolningen bekräftades. Kontrollera chatten och försök igen.",
   "a715ce72da3d53da": "Vänta tills bilagorna är klara innan du spolar tillbaka.",
   "980cff31e6185c9d": "Gör plats i skrivfältet för meddelandets bilagor innan du spolar tillbaka.",
   "c7b7ceb884664b8e": "Det här meddelandet har en bilaga som inte kan återställas.",

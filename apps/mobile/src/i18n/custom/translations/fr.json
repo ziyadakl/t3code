@@ -1,4 +1,5 @@
 {
+  "1615f139dc17a6e5": "Le retour en arrière n’a pas été confirmé. Vérifiez le chat avant de réessayer.",
   "6fd2125368e97c50": "Restaurer le code et la conversation",
   "1b2479df57060ca8": "Restaurer la conversation",
   "88fce047772ffbd6": "Restaurer le code",
@@ -22,7 +23,6 @@
   "fe45b97cb3ccb43a": "Revenir avant ce message.",
   "0217f595b1b45273": "Tant pis",
   "17e070feffc35cfc": "Retour en arrière…",
-  "8f6b363facdff4b1": "La connexion a été coupée avant la confirmation du retour en arrière. Vérifiez le chat, puis réessayez.",
   "a715ce72da3d53da": "Attendez que les pièces jointes soient prêtes avant de revenir en arrière.",
   "980cff31e6185c9d": "Faites de la place dans la zone de saisie pour les pièces jointes de ce message avant de revenir en arrière.",
   "c7b7ceb884664b8e": "Ce message contient une pièce jointe qui ne peut pas être restaurée.",

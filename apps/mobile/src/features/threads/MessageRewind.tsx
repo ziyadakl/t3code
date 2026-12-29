@@ -129,7 +129,6 @@ export function MessageRewindProvider(props: {
   });
   const answer = (choice: ThreadRewindChoice | null) => {
     if (question === null || thread === null) return;
-    question.release();
     setQuestion(null);
     if (choice === null) return;
     const onScreen = watchShownPage();

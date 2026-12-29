@@ -15,6 +15,7 @@ import {
   type AtomCommandResult,
   executeAtomQuery,
   isAtomCommandInterrupted,
+  isAtomCommandOutcomeUnknown,
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
@@ -53,13 +54,17 @@ import { uuidv4 } from "../../lib/uuid";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { hasComposerAttachmentImports } from "../../state/composerDraftOperations";
 import { filesystemEnvironment } from "../../state/filesystem";
+import { acknowledgedThreadMessagesAtom } from "../../state/acknowledged-thread-messages";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { formatEnvironmentQueryError } from "../../state/query";
 import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
 import {
   getComposerDraftSnapshot,
   mergeComposerDraftContent,
+  undoComposerDraftMerge,
 } from "../../state/use-composer-drafts";
+import { threadHasQueuedMessages } from "../../state/use-thread-outbox";
+import { selectPendingAcknowledgedMessages } from "./pending-thread-feed";
 import { restoredMessageDraft } from "./restoredMessageDraft";
 
 /** How long a rewind sent on a connection that dropped may take to show up in the thread. */
@@ -100,6 +105,21 @@ const readThreadState = (ref: ScopedThreadRef) =>
   appAtomRegistry.get(environmentThreadDetails.stateAtom(ref));
 const readProjection = (ref: ScopedThreadRef) => Option.getOrNull(readThreadState(ref).data);
 
+/** The server cannot see a message that is still leaving the phone, so it would follow the rewind. */
+function assertNothingOnItsWay({ ref, draftKey }: MessageRewindThread): void {
+  const onItsWay =
+    threadHasQueuedMessages(draftKey) ||
+    selectPendingAcknowledgedMessages(appAtomRegistry.get(acknowledgedThreadMessagesAtom), {
+      threadKey: draftKey,
+      queuedMessages: [],
+      sequence: appAtomRegistry.get(environmentThreadDetails.sequenceAtom(ref)),
+      projectedMessages: readProjection(ref)?.messages,
+    }).length > 0;
+  if (onItsWay) {
+    throw translatableError(msg("Send or remove your queued messages before rewinding."));
+  }
+}
+
 function throwFailure(result: AtomCommandResult<unknown, unknown>): void {
   if (result._tag === "Failure") throw squashAtomCommandFailure(result);
 }
@@ -114,6 +134,7 @@ export async function beginMessageRewind(
   isWorking: boolean,
 ): Promise<{ readonly ask: MessageRewindQuestion } | { readonly rewound: MessageRewindResult }> {
   const m = await getMessages();
+  assertNothingOnItsWay(thread);
   const { environmentId, threadId } = thread.ref;
   const runs = readProjection(thread.ref)?.runs ?? [];
   let step = planMessageRewind(
@@ -224,8 +245,9 @@ async function loadCheckpointPreview(
 
 /**
  * Rewinds to before `message` with `choice`. When that restores the conversation, the message and
- * its attachments join the composer draft, below any text already there. Throws with the reason on
- * failure, and then leaves the draft alone.
+ * its attachments join the composer draft, below any text already there. They join it before the
+ * rewind is sent, so a phone that locks, quits or drops its connection cannot lose them. Throws
+ * with the reason on failure, and takes them out again when the rewind is known not to have run.
  */
 export async function rewindToMessage(
   thread: MessageRewindThread,
@@ -249,42 +271,54 @@ export async function rewindToMessage(
   const restoredPrompt = threadRewindRestoresPrompt(choice);
   const attachments = restoredPrompt ? await copyMessageAttachments(thread, message) : [];
   const commandId = CommandId.make(uuidv4());
-  let notice: string | null;
+  const draftBefore = getComposerDraftSnapshot(thread.draftKey);
+  let draftMerged = draftBefore;
+  let mayHaveRun = false;
   try {
-    notice = await waitForRewindOutcome(
+    if (restoredPrompt) {
+      try {
+        await mergeComposerDraftContent(thread.draftKey, {
+          ...restoredMessageDraft(message, attachments),
+          attachments,
+          chipsMissingFiles: true,
+        });
+      } finally {
+        draftMerged = getComposerDraftSnapshot(thread.draftKey);
+      }
+    }
+    const notice = await waitForRewindOutcome(
       thread.ref,
       message.id,
       commandId,
       async () => {
+        mayHaveRun = true;
         const result = await sendRewind(thread, message, commandId, {
           action: route.action,
           turnCount: route.turnCount,
           checkpoint: revert?.checkpoint,
         });
-        if (!isAtomCommandInterrupted(result)) return throwFailure(result);
-        // The phone drops its connection whenever it sleeps; the server may still have the rewind.
-        if (!(await rewindReachedThread(thread.ref, commandId))) {
-          throw translatableError(
-            msg(
-              "The connection dropped before the rewind was confirmed. Check the chat, then try again.",
-            ),
-          );
+        if (!isAtomCommandOutcomeUnknown(result)) {
+          mayHaveRun = result._tag === "Success";
+          return throwFailure(result);
         }
+        // The phone drops its connection whenever it sleeps; the server may still have the rewind.
+        if (!(await rewindReachedThread(thread.ref, commandId))) throwFailure(result);
       },
-      { awaitsRecordedOutcome: route.action.type === "rewind", endsWhenReplaced: true },
+      { awaitsRecordedOutcome: route.action.type === "rewind", forPhone: true },
     );
+    return { notice, restoredPrompt };
   } catch (error) {
+    if (mayHaveRun && readProjection(thread.ref)?.thread.rollbackFailure?.requestId !== commandId) {
+      throw translatableError(
+        msg("The rewind was not confirmed. Check the chat before you try again."),
+      );
+    }
+    if (draftMerged !== draftBefore) {
+      await undoComposerDraftMerge(thread.draftKey, draftBefore, draftMerged);
+    }
     await discardAttachments(attachments);
     throw error;
   }
-  if (restoredPrompt) {
-    await mergeComposerDraftContent(thread.draftKey, {
-      ...restoredMessageDraft(message, attachments),
-      attachments,
-      chipsMissingFiles: true,
-    });
-  }
-  return { notice, restoredPrompt };
 }
 
 function sendRewind(
@@ -331,13 +365,18 @@ function sendRewind(
       );
 }
 
-function rewindReachedThread(ref: ScopedThreadRef, commandId: CommandId): Promise<boolean> {
-  return waitForAtomValue({
-    registry: appAtomRegistry,
-    atom: environmentThreadDetails.stateAtom(ref),
-    predicate: (state) => Option.getOrNull(state.data)?.thread.rollbackRequestId === commandId,
-    timeoutMs: DROPPED_REQUEST_WAIT_MS,
-  });
+async function rewindReachedThread(ref: ScopedThreadRef, commandId: CommandId): Promise<boolean> {
+  for (;;) {
+    const startedAt = Date.now();
+    const reached = await waitForAtomValue({
+      registry: appAtomRegistry,
+      atom: environmentThreadDetails.stateAtom(ref),
+      predicate: (state) => Option.getOrNull(state.data)?.thread.rollbackRequestId === commandId,
+      timeoutMs: DROPPED_REQUEST_WAIT_MS,
+    });
+    // A wait that took far longer slept with the phone, so the thread has yet to catch up.
+    if (reached || Date.now() - startedAt < 2 * DROPPED_REQUEST_WAIT_MS) return reached;
+  }
 }
 
 /** Copies the message's files to the phone before the rewind, so a failed copy loses nothing. */

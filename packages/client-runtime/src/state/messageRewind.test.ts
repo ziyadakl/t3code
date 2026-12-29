@@ -9,7 +9,7 @@ import * as Option from "effect/Option";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
   checkpointTurnCountBefore,
@@ -68,7 +68,7 @@ function rewinding(initial: Parameters<typeof projection>[0] = {}) {
     update: (input: Parameters<typeof projection>[0]) => registry.set(atom, state(input)),
     outcome: steps.waitForRewindOutcome(threadRef, messageId, ours, async () => {}, {
       awaitsRecordedOutcome: true,
-      endsWhenReplaced: true,
+      forPhone: true,
       timeoutMs: 1_000,
     }),
   };
@@ -76,7 +76,7 @@ function rewinding(initial: Parameters<typeof projection>[0] = {}) {
 
 const settle = () => new Promise<void>((resolve) => queueMicrotask(() => queueMicrotask(resolve)));
 
-describe("waitForRewindOutcome with endsWhenReplaced", () => {
+describe("waitForRewindOutcome with forPhone", () => {
   it("resolves with the recorded notice when the message's run is not loaded", async () => {
     const { outcome, update } = rewinding({ runs: [{ ordinal: 9, status: "completed" }] });
     await settle();
@@ -106,6 +106,22 @@ describe("waitForRewindOutcome with endsWhenReplaced", () => {
     await settle();
     update({ rollbackRequestId: ours, rollbackCompletion: { requestId: ours } });
     await expect(outcome).resolves.toBeNull();
+  });
+});
+
+describe("waitForRewindOutcome on a phone that slept", () => {
+  it("waits for the thread to catch up instead of timing out on waking", async () => {
+    vi.useFakeTimers();
+    try {
+      const { outcome, update } = rewinding();
+      await settle();
+      vi.setSystemTime(vi.getMockedSystemTime()!.getTime() + 180_000);
+      await vi.advanceTimersByTimeAsync(1_000);
+      update({ rollbackRequestId: ours, rollbackCompletion: { requestId: ours } });
+      await expect(outcome).resolves.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

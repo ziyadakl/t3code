@@ -14,8 +14,12 @@ In a Claude or OpenCode thread, tap the rewind arrow beneath a sent message, or
 hold the message's text and tap **Rewind**. If a turn is still running, the tap
 stops it first. The choices, and when each is available, are the same as below;
 they open in a sheet. The message returns to the composer, below anything you
-had already typed, with the keyboard open. If a rewind fails, an alert says why
-and the chat and your draft stay as they are.
+had already typed, with the keyboard open. A rewind is refused while a message
+is still leaving the phone.
+
+If a rewind fails, an alert says why and your draft stays as it was. If the phone
+loses its connection or closes the app midway, the message stays in the composer,
+so check the chat before you rewind again.
 
 ## Claude threads
 

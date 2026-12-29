@@ -1,4 +1,5 @@
 {
+  "1615f139dc17a6e5": "No se confirmó el retroceso. Revisa el chat antes de volver a intentarlo.",
   "6fd2125368e97c50": "Restaurar código y conversación",
   "1b2479df57060ca8": "Restaurar conversación",
   "88fce047772ffbd6": "Restaurar código",
@@ -22,7 +23,6 @@
   "fe45b97cb3ccb43a": "Volver a antes de este mensaje.",
   "0217f595b1b45273": "No importa",
   "17e070feffc35cfc": "Retrocediendo…",
-  "8f6b363facdff4b1": "La conexión se cortó antes de confirmarse el retroceso. Revisa el chat e inténtalo de nuevo.",
   "a715ce72da3d53da": "Espera a que terminen de prepararse los archivos adjuntos antes de retroceder.",
   "980cff31e6185c9d": "Haz sitio en el editor para los adjuntos de este mensaje antes de retroceder.",
   "c7b7ceb884664b8e": "Este mensaje tiene un adjunto que no se puede restaurar.",
