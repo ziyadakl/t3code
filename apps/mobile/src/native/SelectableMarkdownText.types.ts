@@ -81,6 +81,8 @@ export interface SelectableMarkdownTextProps {
   readonly onLinkPress?: (href: string) => void;
   readonly onCiteText?: (text: string) => void;
   readonly onCopyThought?: () => void;
+  /** Adds Rewind to the selection menu of a sent message. */
+  readonly onRewind?: (() => void) | undefined;
   /** Adds Read from here to the selection menu; `start` is where it starts in its block. */
   readonly onReadFromSelection?: (selection: {
     readonly text: string;

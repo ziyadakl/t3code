@@ -1,5 +1,6 @@
+import { REWIND_CHOICE_LABELS } from "@t3tools/client-runtime/state/message-rewind";
 import type { ThreadRewindChoice } from "@t3tools/contracts/threadRewind";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
 import { Button } from "../ui/button";
@@ -14,15 +15,6 @@ import {
 } from "../ui/dialog";
 import { Textarea } from "../ui/textarea";
 import type { MessageRewindMenuRow } from "./messageRewind.logic";
-
-/** Claude Code's `/rewind` menu labels. */
-const REWIND_CHOICE_LABELS: Record<ThreadRewindChoice, string> = {
-  "code-and-conversation": msg("Restore code and conversation"),
-  conversation: msg("Restore conversation"),
-  code: msg("Restore code"),
-  "summarize-from": msg("Summarize from here"),
-  "summarize-up-to": msg("Summarize up to here"),
-};
 
 const isSummarizeChoice = (choice: ThreadRewindChoice) =>
   choice === "summarize-from" || choice === "summarize-up-to";

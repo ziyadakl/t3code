@@ -12,6 +12,7 @@ import {
   type ThreadRewindChoice,
   threadRewindRestoresPrompt,
 } from "@t3tools/contracts/threadRewind";
+import type { RevertAction } from "@t3tools/client-runtime/state/message-rewind";
 import {
   squashAtomCommandFailure,
   type AtomCommandResult,
@@ -31,14 +32,7 @@ import { prepareRevertedMessageAttachments } from "../ChatView.logic";
 import { recallableComposerPrompt } from "./composerPromptHistory";
 import { waitForRewindOutcome } from "./messageRewind.logic";
 
-/** A git checkpoint rollback, or a Claude Code style rewind choice. */
-export type RevertAction =
-  | { readonly type: "checkpoint"; readonly restoreFiles: boolean }
-  | {
-      readonly type: "rewind";
-      readonly choice: ThreadRewindChoice;
-      readonly instructions?: string;
-    };
+export type { RevertAction };
 
 /**
  * Rewinds the thread to before `message` with `action`, and puts the message's
