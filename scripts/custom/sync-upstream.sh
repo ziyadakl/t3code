@@ -6,9 +6,10 @@
 #   scripts/custom/sync-upstream.sh start   merge upstream/main into a new sync branch
 #   scripts/custom/sync-upstream.sh check   run CI's lint, typecheck and unused-code checks side by
 #                                           side, build the web app (React Compiler on), and fail on
-#                                           release links that name the fork or on fork-edited native
-#                                           mobile files; about 40 seconds. CI runs every test. It
-#                                           starts by printing the footprint before and after
+#                                           release links that name the fork, or when CI skips the
+#                                           native lint while the fork edits native mobile files;
+#                                           about 40 seconds. CI runs every test. It starts by
+#                                           printing the footprint before and after
 #   scripts/custom/sync-upstream.sh footprint [ref]   print how many Upstream files <ref> (default
 #                                           HEAD) edits against upstream/main, and the lines changed
 set -euo pipefail
