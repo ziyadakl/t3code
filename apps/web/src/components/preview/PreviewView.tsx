@@ -1094,6 +1094,8 @@ export function PreviewView({
   const desktopSlotShown = Boolean(
     runtimeTabId && snapshot && !isServerTab && !showEmptyState && previewBridge,
   );
+  const pageUnavailable =
+    showEmptyState || isUnreachable || (!isServerTab && !desktopOverlay?.hasWebContents);
   const pageOverlays = (
     <>
       {runtimeTabId &&
@@ -1148,14 +1150,12 @@ export function PreviewView({
         onSubmit={(next) => void handleSubmitUrl(next)}
         onOpenInBrowser={tabId ? handleOpenInBrowser : undefined}
         onCapture={previewBridge && tabId && !isServerTab ? handleCapture : undefined}
-        captureDisabled={!desktopOverlay || isUnreachable}
+        captureDisabled={recordingRuntimeTabId === null && pageUnavailable}
         recording={recordingRuntimeTabId !== null}
         onPictureInPicture={
           tabId && (isServerTab || previewBridge) ? handlePictureInPicture : undefined
         }
-        pictureInPictureDisabled={
-          showEmptyState || isUnreachable || (!isServerTab && !desktopOverlay?.hasWebContents)
-        }
+        pictureInPictureDisabled={pageUnavailable}
         onPickElement={
           previewBridge && tabId && !isServerTab
             ? handlePickElement
@@ -1164,9 +1164,13 @@ export function PreviewView({
               : undefined
         }
         pickActive={pickActive || serverPick.active}
-        // The fast view is this viewer's own copy of the page, so it needs no control.
+        // A running pick stays enabled so it can be cancelled. The fast view is this viewer's
+        // own copy of the page, so it needs no control.
         pickDisabled={
-          !tabId || isUnreachable || (!fastShowing && serverInputDisabled && !serverPick.active)
+          !tabId ||
+          (!pickActive &&
+            !serverPick.active &&
+            (pageUnavailable || (!fastShowing && serverInputDisabled)))
         }
         pickDisabledReason={
           isUnreachable
@@ -1327,6 +1331,7 @@ export function PreviewView({
             configuredUrls={configuredUrls}
             recentEntries={recentHistoryEntries}
             onRemoveRecent={(url) => removeUrlForThread(threadRef, url)}
+            openDisabled={serverInputDisabled}
             onOpenUrl={(next) => void handleOpenServerUrl(next)}
           />
         ) : null}

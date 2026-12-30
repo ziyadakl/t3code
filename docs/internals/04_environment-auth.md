@@ -32,6 +32,7 @@ model.
   sockets and Sharing & access rows stay stable (a browser's session read re-sends its cookie with
   the new expiry; the web app reads it on load and twice a day); trusted-device, T3 Connect, CLI, and desktop sessions never self-renew so
   revoking/unlinking cuts them off.
+  During a T3 Connect outage the host can [issue the next one itself](./06_t3-connect.md).
   The desktop app holds the host's local bootstrap secret and replaces an expiring or revoked local
   session automatically.
 - **WebSocket tickets and per-RPC authorization.** Bearer and DPoP clients mint short-lived tickets

@@ -47,6 +47,7 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as EnvironmentAuth from "./EnvironmentAuth.ts";
 import * as SessionStore from "./SessionStore.ts";
 import * as TrustedDevices from "./TrustedDevices.ts";
+import * as ConnectRenewal from "./ConnectRenewal.ts";
 import { traceAuthenticatedRelayRequest, traceRelayRequest } from "../cloud/traceRelayRequest.ts";
 import { deriveAuthClientMetadata } from "./utils.ts";
 import { checkRequestDpopProof } from "./dpop.ts";
@@ -129,10 +130,20 @@ export function failEnvironmentAuthInvalid(
   );
 }
 
-export function failEnvironmentInvalidRequest(reason: EnvironmentRequestInvalidReason) {
+export function failEnvironmentInvalidRequest(
+  reason: EnvironmentRequestInvalidReason,
+  detail?: string,
+) {
   return currentEnvironmentTraceId.pipe(
     Effect.flatMap((traceId) =>
-      Effect.fail(new EnvironmentRequestInvalidError({ code: "invalid_request", reason, traceId })),
+      Effect.fail(
+        new EnvironmentRequestInvalidError({
+          code: "invalid_request",
+          reason,
+          ...(detail === undefined ? {} : { detail }),
+          traceId,
+        }),
+      ),
     ),
   );
 }
@@ -305,6 +316,7 @@ export const layer = HttpApiBuilder.group(
     const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
     const sessions = yield* SessionStore.SessionStore;
     const trustedDevices = yield* TrustedDevices.TrustedDevices;
+    const connectRenewal = yield* ConnectRenewal.ConnectRenewal;
 
     return handlers
       .handle(
@@ -457,20 +469,6 @@ export const layer = HttpApiBuilder.group(
                   )
                 : undefined;
             yield* appendCredentialResponseHeaders;
-            if (args.payload.subject_token_type === AuthAccessTokenType) {
-              if (requestedScopes !== undefined) {
-                return yield* failEnvironmentInvalidRequest("invalid_scope");
-              }
-              if (!proof) {
-                yield* appendDpopChallengeHeader;
-                return yield* failEnvironmentAuthInvalid("invalid_credential");
-              }
-              return yield* serverAuth.renewAccessToken(
-                args.payload.subject_token,
-                proof.thumbprint,
-                proof.consume,
-              );
-            }
             const requestMetadata = deriveAuthClientMetadata({
               request,
               presented: {
@@ -481,6 +479,29 @@ export const layer = HttpApiBuilder.group(
                 ...(args.payload.client_os ? { os: args.payload.client_os } : {}),
               },
             });
+            if (args.payload.subject_token_type === AuthAccessTokenType) {
+              if (requestedScopes !== undefined) {
+                return yield* failEnvironmentInvalidRequest("invalid_scope");
+              }
+              if (!proof) {
+                yield* appendDpopChallengeHeader;
+                return yield* failEnvironmentAuthInvalid("invalid_credential");
+              }
+              if (args.payload.account_token !== undefined) {
+                return yield* connectRenewal.renew({
+                  accessToken: args.payload.subject_token,
+                  accountToken: args.payload.account_token,
+                  proofKeyThumbprint: proof.thumbprint,
+                  consumeProof: proof.consume,
+                  requestMetadata,
+                });
+              }
+              return yield* serverAuth.renewAccessToken(
+                args.payload.subject_token,
+                proof.thumbprint,
+                proof.consume,
+              );
+            }
             const binding = proof ? { proofKeyThumbprint: proof.thumbprint } : undefined;
             // An allow-listed Tailscale device pairs the app with any code, the
             // way the browser skips the pairing screen. The code is not read.
@@ -503,7 +524,18 @@ export const layer = HttpApiBuilder.group(
               requestedScopes,
               requestMetadata,
               proof
-                ? { proofKeyThumbprint: proof.thumbprint, consumeProof: proof.consume }
+                ? {
+                    proofKeyThumbprint: proof.thumbprint,
+                    consumeProof: proof.consume,
+                    ...(args.payload.account_session === undefined
+                      ? {}
+                      : {
+                          connectApproval: {
+                            approvedAt: yield* Clock.currentTimeMillis,
+                            signInId: args.payload.account_session,
+                          },
+                        }),
+                  }
                 : undefined,
             );
           },

@@ -137,6 +137,22 @@ const messageEvents = (input: {
   readonly message: ImportedHistory.ImportedHistoryMessage;
 }) => ImportedHistory.importedMessageEvents({ prefix: IMPORT_EVENT_PREFIX, ...input });
 
+const importedContextUsage = (thread: AgentSessionScanner.AgentSessionThread) =>
+  thread.contextTokens === null ? null : { usedTokens: thread.contextTokens };
+
+const providerThreadEvent = (
+  threadId: ThreadId,
+  payload: OrchestrationV2ProviderThread,
+): OrchestrationV2DomainEvent => ({
+  id: EventId.make(`${IMPORT_EVENT_PREFIX}:provider-thread:${payload.id}`),
+  type: "provider-thread.updated",
+  threadId,
+  driver: payload.driver,
+  providerInstanceId: payload.providerInstanceId,
+  occurredAt: payload.updatedAt,
+  payload,
+});
+
 function historyTruncatedEvent(input: {
   readonly threadId: ThreadId;
   readonly at: DateTime.Utc;
@@ -316,6 +332,32 @@ const make = Effect.gen(function* () {
             records: untouched.value,
             append: true,
           });
+          // Turns run here measure the context themselves, so only an untouched import takes the
+          // transcript's. Read after the sync, which can rewrite the provider thread's run range.
+          const { providerThreads } = yield* orchestrator.getThreadRecords(threadId, [
+            "providerThreads",
+          ]);
+          const contextUsage = providerThreads
+            .filter(
+              (providerThread) =>
+                providerThread.id === lockedThread.activeProviderThreadId &&
+                (providerThread.contextUsage?.usedTokens ?? null) !== thread.contextTokens,
+            )
+            .map((providerThread) =>
+              providerThreadEvent(threadId, {
+                ...providerThread,
+                contextUsage: importedContextUsage(thread),
+                updatedAt: dateTime(thread.updatedAt),
+              }),
+            );
+          if (contextUsage.length > 0) {
+            // Import event ids name a slot, and a slot's later revisions need their own.
+            yield* eventSink.write({
+              events: yield* Effect.forEach(contextUsage, (event) =>
+                Effect.map(idAllocator.allocate.event({ threadId }), (id) => ({ ...event, id })),
+              ),
+            });
+          }
           yield* persistRuntime;
           yield* runtimes.recordImportedTranscript({ threadId, source });
           return "updated" as const;
@@ -387,6 +429,7 @@ const make = Effect.gen(function* () {
       lastRunOrdinal: turnCount === 0 ? null : turnCount,
       handoffIds: [],
       forkedFrom: null,
+      contextUsage: importedContextUsage(thread),
       pendingBackgroundTasks: [],
       createdAt,
       updatedAt,
@@ -419,15 +462,7 @@ const make = Effect.gen(function* () {
         providerThreadId,
         existing: { messageRunIds: new Map(), providerTurns: [] },
       }),
-      {
-        id: EventId.make(`${IMPORT_EVENT_PREFIX}:provider-thread:${providerThreadId}`),
-        type: "provider-thread.updated",
-        threadId,
-        driver,
-        providerInstanceId: thread.providerInstanceId,
-        occurredAt: updatedAt,
-        payload: providerThread,
-      },
+      providerThreadEvent(threadId, providerThread),
     ];
     const ownership =
       input.skipIfNativeOwned === true ? { unlessNativeThreadOwned: providerThread } : {};
