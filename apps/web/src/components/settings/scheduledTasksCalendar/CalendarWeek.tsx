@@ -32,7 +32,8 @@ import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
 
-import { toDateTimeLocalValue, weekdayShortLabel } from "../scheduledTasksSettings.logic";
+import { weekdayShortLabel } from "../scheduledTasksSettings.logic";
+import { toDateTimeLocalValue } from "@t3tools/client-runtime/scheduled-task-time-zone";
 import {
   type CalendarQuickEdit,
   type CalendarTask,

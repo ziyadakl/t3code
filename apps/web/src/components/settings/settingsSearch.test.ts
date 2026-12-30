@@ -239,6 +239,7 @@ describe("searchSettings", () => {
           canManageLocalBackend: false,
           isWslSettingsRowVisible: false,
           hasThreadAutoSettlement: false,
+          hasThreadAutoArchive: false,
           hiddenSettingsVisible,
         }),
       ).map((item) => item.id);

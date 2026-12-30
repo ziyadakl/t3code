@@ -413,7 +413,7 @@ const fakeTailscale = (
         fails
           ? Effect.succeed(false)
           : Effect.sync(() => {
-              holders.set(port, [{ ours: true }]);
+              holders.set(port, [{ ours: true, host }]);
               return calls.push(`serve ${port} -> ${host}:${port}`) > 0;
             }),
       unserve: (port: number) =>
@@ -569,7 +569,7 @@ it.effect("on start removes only the routes it left behind that still reach thei
       Effect.provide(NodeServices.layer),
     );
     const fake = fakeTailscale("box.tail1.ts.net", false, { unreadable: [41004] });
-    fake.holders.set(41001, [{ ours: true }]);
+    fake.holders.set(41001, [{ ours: true, host: "127.0.0.1" }]);
     fake.holders.set(41002, [{ ours: false, loopback: { host: "127.0.0.1", port: 5173 } }]);
     yield* startService({ tailscale: fake.tailscale, publishedRoutesPath });
     expect(fake.calls).toEqual(["off 41001"]);

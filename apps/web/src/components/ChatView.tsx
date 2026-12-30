@@ -3111,7 +3111,7 @@ export default function ChatView(props: ChatViewProps) {
     usage: activeThreadLiveTokenUsage,
     contextWindow: activeContextWindow,
     next:
-      freshSessionPending || pendingHandoff !== null
+      freshSessionPending || hasPendingHandoff
         ? null
         : { instanceId: activeProviderInstanceId, model: activeUsageModel },
   });

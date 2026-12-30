@@ -327,6 +327,8 @@ const seedRollbackHistory = Effect.gen(function* () {
         ThreadCommandExecutor.layer,
         IdAllocator.layer,
         Layer.mock(CheckpointService.CheckpointServiceV2)({
+          repositoryScopesIfReadable: () => Effect.succeed([]),
+          validateRestore: () => Effect.void,
           restore: ({ targets }) =>
             Effect.sync(() => {
               restored.push(
@@ -534,6 +536,8 @@ it.effect(
       Layer.provide(
         Layer.mergeAll(
           Layer.mock(CheckpointService.CheckpointServiceV2)({
+            repositoryScopesIfReadable: () => Effect.succeed([]),
+            validateRestore: () => Effect.void,
             restore: () => Effect.void,
             discardRepositorySnapshots: () => Effect.void,
             deleteStaleRefs: ({ scope, checkpoints }) =>
