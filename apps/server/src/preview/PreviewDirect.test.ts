@@ -37,6 +37,7 @@ import {
   buildReactPageFixture,
   reactPageHtml,
   removeReactPageFixture,
+  TILE_DIV_COLUMN,
   TILE_DIV_LINE,
 } from "../testUtils/reactPageFixture.ts";
 
@@ -1134,7 +1135,11 @@ it.live("names the React components and source line of a pick in a development b
       selector: "section.tiles > div:nth-of-type(1)",
       theme: "dark",
       components: ["ClosedVolumeTile", "TileGrid", "TrackerPage"],
-      source: { file: `${fixture.root}/app/tracker/Tile.tsx`, line: TILE_DIV_LINE, column: 5 },
+      source: {
+        file: `${fixture.root}/app/tracker/Tile.tsx`,
+        line: TILE_DIV_LINE,
+        column: TILE_DIV_COLUMN,
+      },
     });
   }),
 );

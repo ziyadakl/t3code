@@ -59,6 +59,8 @@ createRoot(document.getElementById("root")).render(
 
 /** Where the first tile's `<div>` is written in Tile.tsx. */
 export const TILE_DIV_LINE = 6;
+/** Its column as React's development JSX reports it: Rolldown counts columns from 0. */
+export const TILE_DIV_COLUMN = 4;
 
 export interface ReactPageFixture {
   readonly mode: "development" | "production";

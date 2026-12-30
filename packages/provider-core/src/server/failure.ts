@@ -198,7 +198,16 @@ function curatedCauseMessages(cause: unknown): {
         case "ClaudeAgentSdkQueryRunnerError": {
           // Claude's own error (exit code and stderr) says what went wrong;
           // boundedText redacts credentials before it leaves the server.
-          const detail = stringField((cause as Record<string, unknown>).cause, "message");
+          const inner = (cause as Record<string, unknown>).cause;
+          // A launch quota refusal is a usage limit, with its reset time: its own case reads it.
+          if (
+            typeof inner === "object" &&
+            inner !== null &&
+            (inner as Record<string, unknown>)._tag === "ClaudeCodeLaunchQuotaError"
+          ) {
+            break;
+          }
+          const detail = stringField(inner, "message");
           if (detail !== undefined && detail.trim() !== "") {
             return { known: detail, category: categoryMessage() };
           }

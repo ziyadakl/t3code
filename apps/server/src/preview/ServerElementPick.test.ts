@@ -14,6 +14,7 @@ import {
   buildReactPageFixture,
   reactPageHtml,
   removeReactPageFixture,
+  TILE_DIV_COLUMN,
   TILE_DIV_LINE,
   type ReactPageFixture,
 } from "../testUtils/reactPageFixture.ts";
@@ -289,7 +290,7 @@ describe("streamed tab element pick in a React app", () => {
     expect(pick.source).toEqual({
       file: `${fixture.root}/app/tracker/Tile.tsx`,
       line: TILE_DIV_LINE,
-      column: 5,
+      column: TILE_DIV_COLUMN,
     });
     expect(pick.theme).toBe("dark");
     expect(pick.selector).toBe("section.tiles > div:nth-of-type(1)");

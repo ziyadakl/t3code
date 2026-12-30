@@ -3716,6 +3716,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       // Groups kept to Snoozed take no new thread, and still take one put there by hand.
       yield* settings.updateSettings({ threadGroupsSnoozedOnly: true });
       assert.isNull(yield* createdGroup("lifecycle-snoozed-only-create"));
+      const workerSnoozedOnly = yield* launchWorker("lifecycle-worker-snoozed-only");
+      assert.isNull(workerSnoozedOnly.thread.group ?? null);
       yield* orchestrator.dispatch({
         type: "thread.group.set",
         commandId: CommandId.make("lifecycle-snoozed-only-set"),
