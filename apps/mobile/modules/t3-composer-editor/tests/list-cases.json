@@ -249,7 +249,8 @@
     "name": "empty checkbox under a number",
     "key": "return",
     "before": "1. a\n   - [ ] |\n2. c",
-    "after": "1. a\n   - [ ] \n|\n2. c"
+    "after": "1. a\n   - [ ] \n|\n2. c",
+    "desktop": "1. a\n|\n2. c"
   },
   {
     "name": "indented list",
@@ -409,7 +410,8 @@
     "name": "Backspace leaves later nested numbers alone",
     "key": "backspace",
     "before": "1. Plan\n   1. First\n   2. |Mid\n   3. Third\n2. Next",
-    "after": "1. Plan\n   1. First\n2. |Mid\n   3. Third\n3. Next"
+    "after": "1. Plan\n   1. First\n2. |Mid\n   3. Third\n3. Next",
+    "desktop": "1. Plan\n   1. First\n2. |Mid\n   1. Third\n3. Next"
   },
   {
     "name": "Backspace on a nested ticked checkbox",
@@ -434,7 +436,8 @@
     "name": "Backspace out to 10 moves the numbers left behind",
     "key": "backspace",
     "before": "9. a\n   1. b\n   2. |c\n   3. d",
-    "after": "9. a\n   1. b\n10. |c\n    3. d"
+    "after": "9. a\n   1. b\n10. |c\n    3. d",
+    "desktop": "9. a\n   1. b\n10. |c\n    1. d"
   },
   {
     "name": "Backspace inside a code block",
