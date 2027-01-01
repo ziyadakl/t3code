@@ -25,6 +25,7 @@ import {
   composerSuggestionOptionId,
   type ComposerCommandItem,
 } from "./ComposerCommandMenu";
+import { createComposerMenuHighlight, useComposerMenuActiveItemId } from "./composerMenuHighlight";
 import { searchSlashCommandItems } from "./composerSlashCommandSearch";
 
 type MenuPlacement = { side: "above" | "below"; maxHeight: number };
@@ -54,7 +55,7 @@ export function useNoteSkillMenu({
   const gt = useGT();
   const [cursor, setCursor] = useState<number | null>(null);
   const [dismissedStart, setDismissedStart] = useState<number | null>(null);
-  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const [highlight] = useState(createComposerMenuHighlight);
 
   const trigger = noteSkills && cursor !== null ? detectComposerTrigger(text, cursor) : null;
   const slashTrigger =
@@ -77,7 +78,10 @@ export function useNoteSkillMenu({
         )
       : [];
   const open = slashTrigger !== null && items.length > 0;
-  const activeItem = items.find((item) => item.id === highlightedId) ?? items[0] ?? null;
+  // A new search starts back at the first row, as in the composer's own list.
+  const searchKey = slashTrigger ? `${slashTrigger.rangeStart}:${slashTrigger.query}` : null;
+  const activeItemId = useComposerMenuActiveItemId(highlight, items, searchKey);
+  const activeItem = items.find((item) => item.id === activeItemId) ?? null;
 
   const syncCursor = (input: HTMLTextAreaElement) => {
     setCursor(input.selectionStart === input.selectionEnd ? input.selectionStart : null);
@@ -100,7 +104,7 @@ export function useNoteSkillMenu({
     input.value = next.text;
     input.setSelectionRange(next.cursor, next.cursor);
     setCursor(next.cursor);
-    setHighlightedId(null);
+    highlight.clear();
     onTextChange(next.text);
   };
 
@@ -112,7 +116,10 @@ export function useNoteSkillMenu({
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       const step = event.key === "ArrowDown" ? 1 : -1;
       const index = items.indexOf(activeItem);
-      setHighlightedId(items[(index + step + items.length) % items.length]!.id);
+      highlight.setState({
+        highlightedItemId: items[(index + step + items.length) % items.length]!.id,
+        highlightedSearchKey: searchKey,
+      });
     } else if ((event.key === "Enter" && !event.shiftKey) || event.key === "Tab") {
       select(activeItem);
     } else if (event.key === "Escape") {
@@ -147,8 +154,8 @@ export function useNoteSkillMenu({
           isLoading={false}
           triggerKind="skill"
           detached
-          activeItemId={activeItem?.id ?? null}
-          onHighlightedItemChange={setHighlightedId}
+          highlight={highlight}
+          searchKey={searchKey}
           onSelect={select}
           composerFormRef={NO_COMPOSER_FORM}
           onDismiss={KEEP_OPEN_ON_OUTSIDE_POINTER}

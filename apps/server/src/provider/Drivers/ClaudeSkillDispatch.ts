@@ -11,7 +11,7 @@ import {
   collectAssistantCitations,
   userTextOfExpandedCitations,
 } from "@t3tools/shared/assistantCitations";
-import { SKILL_MENTION_PATTERN, SKILL_NAME_SOURCE } from "@t3tools/shared/composerInlineTokens";
+import { matchSkillMentions, SKILL_NAME_SOURCE } from "@t3tools/shared/composerInlineTokens";
 
 /**
  * A typed `/name`, with the same name characters as a `$name` chip.
@@ -27,9 +27,8 @@ const TYPED_SLASH_PATTERN = new RegExp(`(^|\\s)\\/(${SKILL_NAME_SOURCE})[.,;?!]*
  */
 export function hasClaudeSkillMention(text: string): boolean {
   return (
-    [SKILL_MENTION_PATTERN, TYPED_SLASH_PATTERN].some(
-      (pattern) => !text.matchAll(pattern).next().done,
-    ) ||
+    matchSkillMentions(text).length > 0 ||
+    !text.matchAll(TYPED_SLASH_PATTERN).next().done ||
     collectAssistantCitations(text).some(
       ({ citation }) => !(citation.comment ?? "").matchAll(TYPED_SLASH_PATTERN).next().done,
     )
@@ -67,18 +66,33 @@ export function planClaudeSkillDispatch(
   /** Mentions before this offset, such as inline handoff history, stay plain text. */
   mentionsFrom = 0,
 ): ClaudeSkillDispatch | undefined {
-  // `$name` uses the composer's own pattern, so a rendered chip and a
-  // dispatched skill are always the same set; a typed `/name` joins them.
-  const typedMentions = [SKILL_MENTION_PATTERN, TYPED_SLASH_PATTERN]
-    .flatMap((pattern) => [...prompt.matchAll(pattern)])
-    .flatMap((match) => {
-      const name = match[2] ?? "";
+  // `$name` uses the composer's own matcher, so a rendered chip and a dispatched skill are
+  // always the same set (a `$name` in Markdown code is a variable); a typed `/name` joins them.
+  const chipMentions = matchSkillMentions(prompt.slice(mentionsFrom)).flatMap(
+    ({ name, start, end }) => {
       const skill = skills.get(name);
-      const start = (match.index ?? 0) + (match[1]?.length ?? 0);
-      if (!skill || start < mentionsFrom) return [];
-      const end = (match.index ?? 0) + match[0].length;
-      return [{ name, skill, start, end, text: `/${name}`, noteArgs: undefined }];
-    });
+      return skill
+        ? [
+            {
+              name,
+              skill,
+              start: start + mentionsFrom,
+              end: end + mentionsFrom,
+              text: `/${name}`,
+              noteArgs: undefined,
+            },
+          ]
+        : [];
+    },
+  );
+  const typedMentions = [...prompt.matchAll(TYPED_SLASH_PATTERN)].flatMap((match) => {
+    const name = match[2] ?? "";
+    const skill = skills.get(name);
+    const start = (match.index ?? 0) + (match[1]?.length ?? 0);
+    if (!skill || start < mentionsFrom) return [];
+    const end = (match.index ?? 0) + match[0].length;
+    return [{ name, skill, start, end, text: `/${name}`, noteArgs: undefined }];
+  });
   // A note's link stays verbatim: it is the quote, and its text is not a typed `/name`.
   const noteMentions = collectAssistantCitations(prompt).flatMap(({ citation, start, end }) => {
     const comment = citation.comment ?? "";
@@ -93,7 +107,7 @@ export function planClaudeSkillDispatch(
     const { name, skill, args } = mention;
     return [{ name, skill, start, end, text: prompt.slice(start, end), noteArgs: args }];
   });
-  const mentions = [...typedMentions, ...noteMentions].sort(
+  const mentions = [...chipMentions, ...typedMentions, ...noteMentions].sort(
     (left, right) => left.start - right.start,
   );
   const last = mentions.at(-1);

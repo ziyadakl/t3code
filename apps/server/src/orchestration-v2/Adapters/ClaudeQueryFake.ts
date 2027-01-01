@@ -530,6 +530,7 @@ export interface FakeClaudeQueryOptions {
   readonly onForkSession?: ClaudeAdapter.ClaudeAgentSdkQueryRunnerShape["forkSession"];
   readonly hasListeningServer?: ClaudeAdapter.ClaudeAgentSdkQuerySession["hasListeningServer"];
   readonly contextUsage?: ClaudeAdapter.ClaudeAgentSdkQuerySession["contextUsage"];
+  readonly usesOAuthToken?: ClaudeAdapter.ClaudeAgentSdkQuerySession["usesOAuthToken"];
   readonly mcp?: Partial<
     Pick<
       ClaudeAdapter.ClaudeAgentSdkQuerySession,
@@ -968,6 +969,7 @@ export const makeFakeClaudeQueryRunner = Effect.fn("ClaudeQueryFake.make")(funct
         ...(options.rewindPointRecovery === undefined || processIndex > 0
           ? {}
           : { rewindPointRecovery: options.rewindPointRecovery }),
+        ...(options.usesOAuthToken && { usesOAuthToken: options.usesOAuthToken }),
         ...(options.mcp?.unavailableMcpServers === undefined
           ? {}
           : { unavailableMcpServers: options.mcp.unavailableMcpServers }),

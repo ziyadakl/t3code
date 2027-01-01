@@ -97,6 +97,7 @@ function SidebarRowQuickActions(props: {
       ) : null}
       {actions.includes("snooze") ? (
         <SnoozeMenuButton
+          prepare
           open={props.snoozeMenuOpen}
           onOpenChange={props.onSnoozeMenuOpenChange}
           onSnooze={props.onSnooze}

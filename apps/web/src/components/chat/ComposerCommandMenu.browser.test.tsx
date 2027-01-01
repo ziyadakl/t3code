@@ -5,12 +5,14 @@ import { page } from "vite-plus/test/browser";
 import "~/index.css";
 import { render } from "../../../test/render";
 import { ComposerCommandMenu, type ComposerCommandItem } from "./ComposerCommandMenu";
+import { createComposerMenuHighlight } from "./composerMenuHighlight";
 
 const UNAVAILABLE = "Pull requests are not available for this project.";
 
 function Composer() {
   const composerFormRef = useRef<HTMLFormElement>(null);
   const [open, setOpen] = useState(true);
+  const [highlight] = useState(createComposerMenuHighlight);
   return (
     <div>
       <button type="button">Conversation</button>
@@ -26,8 +28,8 @@ function Composer() {
           isLoading={false}
           triggerKind="pull-request"
           emptyStateText={UNAVAILABLE}
-          activeItemId={null}
-          onHighlightedItemChange={() => {}}
+          highlight={highlight}
+          searchKey="#"
           onSelect={() => {}}
           onDismiss={() => setOpen(false)}
         />
@@ -59,6 +61,11 @@ const items: ComposerCommandItem[] = Array.from({ length: 30 }, (_, index) => ({
 
 function Menu(props: { activeItemId: string | null; loading?: boolean }) {
   const composerFormRef = useRef<HTMLFormElement>(null);
+  const [highlight] = useState(() => {
+    const store = createComposerMenuHighlight();
+    store.setState({ highlightedItemId: props.activeItemId, highlightedSearchKey: "/" });
+    return store;
+  });
   return (
     <div className="w-80">
       {/* The composer editor holds focus, as in the app: a menu that mounts while focus is elsewhere keeps its tooltip closed. */}
@@ -70,8 +77,8 @@ function Menu(props: { activeItemId: string | null; loading?: boolean }) {
         resolvedTheme="light"
         isLoading={props.loading ?? false}
         triggerKind="slash-command"
-        activeItemId={props.activeItemId}
-        onHighlightedItemChange={() => {}}
+        highlight={highlight}
+        searchKey="/"
         onSelect={() => {}}
         onDismiss={() => {}}
       />
