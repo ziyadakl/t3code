@@ -51,6 +51,7 @@ import { getClientSettings } from "~/hooks/useSettings";
 import { textDirection } from "~/textDirection";
 import {
   previewNavStatus,
+  readThreadPreviewState,
   rememberPreviewUrl,
   updatePreviewServerSnapshot,
   useThreadPreviewState,
@@ -82,7 +83,16 @@ import { randomUUID } from "~/lib/utils";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { PreviewAnnotationSpeech } from "./PreviewAnnotationSpeech";
 import { PreviewFastViewNotice, PreviewFastViewToggle } from "./fastView/PreviewFastViewControls";
+import { PreviewFastViewStage } from "./fastView/PreviewFastViewStage";
+import {
+  DESKTOP_VIEW_WIDTH,
+  desktopViewport,
+  setDesktopView,
+  useDesktopView,
+} from "./fastView/previewDesktopView";
 import { usePreviewFastView } from "./fastView/usePreviewFastView";
+import { openPreviewWindow } from "./separateWindow/openPreviewWindow";
+import { PreviewWindowActions } from "./separateWindow/PreviewWindowActions";
 import { previewBridge } from "./previewBridge";
 import { subscribePreviewAction } from "./previewActionBus";
 import { isHiddenFromPanel } from "./agentOpenedPreviews";
@@ -150,6 +160,12 @@ type SavedCaptureArtifact = Pick<
 > &
   Pick<SavedBrowserRecording, "blob">;
 
+/** Set when this view fills its own browser window instead of the chat's right panel. */
+export interface PreviewSeparateWindow {
+  readonly initialUrl: string | null;
+  readonly onPopup: (tabId: string) => void;
+}
+
 interface Props {
   threadRef: ScopedThreadRef;
   tabId?: string | null;
@@ -159,6 +175,7 @@ interface Props {
     annotation: PreviewAnnotationPayload,
     image: ComposerImageAttachment | null,
   ) => void;
+  separateWindow?: PreviewSeparateWindow | undefined;
 }
 
 const localApi = typeof window === "undefined" ? null : ensureLocalApi();
@@ -211,6 +228,7 @@ export function PreviewView({
   configuredUrls,
   visible,
   onSendAnnotation,
+  separateWindow,
 }: Props) {
   const gt = useGT();
   const messages = useMessages();
@@ -303,6 +321,11 @@ export function PreviewView({
     tabUrl,
     enabled: canOpenFastView,
     baseUrl: environmentHttpBaseUrl,
+    initialUrl: separateWindow?.initialUrl,
+    isTabOpen: () =>
+      tabId !== null &&
+      readThreadPreviewState(threadRef).sessions[tabId] !== undefined &&
+      !readThreadPreviewState(threadRef).closingTabIds.has(tabId),
     onFollow: followFastView,
   });
   const fastShowing = fastView.showing;
@@ -583,6 +606,42 @@ export function PreviewView({
         zoomFactor: isServerTab ? serverZoomFactor : layoutZoomFactor,
       }),
     ).catch(() => undefined);
+  };
+
+  const fastDesktopView = useDesktopView(runtimeTabId) && viewport._tag === "fill";
+  const desktopView = fastShowing
+    ? fastDesktopView
+    : viewport._tag !== "fill" && viewport.width === DESKTOP_VIEW_WIDTH;
+  const commitViewport = (setting: typeof viewport) => {
+    if (!runtimeTabId || !tabId) return;
+    void commitBrowserViewportChange({ threadRef, tabId, runtimeTabId }, setting).catch(
+      () => undefined,
+    );
+  };
+  const handleToggleDesktopView = () => {
+    if (!runtimeTabId) return;
+    if (!fastShowing) {
+      const box = serverSurfaceBoxRef.current?.getBoundingClientRect() ?? null;
+      commitViewport(desktopView ? FILL_PREVIEW_VIEWPORT : desktopViewport(box));
+      return;
+    }
+    setDesktopView(runtimeTabId, !desktopView);
+    if (viewport._tag !== "fill") commitViewport(FILL_PREVIEW_VIEWPORT);
+  };
+
+  const handleOpenWindow = () => {
+    if (!runtimeTabId || !tabId) return;
+    if (!openPreviewWindow(threadRef, tabId, url)) {
+      toastManager.add({
+        type: "error",
+        title: gt`Your browser blocked the window`,
+        description: gt`Allow pop-ups for this site, then try again.`,
+      });
+      return;
+    }
+    // The size chosen for the narrow panel would shrink the page in its own window.
+    if (viewport._tag !== "fill") commitViewport(FILL_PREVIEW_VIEWPORT);
+    useRightPanelStore.getState().close(threadRef);
   };
 
   const handleBack = () => {
@@ -1154,7 +1213,9 @@ export function PreviewView({
         captureDisabled={recordingRuntimeTabId === null && pageUnavailable}
         recording={recordingRuntimeTabId !== null}
         onPictureInPicture={
-          tabId && (isServerTab || previewBridge) ? handlePictureInPicture : undefined
+          tabId && !separateWindow && (isServerTab || previewBridge)
+            ? handlePictureInPicture
+            : undefined
         }
         pictureInPictureDisabled={pageUnavailable}
         onPickElement={
@@ -1210,7 +1271,18 @@ export function PreviewView({
             ) : null}
           </>
         }
-        commentsAction={<PreviewCommentsButton threadRef={threadRef} />}
+        commentsAction={
+          <>
+            {isServerTab && !isElectron && !showEmptyState ? (
+              <PreviewWindowActions
+                desktopView={desktopView}
+                onToggleDesktopView={handleToggleDesktopView}
+                onOpenWindow={separateWindow ? undefined : handleOpenWindow}
+              />
+            ) : null}
+            <PreviewCommentsButton threadRef={threadRef} />
+          </>
+        }
         trailingActions={
           moreMenuActions ? (
             <PreviewMoreMenu
@@ -1293,7 +1365,11 @@ export function PreviewView({
                 onControl={(control) =>
                   setServerControlledTabId(control?.controller === "you" ? runtimeTabId : null)
                 }
-                onPopup={(popupTabId) => showPreviewPopup(threadRef, popupTabId, "panel")}
+                onPopup={(popupTabId) =>
+                  separateWindow
+                    ? separateWindow.onPopup(popupTabId)
+                    : showPreviewPopup(threadRef, popupTabId, "panel")
+                }
                 onElementPick={serverPick.onPick}
                 // Stays connected under the empty state so a URL picked there reaches the page.
                 className="absolute inset-0 h-full w-full"
@@ -1301,10 +1377,15 @@ export function PreviewView({
               {fastShowing ? null : serverPick.overlay}
             </div>
             {fastView.frame && !showEmptyState && !isUnreachable ? (
-              <div ref={fastBoxRef} className="absolute inset-0 z-30 bg-background">
-                {fastView.frame}
+              <PreviewFastViewStage
+                boxRef={fastBoxRef}
+                top={viewport._tag !== "fill" ? BROWSER_DEVICE_TOOLBAR_HEIGHT : 0}
+                viewport={viewport}
+                desktopView={fastDesktopView}
+                frame={fastView.frame}
+              >
                 {fastShowing ? serverPick.overlay : null}
-              </div>
+              </PreviewFastViewStage>
             ) : null}
           </>
         ) : runtimeTabId && snapshot && !showEmptyState ? (

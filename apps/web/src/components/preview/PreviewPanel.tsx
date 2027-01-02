@@ -8,7 +8,7 @@ import { usePreviewAvailable } from "~/browser/previewRuntime";
 import { useEnvironmentScope } from "~/state/session";
 
 import { PreviewPanelShell, type PreviewPanelMode } from "./PreviewPanelShell";
-import { PreviewView } from "./PreviewView";
+import { PreviewView, type PreviewSeparateWindow } from "./PreviewView";
 
 interface Props {
   mode: PreviewPanelMode;
@@ -20,6 +20,7 @@ interface Props {
     annotation: PreviewAnnotationPayload,
     image: ComposerImageAttachment | null,
   ) => void;
+  separateWindow?: PreviewSeparateWindow | undefined;
 }
 
 export function PreviewPanel({
@@ -29,6 +30,7 @@ export function PreviewPanel({
   configuredUrls,
   visible,
   onSendAnnotation,
+  separateWindow,
 }: Props) {
   const available = usePreviewAvailable(threadRef.environmentId);
   const gt = useGT();
@@ -54,6 +56,7 @@ export function PreviewPanel({
         {...(tabId !== undefined ? { tabId } : {})}
         configuredUrls={configuredUrls}
         visible={visible}
+        separateWindow={separateWindow}
         {...(onSendAnnotation ? { onSendAnnotation } : {})}
       />
     </PreviewPanelShell>

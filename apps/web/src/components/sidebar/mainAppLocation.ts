@@ -1,6 +1,7 @@
 import { useNavigate, useRouter, type AnyRouter } from "@tanstack/react-router";
 
 import { GUEST_PAGE_PATH } from "../../guestPage";
+import { isPreviewWindowPage } from "../preview/separateWindow/openPreviewWindow";
 import { withoutAssistantCitationHash } from "../../lib/assistantCitationNavigation";
 import { resolveThreadRouteTarget, type ThreadRouteTarget } from "../../threadRoutes";
 
@@ -33,7 +34,7 @@ const SHELL_LESS_PATHS = new Set([
 ]);
 
 export function isShellLessPage(pathname: string) {
-  return SHELL_LESS_PATHS.has(pathname);
+  return SHELL_LESS_PATHS.has(pathname) || isPreviewWindowPage(pathname);
 }
 
 const isImporterPage = (pathname: string) => /^\/welcome\/?$/.test(pathname);

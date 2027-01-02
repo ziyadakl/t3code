@@ -3,10 +3,7 @@ import type {
   PreviewElementPickResult,
 } from "@t3tools/client-runtime/preview/server-browser-stream";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import {
-  PREVIEW_DIRECT_PING_PATH,
-  type PreviewDirectUnavailableReason,
-} from "@t3tools/contracts/preview";
+import type { PreviewDirectUnavailableReason } from "@t3tools/contracts/preview";
 import * as Redacted from "effect/Redacted";
 import { useGT } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -14,18 +11,23 @@ import { create } from "zustand";
 
 import { previewEnvironment } from "~/state/preview";
 import { useAtomCommand } from "~/state/use-atom-command";
+import { FastViewFrame } from "./FastViewFrame";
+import {
+  KEEPALIVE_MS,
+  patchFastViewSession,
+  pingListener,
+  readFastViewSession,
+  restartFastView,
+  useFastViewSession,
+} from "./fastViewSessions";
 import {
   acceptFastViewMessage,
   fastViewBlockedByMixedContent,
   fastViewEnterUrl,
   fastViewTarget,
-  type FastViewLocation,
   type FastViewTarget,
 } from "./previewFastView.logic";
 
-const PING_TIMEOUT_MS = 3_000;
-// Well inside the listener's idle window: a page left open sends no requests of its own.
-const KEEPALIVE_MS = 3 * 60_000;
 const KEEPALIVE_RETRY_MS = 5_000;
 // Measured from the frame's load event; the bootstrap reports by DOMContentLoaded.
 const REPORT_TIMEOUT_MS = 5_000;
@@ -37,27 +39,19 @@ type FallbackReason =
   | "unreachable"
   | "no-report";
 
-type FastResult =
-  | { readonly _tag: "ready"; readonly origin: string; readonly src: string }
-  | { readonly _tag: "fallback"; readonly reason: FallbackReason };
-/** `key` names the tab, port and attempt the result belongs to. */
-type FastState = FastResult & { readonly key: string };
-
-/** Whether this browser reaches the listener at `origin`; the ping also keeps it from going idle. */
-const pingListener = (origin: string, signal: AbortSignal) =>
-  fetch(`${origin}${PREVIEW_DIRECT_PING_PATH}`, {
-    credentials: "omit",
-    cache: "no-store",
-    signal: AbortSignal.any([signal, AbortSignal.timeout(PING_TIMEOUT_MS)]),
-  }).then(
-    (response) => response.ok,
-    () => false,
-  );
+/** `key` names the tab, port and attempt that could not show the page. */
+interface Fallback {
+  readonly key: string;
+  readonly reason: FallbackReason;
+}
 
 /** Tabs a viewer switched to video. A per-viewer choice: another device may still get fast. */
 const useFastViewModeStore = create<{ readonly videoTabIds: Readonly<Record<string, true>> }>(
   () => ({ videoTabIds: {} }),
 );
+
+const isVideoChosen = (runtimeTabId: string) =>
+  useFastViewModeStore.getState().videoTabIds[runtimeTabId] === true;
 
 const setVideoChosen = (runtimeTabId: string, video: boolean) =>
   useFastViewModeStore.setState(({ videoTabIds }) => {
@@ -76,10 +70,14 @@ export function usePreviewFastView(input: {
   readonly runtimeTabId: string | null;
   /** The server tab's URL. */
   readonly tabUrl: string;
+  /** Whether the tab is still open, so its page may keep running off screen. */
+  readonly isTabOpen: () => boolean;
   /** Whether this viewer may open a listener (`terminal:operate`). */
   readonly enabled: boolean;
   /** The environment HTTP base URL this client is connected through. */
   readonly baseUrl: string | null;
+  /** The page to enter on before this view has shown one, when it is not the server tab's. */
+  readonly initialUrl?: string | null | undefined;
   /** Navigates the server tab; called once per new URL the framed page reports. */
   readonly onFollow: (url: string) => void;
 }) {
@@ -90,27 +88,25 @@ export function usePreviewFastView(input: {
     runtimeTabId ? state.videoTabIds[runtimeTabId] === true : false,
   );
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
-  const lastLocationRef = useRef<{ readonly tabId: string; readonly url: string } | null>(null);
   const followedRef = useRef<string | null>(null);
   // The frame's picker answers without ids; this is the one pick it was asked for.
   const pickRef = useRef<{
     readonly id: string;
     readonly answer: (result: PreviewElementPickResult) => void;
   } | null>(null);
-  const [generation, setGeneration] = useState(0);
+  const {
+    generation,
+    ready: opened,
+    loadedKey,
+    reloadedKey,
+    reported,
+  } = useFastViewSession(runtimeTabId);
   // An address-bar jump to another port, until the server tab arrives there.
   const [request, setRequest] = useState<{
     readonly tabId: string;
     readonly target: FastViewTarget;
   } | null>(null);
-  const [state, setState] = useState<FastState | null>(null);
-  const [loadedKey, setLoadedKey] = useState<string | null>(null);
-  // The attempt whose frame was asked to reload in place.
-  const [reloadedKey, setReloadedKey] = useState<string | null>(null);
-  const [reported, setReported] = useState<{
-    readonly key: string;
-    readonly location: FastViewLocation;
-  } | null>(null);
+  const [fallback, setFallback] = useState<Fallback | null>(null);
 
   const tabTarget = fastViewTarget(tabUrl);
   const pending = request?.tabId === runtimeTabId ? request : null;
@@ -120,55 +116,60 @@ export function usePreviewFastView(input: {
   const available = enabled && runtimeTabId !== null && baseUrl !== null && port !== null;
   const wanted = available && !videoChosen;
   const key = `${runtimeTabId}|${port}|${generation}`;
-  const current = state?.key === key ? state : null;
-  const ready = wanted && current?._tag === "ready" ? current : null;
+  const ready = wanted && opened?.key === key ? opened : null;
   const location = reported?.key === key ? reported.location : null;
 
   // Reloads and switches keep the page the user reached, not the one the tab opened on.
   const entryPath = useEffectEvent(() => {
-    const last = lastLocationRef.current;
-    const lastTarget = last?.tabId === runtimeTabId ? fastViewTarget(last.url) : null;
+    const lastUrl =
+      (runtimeTabId ? readFastViewSession(runtimeTabId).lastUrl : null) ?? input.initialUrl;
+    const lastTarget = lastUrl ? fastViewTarget(lastUrl) : null;
     return lastTarget?.port === port ? lastTarget.path : (target?.path ?? "/");
   });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- opens the server's direct listener and probes it from this browser before framing it
   useEffect(() => {
-    if (!wanted || port === null || baseUrl === null) return;
+    if (!wanted || port === null || baseUrl === null || runtimeTabId === null) return;
+    // The page kept running while another thread showed.
+    if (readFastViewSession(runtimeTabId).ready?.key === key) return;
     const controller = new AbortController();
-    const settle = (next: FastResult) => {
-      if (!controller.signal.aborted) setState({ ...next, key });
+    const fallBack = (reason: FallbackReason) => {
+      if (!controller.signal.aborted) setFallback({ key, reason });
     };
-    const fallback = (reason: FallbackReason) => settle({ _tag: "fallback", reason });
     void (async () => {
       const result = await directOpen(
         { environmentId: threadRef.environmentId, input: { port, baseUrl } },
         { signal: controller.signal },
       );
-      if (result._tag !== "Success") return fallback("error");
-      const opened = result.value;
-      if (opened._tag === "unavailable") return fallback(opened.reason);
-      if (fastViewBlockedByMixedContent(window.location.protocol, opened.origin)) {
-        return fallback("mixed-content");
+      if (result._tag !== "Success") return fallBack("error");
+      const entry = result.value;
+      if (entry._tag === "unavailable") return fallBack(entry.reason);
+      if (fastViewBlockedByMixedContent(window.location.protocol, entry.origin)) {
+        return fallBack("mixed-content");
       }
-      if (!(await pingListener(opened.origin, controller.signal))) return fallback("unreachable");
-      settle({
-        _tag: "ready",
-        origin: opened.origin,
-        src: fastViewEnterUrl({
-          origin: opened.origin,
-          ticket: Redacted.value(opened.ticket),
-          path: entryPath(),
-          parentOrigin: window.location.origin,
-        }),
+      if (!(await pingListener(entry.origin, controller.signal))) return fallBack("unreachable");
+      if (controller.signal.aborted) return;
+      setFallback(null);
+      patchFastViewSession(runtimeTabId, {
+        ready: {
+          key,
+          origin: entry.origin,
+          src: fastViewEnterUrl({
+            origin: entry.origin,
+            ticket: Redacted.value(entry.ticket),
+            path: entryPath(),
+            parentOrigin: window.location.origin,
+          }),
+        },
       });
     })();
     return () => controller.abort();
-  }, [baseUrl, directOpen, key, port, threadRef.environmentId, wanted]);
+  }, [baseUrl, directOpen, key, port, runtimeTabId, threadRef.environmentId, wanted]);
 
   const readyOrigin = ready?.origin ?? null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the listener closes after minutes without a request, so a showing frame pings it, and enters a fresh one once it is gone
   useEffect(() => {
-    if (readyOrigin === null) return;
+    if (readyOrigin === null || runtimeTabId === null) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setInterval> | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
@@ -176,7 +177,7 @@ export function usePreviewFastView(input: {
     const ping = (secondTry = false) =>
       void pingListener(readyOrigin, controller.signal).then((alive) => {
         if (alive || controller.signal.aborted) return;
-        if (secondTry) setGeneration((value) => value + 1);
+        if (secondTry) restartFastView(runtimeTabId);
         else retry = setTimeout(() => ping(true), KEEPALIVE_RETRY_MS);
       });
     const keepAlive = () => {
@@ -188,6 +189,8 @@ export function usePreviewFastView(input: {
       if (document.visibilityState === "visible") ping();
       keepAlive();
     };
+    // A page that ran off screen may have outlived its listener, as after the computer slept.
+    if (readFastViewSession(runtimeTabId).loadedKey !== null) ping();
     keepAlive();
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
@@ -196,21 +199,19 @@ export function usePreviewFastView(input: {
       clearTimeout(retry);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [readyOrigin]);
+  }, [readyOrigin, runtimeTabId]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a frame that never reports (blocked cookie, no bootstrap) falls back to video after a timeout
   useEffect(() => {
-    if (!ready || loadedKey !== key || reported?.key === key) return;
-    const timer = setTimeout(
-      () =>
-        // A reload that never came back may have lost its cookie; a fresh entry tries once more.
-        reloadedKey === key
-          ? setGeneration((value) => value + 1)
-          : setState({ _tag: "fallback", key, reason: "no-report" }),
-      REPORT_TIMEOUT_MS,
-    );
+    if (!ready || !runtimeTabId || loadedKey !== key || reported?.key === key) return;
+    const timer = setTimeout(() => {
+      // A reload that never came back may have lost its cookie; a fresh entry tries once more.
+      if (reloadedKey === key) return restartFastView(runtimeTabId);
+      patchFastViewSession(runtimeTabId, { ready: null });
+      setFallback({ key, reason: "no-report" });
+    }, REPORT_TIMEOUT_MS);
     return () => clearTimeout(timer);
-  }, [key, loadedKey, ready, reloadedKey, reported?.key]);
+  }, [key, loadedKey, ready, reloadedKey, reported?.key, runtimeTabId]);
 
   const onMessage = useEffectEvent((event: MessageEvent) => {
     if (!ready || !runtimeTabId || !target) return;
@@ -228,8 +229,10 @@ export function usePreviewFastView(input: {
       return;
     }
     const reportedLocation = next.location;
-    setReported({ key, location: reportedLocation });
-    lastLocationRef.current = { tabId: runtimeTabId, url: reportedLocation.url };
+    patchFastViewSession(runtimeTabId, {
+      reported: { key, location: reportedLocation },
+      lastUrl: reportedLocation.url,
+    });
     if (reportedLocation.url === tabUrl || reportedLocation.url === followedRef.current) return;
     followedRef.current = reportedLocation.url;
     input.onFollow(reportedLocation.url);
@@ -281,7 +284,7 @@ export function usePreviewFastView(input: {
     }
     if (runtimeTabId && next) {
       setRequest({ tabId: runtimeTabId, target: next });
-      lastLocationRef.current = { tabId: runtimeTabId, url };
+      patchFastViewSession(runtimeTabId, { lastUrl: url });
     } else {
       setRequest(null);
     }
@@ -293,7 +296,7 @@ export function usePreviewFastView(input: {
     if (!runtimeTabId) return;
     if (videoChosen) {
       setVideoChosen(runtimeTabId, false);
-      setGeneration((value) => value + 1);
+      restartFastView(runtimeTabId);
       return;
     }
     // Other viewers may share this port's listener; the server closes it once idle.
@@ -301,18 +304,18 @@ export function usePreviewFastView(input: {
   };
 
   const reload = () => {
+    if (!runtimeTabId) return;
     if (location === null) {
-      setGeneration((value) => value + 1);
+      restartFastView(runtimeTabId);
       return;
     }
     // In place, so the frame keeps its back and forward history.
-    setReported(null);
-    setReloadedKey(key);
+    patchFastViewSession(runtimeTabId, { reported: null, reloadedKey: key });
     post({ type: "t3-preview:reload" });
   };
 
   const fallbackReason =
-    !wanted || current?._tag !== "fallback" ? null : fallbackText(current.reason);
+    !wanted || ready || fallback?.key !== key ? null : fallbackText(fallback.reason);
   function fallbackText(reason: FallbackReason) {
     switch (reason) {
       case "disabled":
@@ -343,24 +346,32 @@ export function usePreviewFastView(input: {
     // Off until the page reports; a browser without the Navigation API reports null, so try.
     canGoBack: location ? (location.canGoBack ?? true) : false,
     canGoForward: location ? (location.canGoForward ?? true) : false,
-    frame: ready ? (
-      <iframe
-        key={key}
-        ref={iframeRef}
-        title={gt`Fast view`}
-        src={ready.src}
-        // The frame is another origin, so it cannot lift the sandbox; the sandbox stops it navigating the T3 tab.
-        // oxlint-disable-next-line react/iframe-missing-sandbox -- the app needs its own origin for cookies and storage
-        sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads"
-        onLoad={() => {
-          setLoadedKey(key);
-          // A full page load (link, form, reload) took the armed picker with it. The page can't
-          // say so itself: a message posted while it unloads arrives with no source.
-          withdrawPick();
-        }}
-        className="absolute inset-0 h-full w-full border-0 bg-white"
-      />
-    ) : null,
+    frame:
+      ready && runtimeTabId ? (
+        <FastViewFrame
+          key={key}
+          tabId={runtimeTabId}
+          frameKey={key}
+          src={ready.src}
+          title={gt`Fast view`}
+          frameRef={iframeRef}
+          onLoad={() => {
+            patchFastViewSession(runtimeTabId, { loadedKey: key });
+            // A full page load (link, form, reload) took the armed picker with it. The page can't
+            // say so itself: a message posted while it unloads arrives with no source.
+            withdrawPick();
+          }}
+          onRelease={() => {
+            if (pickRef.current) post({ type: "t3-preview:pick-cancel" });
+          }}
+          keepRunning={() =>
+            readFastViewSession(runtimeTabId).generation === generation &&
+            readFastViewSession(runtimeTabId).ready?.key === key &&
+            !isVideoChosen(runtimeTabId) &&
+            input.isTabOpen()
+          }
+        />
+      ) : null,
     /** Annotate's handle on the framed page, null while no frame shows. */
     picker: ready
       ? {

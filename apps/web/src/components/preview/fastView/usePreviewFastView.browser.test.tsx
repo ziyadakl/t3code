@@ -44,16 +44,27 @@ const available = (origin = FRAME_ORIGIN): PreviewDirectOpenResult => ({
   expiresAt: DateTime.makeUnsafe(0),
 });
 
+// A tab's fast view outlives its component, so each test has its own tab.
+let testCount = 0;
+let runtimeTab = "";
+
 function setup(result: PreviewDirectOpenResult) {
+  testCount += 1;
+  runtimeTab = `tab-${testCount}`;
   mocks.directOpen.mockReset();
   mocks.directOpen.mockResolvedValue({ _tag: "Success", value: result });
   return vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
 }
 
-function Harness(props: { readonly onFollow: (url: string) => void }) {
+function Harness(props: {
+  readonly onFollow: (url: string) => void;
+  readonly tabId?: string;
+  readonly isTabOpen?: () => boolean;
+}) {
   const fast = usePreviewFastView({
     threadRef: { environmentId: EnvironmentId.make("env-1"), threadId: ThreadId.make("thread-1") },
-    runtimeTabId: "tab-1",
+    runtimeTabId: props.tabId ?? runtimeTab,
+    isTabOpen: props.isTabOpen ?? (() => false),
     tabUrl: "http://localhost:5173/dashboard?tab=1",
     enabled: true,
     baseUrl: "http://127.0.0.1:3773/",
@@ -245,7 +256,8 @@ function AnnotateHarness() {
   const screenshot = usePreviewElementScreenshot(threadRef);
   const fast = usePreviewFastView({
     threadRef,
-    runtimeTabId: "tab-1",
+    runtimeTabId: runtimeTab,
+    isTabOpen: () => false,
     tabUrl: "http://localhost:5173/list",
     enabled: true,
     baseUrl: "http://127.0.0.1:3773/",
@@ -459,4 +471,54 @@ it("sends a fast-view comment without an image when the server tab cannot crop i
   expect(mocks.startTurn.mock.calls[0]![0]).toMatchObject({
     input: { message: { attachments: [] } },
   });
+});
+
+const SETTINGS = { type: "t3-preview:location", url: "http://localhost:5173/settings", title: "S" };
+
+it.each([
+  ["a thread without a browser", <p key="other">Another thread</p>],
+  [
+    "a thread with its own browser tab",
+    <Harness key="other" tabId="other-tab" onFollow={vi.fn()} />,
+  ],
+])("keeps the page running while %s shows, and ends it with the tab", async (_name, other) => {
+  using _fetch = setup(available(window.location.origin));
+  let tabOpen = true;
+  const isTabOpen = () => tabOpen;
+  const view = <Harness isTabOpen={isTabOpen} onFollow={vi.fn()} />;
+  await using screen = await render(view, { router: false });
+  const element = await loadedFrame();
+  await post(SETTINGS, window.location.origin, element.contentWindow);
+  // Typed text, scroll and in-app state live in the page's own window.
+  Object.assign(element.contentWindow!, { stillRunning: true });
+
+  await screen.rerender(other);
+  await expect.element(element).not.toBeVisible();
+  await screen.rerender(view);
+
+  await expect.element(element).toBeVisible();
+  expect(element.contentWindow).toHaveProperty("stillRunning", true);
+  await expect.element(page.getByLabelText("Address")).toHaveTextContent(SETTINGS.url);
+
+  tabOpen = false;
+  await screen.rerender(<p>Closed</p>);
+  expect(element.isConnected).toBe(false);
+});
+
+it("returns to the page the user reached in a browser that cannot move a live frame", async () => {
+  using _fetch = setup(available(window.location.origin));
+  using _noMove = vi
+    .spyOn(Element.prototype as unknown as { moveBefore: () => void }, "moveBefore")
+    .mockImplementation(() => {
+      throw new Error("unsupported");
+    });
+  const view = <Harness isTabOpen={() => true} onFollow={vi.fn()} />;
+  await using screen = await render(view, { router: false });
+  await post(SETTINGS, window.location.origin, (await loadedFrame()).contentWindow);
+  await screen.rerender(<p>Another thread</p>);
+  await vi.waitFor(() => expect(document.querySelector("iframe")).toBeNull());
+  await screen.rerender(view);
+  await vi.waitFor(() =>
+    expect(new URL(document.querySelector("iframe")!.src).searchParams.get("to")).toBe("/settings"),
+  );
 });
