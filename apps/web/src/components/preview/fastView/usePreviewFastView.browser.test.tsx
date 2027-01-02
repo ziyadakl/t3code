@@ -60,6 +60,7 @@ function Harness(props: {
   readonly onFollow: (url: string) => void;
   readonly tabId?: string;
   readonly isTabOpen?: () => boolean;
+  readonly initialUrl?: string;
 }) {
   const fast = usePreviewFastView({
     threadRef: { environmentId: EnvironmentId.make("env-1"), threadId: ThreadId.make("thread-1") },
@@ -67,6 +68,7 @@ function Harness(props: {
     isTabOpen: props.isTabOpen ?? (() => false),
     tabUrl: "http://localhost:5173/dashboard?tab=1",
     enabled: true,
+    initialUrl: props.initialUrl,
     baseUrl: "http://127.0.0.1:3773/",
     onFollow: props.onFollow,
   });
@@ -520,5 +522,18 @@ it("returns to the page the user reached in a browser that cannot move a live fr
   await screen.rerender(view);
   await vi.waitFor(() =>
     expect(new URL(document.querySelector("iframe")!.src).searchParams.get("to")).toBe("/settings"),
+  );
+});
+
+it("opens the separate window on the page the sidebar showed, query included", async () => {
+  using _fetch = setup(available());
+  await using _screen = await render(
+    <Harness initialUrl="http://localhost:5173/tracker?variant=J" onFollow={vi.fn()} />,
+    { router: false },
+  );
+  const frame = page.getByTitle("Fast view");
+  await expect.element(frame).toBeInTheDocument();
+  expect(new URL((frame.element() as HTMLIFrameElement).src).searchParams.get("to")).toBe(
+    "/tracker?variant=J",
   );
 });

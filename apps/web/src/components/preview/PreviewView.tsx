@@ -237,7 +237,8 @@ export function PreviewView({
   const [pickActive, setPickActive] = useState(false);
   const canSendAnnotation =
     useEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope) &&
-    Boolean(onSendAnnotation);
+    // Streamed tabs send straight to the thread, so the separate window needs no composer.
+    (Boolean(onSendAnnotation) || separateWindow !== undefined);
   const activeRecordingTabIds = useActiveBrowserRecordingTabIds();
   const pickActiveRef = useRef<{ cancelled: boolean } | null>(null);
   const [annotationVoice, setAnnotationVoice] =

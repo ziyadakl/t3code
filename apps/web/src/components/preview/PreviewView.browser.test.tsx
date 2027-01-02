@@ -349,6 +349,21 @@ describe("PreviewView", () => {
       .toBeEnabled();
   });
 
+  it("offers Annotate in the separate window, which has no composer", async () => {
+    setup();
+    mocks.streamedServerTab = true;
+    await using _screen = await render(
+      <PreviewView
+        threadRef={TEST_THREAD_REF}
+        tabId="tab-1"
+        visible
+        separateWindow={{ initialUrl: null, onPopup: vi.fn() }}
+      />,
+    );
+
+    await expect.element(page.getByRole("button", { name: "Annotate preview" })).toBeVisible();
+  });
+
   it("keeps Stop recording enabled when the recorded page fails", async () => {
     setup();
     mocks.unreachableDesktopOverlay = true;
