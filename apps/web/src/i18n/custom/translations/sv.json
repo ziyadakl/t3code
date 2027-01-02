@@ -1,8 +1,8 @@
 {
-  "ad9d8871dd28f9aa": "Webbläsaren blockerade fönstret",
-  "66cd6b040746cff1": "Tillåt popup-fönster för webbplatsen och försök igen.",
   "72d1c7bd9f9a10ec": "Previous month",
   "8b20245acb50edfd": "Next month",
+  "ad9d8871dd28f9aa": "Webbläsaren blockerade fönstret",
+  "66cd6b040746cff1": "Tillåt popup-fönster för webbplatsen och försök igen.",
   "7785b9c923092c58": "Körmiljö",
   "34023a58c097bce8": "beta trådgrupper endast snoozade sidofält dölj grupper aktiva fästa avslutade",
   "056e026ce85d7d20": "När trådgrupper är på visas grupper endast i Snoozade. Förgreningar och trådar som agenten startar läggs inte längre till automatiskt. En tråd som vaknar lämnar sin grupp tills du snoozar den igen.",
@@ -479,7 +479,16 @@
   "0de263f10004ba67": "Öppnar webbläsarfliken…",
   "0f72f73eba32c9b3": "Kommentera det här elementet",
   "ee5a15eb5e47bff8": ["Skicka alla (", ["count"], ")"],
-  "e84754875404afba": "Enter skickar · Skift+Enter ny rad · Esc stänger",
+  "9a509f6ea8ca309e": [
+    "Enter lägger till · ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "Enter skickar · Esc stänger"
+  ],
+  "31f7a40a19aec264": "Anteckning för alla kommentarer",
+  "db166b5aa197fd14": "Lägg till en anteckning för alla (valfritt)",
   "a497f393f80196fc": "Skicka ett första meddelande i den här chatten och kommentera sedan igen.",
   "123a592616feed05": "Kommentaren skickades inte",
   "30e3f6da381c4dd5": [

@@ -1,4 +1,5 @@
-import { T, useGT } from "gt-react";
+import { isMacPlatform } from "@t3tools/shared/keybindings";
+import { T, useGT, Var } from "gt-react";
 import { useState, type CSSProperties } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -28,7 +29,7 @@ export function PreviewCommentBox(props: {
   const gt = useGT();
   const { comment } = props;
   const [sending, setSending] = useState(false);
-  const ready = comment.trim().length > 0 && !sending;
+  const ready = !sending && (comment.trim().length > 0 || props.waiting > 0);
 
   const submit = async () => {
     if (!ready) return;
@@ -37,7 +38,8 @@ export function PreviewCommentBox(props: {
     if (!sent) setSending(false);
   };
   const add = () => {
-    if (ready) props.onAdd(comment);
+    // No comment needed: the note in the chat box can speak for several elements.
+    if (!sending) props.onAdd(comment);
   };
 
   return (
@@ -67,19 +69,24 @@ export function PreviewCommentBox(props: {
           if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
           event.preventDefault();
           event.stopPropagation();
-          if (event.metaKey || event.ctrlKey) add();
-          else void submit();
+          if (event.repeat) return;
+          // The keys a citation's comment takes.
+          if (event.metaKey || event.ctrlKey) void submit();
+          else add();
         }}
       />
       <div className="flex items-center justify-between gap-2">
         <span className="min-w-0 text-xs leading-tight text-muted-foreground">
-          <T>Enter sends · Shift+Enter new line · Esc closes</T>
+          <T>
+            Enter adds · <Var>{isMacPlatform(navigator.platform) ? "⌘" : "Ctrl+"}</Var>Enter sends ·
+            Esc closes
+          </T>
         </span>
         <div className="flex shrink-0 gap-1">
-          <Button size="xs" variant="outline" disabled={!ready} onClick={add}>
+          <Button size="xs" disabled={sending} onClick={add}>
             <T>Add</T>
           </Button>
-          <Button size="xs" disabled={!ready} onClick={() => void submit()}>
+          <Button size="xs" variant="outline" disabled={!ready} onClick={() => void submit()}>
             {props.waiting > 0 ? gt`Send all (${{ count: props.waiting + 1 }})` : <T>Send</T>}
           </Button>
         </div>

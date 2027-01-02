@@ -477,7 +477,16 @@
   "0de263f10004ba67": "Opening the browser tab…",
   "0f72f73eba32c9b3": "Comment on this element",
   "ee5a15eb5e47bff8": ["Send all (", ["count"], ")"],
-  "e84754875404afba": "Enter sends · Shift+Enter new line · Esc closes",
+  "9a509f6ea8ca309e": [
+    "Enter adds · ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "Enter sends · Esc closes"
+  ],
+  "31f7a40a19aec264": "Note for all comments",
+  "db166b5aa197fd14": "Add a note for all of them (optional)",
   "a497f393f80196fc": "Send a first message in this chat, then comment again.",
   "123a592616feed05": "Comment not sent",
   "30e3f6da381c4dd5": [

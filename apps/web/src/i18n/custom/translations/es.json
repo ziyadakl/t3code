@@ -1,8 +1,8 @@
 {
-  "ad9d8871dd28f9aa": "El navegador bloqueó la ventana",
-  "66cd6b040746cff1": "Permite las ventanas emergentes de este sitio y vuelve a intentarlo.",
   "72d1c7bd9f9a10ec": "Previous month",
   "8b20245acb50edfd": "Next month",
+  "ad9d8871dd28f9aa": "El navegador bloqueó la ventana",
+  "66cd6b040746cff1": "Permite las ventanas emergentes de este sitio y vuelve a intentarlo.",
   "7785b9c923092c58": "Entorno de ejecución",
   "34023a58c097bce8": "beta grupos de hilos solo pospuestos barra lateral ocultar grupos activos fijados resueltos",
   "056e026ce85d7d20": "Con los grupos de hilos activados, muestra los grupos solo en Pospuestos. Las bifurcaciones y los hilos iniciados por el agente ya no se añaden automáticamente. Un hilo que se reactiva sale de su grupo hasta que lo vuelvas a posponer.",
@@ -479,7 +479,16 @@
   "0de263f10004ba67": "Abriendo la pestaña del navegador…",
   "0f72f73eba32c9b3": "Comentar este elemento",
   "ee5a15eb5e47bff8": ["Enviar todo (", ["count"], ")"],
-  "e84754875404afba": "Enter envía · Mayús+Enter nueva línea · Esc cierra",
+  "9a509f6ea8ca309e": [
+    "Intro añade · ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "Intro envía · Esc cierra"
+  ],
+  "31f7a40a19aec264": "Nota para todos los comentarios",
+  "db166b5aa197fd14": "Añade una nota para todos (opcional)",
   "a497f393f80196fc": "Envía un primer mensaje en este chat y vuelve a comentar.",
   "123a592616feed05": "Comentario no enviado",
   "30e3f6da381c4dd5": [

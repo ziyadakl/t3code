@@ -5,15 +5,15 @@ import type {
   PreviewElementPickResult,
 } from "@t3tools/client-runtime/preview/server-browser-stream";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { part, plural, T, useGT } from "gt-react";
+import { T, useGT } from "gt-react";
 import { useInsertionEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 
 import type { ServerBrowserHandle } from "~/browser/ServerBrowserSurface";
-import { Button } from "~/components/ui/button";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import { randomUUID } from "~/lib/utils";
 
 import { PreviewCommentBox } from "./PreviewCommentBox";
+import { PreviewCommentTray } from "./PreviewCommentTray";
 import {
   commentBoxPlacement,
   compactPageUrl,
@@ -21,8 +21,8 @@ import {
   pickedElementBox,
   type PreviewCommentScreenshot,
   type Box,
-  type PreviewComment,
 } from "./serverElementPick.logic";
+import type { PendingComment, PreviewCommentComposer } from "./usePreviewCommentComposer";
 import { usePreviewCommentSender } from "./usePreviewCommentSender";
 
 const SENT_NOTICE_MS = 1_500;
@@ -62,11 +62,6 @@ export const streamPickSurface = (handle: ServerBrowserHandle | null): PreviewPi
     },
   };
 
-/** A comment whose crop may still be on its way from the server tab. */
-interface PendingComment extends Omit<PreviewComment, "screenshot"> {
-  readonly screenshot: Promise<PreviewCommentScreenshot | null>;
-}
-
 interface PickTarget {
   readonly id: string;
   readonly pick: PreviewElementPick;
@@ -103,10 +98,8 @@ const commentFrom = (target: PickTarget, comment: string): PendingComment => ({
 });
 
 /**
- * Annotate on a streamed tab: the button arms a picker inside the page, each click there opens
- * a comment box here, and pick mode re-arms until a send, Escape in the page or the button
- * again. Closing the box keeps pick mode on.
- * Added comments wait in a tray and go out as one message with the next send.
+ * Annotate on a streamed tab: pick mode re-arms after each pick until a send, Escape in the page
+ * or the button again. Comments go to the thread's chat box, or a tray where none shows.
  */
 export function useServerElementPick(input: {
   readonly threadRef: ScopedThreadRef;
@@ -115,6 +108,8 @@ export function useServerElementPick(input: {
   readonly surface: () => PreviewPickSurface | null;
   /** Holds the overlay; the surface's frame is mapped into it. */
   readonly containerRef: RefObject<HTMLDivElement | null>;
+  /** The chat box beside this view, or null when none shows. Read as a comment is added. */
+  readonly composer?: () => PreviewCommentComposer | null;
 }) {
   const { threadRef, surfaceKey, surface, containerRef } = input;
   const gt = useGT();
@@ -127,6 +122,8 @@ export function useServerElementPick(input: {
   const [queued, setQueued] = useState<ReadonlyArray<WaitingComment>>([]);
   const threadKey = scopedThreadKey(threadRef);
   const waiting = queued.filter((entry) => entry.threadKey === threadKey).map((e) => e.comment);
+  const [notes, setNotes] = useState<Readonly<Record<string, string>>>({});
+  const note = notes[threadKey] ?? "";
   const pickIdRef = useRef<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const deliveringRef = useRef(false);
@@ -134,8 +131,15 @@ export function useServerElementPick(input: {
   const live = session !== null && session.surfaceKey === surfaceKey ? session : null;
   const active = live?.armed === true;
 
-  const addToWaiting = (forThread: string, comment: PendingComment) =>
-    setQueued((current) => [...current, { threadKey: forThread, comment }]);
+  const keep = (forThread: string, comment: PendingComment) => {
+    const composer = forThread === threadKey ? input.composer?.() : null;
+    if (composer) composer.add(comment);
+    else setQueued((current) => [...current, { threadKey: forThread, comment }]);
+  };
+  const clearWaiting = (comments: ReadonlyArray<PendingComment>) => {
+    setQueued((current) => current.filter((entry) => !comments.includes(entry.comment)));
+    setNotes((current) => ({ ...current, [threadKey]: "" }));
+  };
 
   // The fast view keeps the handler it was armed with for every later pick, so that handler
   // forwards to the latest render's state.
@@ -161,11 +165,11 @@ export function useServerElementPick(input: {
     surface()?.focusPage();
   };
 
-  /** Ends Annotate on this view, which is going away; a comment being written waits in the tray. */
+  /** Ends Annotate on this view, which is going away; a comment being written is kept. */
   const stop = () => {
     const target = live?.target;
     if (target && draft?.targetId === target.id && draft.text.trim()) {
-      addToWaiting(draft.threadKey, commentFrom(target, draft.text));
+      keep(draft.threadKey, commentFrom(target, draft.text));
     }
     setDraft(null);
     setSession(null);
@@ -199,7 +203,7 @@ export function useServerElementPick(input: {
       // A click on the next element keeps the comment being written instead of dropping it.
       const unsent = live?.target && draft?.targetId === live.target.id ? draft : null;
       if (live?.target && unsent?.text.trim()) {
-        addToWaiting(unsent.threadKey, commentFrom(live.target, unsent.text));
+        keep(unsent.threadKey, commentFrom(live.target, unsent.text));
       }
       setDraft(null);
       const placement = commentBoxPlacement(box, {
@@ -249,7 +253,7 @@ export function useServerElementPick(input: {
     const failure = await Promise.all(
       comments.map(async (comment) => ({ ...comment, screenshot: await comment.screenshot })),
     )
-      .then(sendComment)
+      .then((ready) => sendComment(ready, note))
       .finally(() => {
         deliveringRef.current = false;
       });
@@ -259,7 +263,7 @@ export function useServerElementPick(input: {
       );
       return false;
     }
-    setQueued((current) => current.filter((entry) => !comments.includes(entry.comment)));
+    clearWaiting(comments);
     endPicking();
     if (surfaceKey) {
       const notice = { surfaceKey, box };
@@ -272,11 +276,22 @@ export function useServerElementPick(input: {
     return true;
   };
 
-  const sendFromBox = (target: PickTarget, comment: string) =>
-    deliver([...waiting, commentFrom(target, comment)], target.box);
+  const sendFromBox = async (target: PickTarget, comment: string) => {
+    const comments = [...waiting, commentFrom(target, comment)];
+    const composer = input.composer?.();
+    // Comments waiting in the tray go out with its note.
+    if (!composer || waiting.length > 0) return deliver(comments, target.box);
+    if (deliveringRef.current) return false;
+    deliveringRef.current = true;
+    await composer.send(comments).finally(() => {
+      deliveringRef.current = false;
+    });
+    endPicking();
+    return true;
+  };
 
   const addFromBox = (target: PickTarget, comment: string) => {
-    addToWaiting(threadKey, commentFrom(target, comment));
+    keep(threadKey, commentFrom(target, comment));
     closeBox();
   };
 
@@ -312,29 +327,13 @@ export function useServerElementPick(input: {
           </>
         ) : null}
         {tray ? (
-          <div className="pointer-events-auto absolute bottom-3 left-3 flex items-center gap-2 rounded-lg border bg-popover py-1 pr-1 pl-3 text-popover-foreground text-xs shadow-lg">
-            <span>
-              {gt`${plural(
-                { count: waiting.length },
-                {
-                  one: part`${{ count: waiting.length }} comment ready`,
-                  other: part`${{ count: waiting.length }} comments ready`,
-                },
-              )}`}
-            </span>
-            <Button
-              size="xs"
-              variant="ghost"
-              onClick={() =>
-                setQueued((current) => current.filter((entry) => entry.threadKey !== threadKey))
-              }
-            >
-              <T>Discard</T>
-            </Button>
-            <Button size="xs" onClick={() => void deliver(waiting, null)}>
-              <T>Send all</T>
-            </Button>
-          </div>
+          <PreviewCommentTray
+            count={waiting.length}
+            note={note}
+            onNoteChange={(text) => setNotes((current) => ({ ...current, [threadKey]: text }))}
+            onSend={() => void deliver(waiting, null)}
+            onDiscard={() => clearWaiting(waiting)}
+          />
         ) : null}
         {sentNotice ? (
           <div

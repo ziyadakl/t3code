@@ -41,8 +41,8 @@ function projectRelativeSource(file: string, roots: ReadonlyArray<string>): stri
   return file;
 }
 
-const previewCommentAnnotation = (
-  { id, pick, comment }: PreviewComment,
+export const previewCommentAnnotation = (
+  { id, pick, comment }: Pick<PreviewComment, "id" | "pick" | "comment">,
   createdAt: string,
   sourceRoots: ReadonlyArray<string>,
 ): PreviewAnnotationPayload => ({
@@ -80,6 +80,17 @@ const previewCommentAnnotation = (
   styleChanges: [],
   screenshot: null,
   createdAt,
+  pageDetails: {
+    // The agent reads this line; the element's visible text survives the HTML trim here.
+    targetSummary: pick.text ? `${pick.label}, text "${pick.text}"` : pick.label,
+    viewport: {
+      width: Math.round(Math.max(0, pick.viewport.width)),
+      height: Math.round(Math.max(0, pick.viewport.height)),
+    },
+    ...(pick.theme ? { theme: pick.theme } : {}),
+    ...(pick.components.length > 0 ? { componentStack: pick.components } : {}),
+    ...(pick.selector && pick.selector !== pick.location ? { path: pick.location } : {}),
+  },
 });
 
 /**
@@ -89,8 +100,12 @@ const previewCommentAnnotation = (
 export function previewCommentsMessage(
   comments: ReadonlyArray<PreviewComment>,
   createdAt: string,
-  /** The thread's worktree and project folders; a source file inside one is shown relative to it. */
-  options: { readonly sourceRoots?: ReadonlyArray<string> } = {},
+  options: {
+    /** The thread's worktree and project folders; a source file inside one is shown relative to it. */
+    readonly sourceRoots?: ReadonlyArray<string>;
+    /** What the user wrote about all the comments together. */
+    readonly note?: string;
+  } = {},
 ): {
   readonly text: string;
   readonly context: OrchestrationMessageContext;
@@ -99,7 +114,6 @@ export function previewCommentsMessage(
   const attachments: UploadChatImageAttachment[] = [];
   const imageRecords: ImageContextRecord[] = [];
   const records = comments.map((comment) => {
-    const { label, text } = comment.pick;
     if (comment.screenshot) {
       const name = `preview-annotation-${comment.id}.png`;
       const image = { name, mimeType: "image/png", sizeBytes: comment.screenshot.sizeBytes };
@@ -118,31 +132,15 @@ export function previewCommentsMessage(
         ...image,
       });
     }
-    const { pick } = comment;
-    const record = previewAnnotationContextRecord(
+    return previewAnnotationContextRecord(
       previewCommentAnnotation(comment, createdAt, options.sourceRoots ?? []),
       { screenshotContextId: comment.screenshot ? comment.id : undefined },
     );
-    // These ride on the record, which the desktop element payload has no fields for.
-    const elements = record.elements?.map((element) => ({
-      ...element,
-      ...(pick.components.length > 0 ? { componentStack: pick.components } : {}),
-      ...(pick.selector && pick.selector !== pick.location ? { path: pick.location } : {}),
-    }));
-    return {
-      ...record,
-      ...(elements ? { elements } : {}),
-      // The agent reads this line; the element's visible text survives the HTML trim here.
-      targetSummary: text ? `${label}, text "${text}"` : label,
-      ...(pick.theme ? { theme: pick.theme } : {}),
-      viewport: {
-        width: Math.round(Math.max(0, pick.viewport.width)),
-        height: Math.round(Math.max(0, pick.viewport.height)),
-      },
-    };
   });
+  const references = records.map((record) => formatComposerContextReference(record)).join("\n");
+  const note = options.note?.trim();
   return {
-    text: records.map((record) => formatComposerContextReference(record)).join("\n"),
+    text: note ? `${references}\n\n${note}` : references,
     context: { version: 1, records: [...records, ...imageRecords] },
     attachments,
   };

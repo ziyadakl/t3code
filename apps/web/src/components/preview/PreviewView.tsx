@@ -131,6 +131,7 @@ import { useBrowserSurfaceStore } from "~/browser/browserSurfaceStore";
 import { usePreviewSession } from "./usePreviewSession";
 import { usePreviewElementScreenshot } from "./serverElementPick/usePreviewElementScreenshot";
 import { streamPickSurface, useServerElementPick } from "./serverElementPick/useServerElementPick";
+import { usePreviewCommentComposer } from "./serverElementPick/usePreviewCommentComposer";
 import { PreviewCommentsButton } from "./commentThreads/PreviewCommentsButton";
 import { ZoomIndicator } from "./ZoomIndicator";
 import { AgentBrowserCursor } from "./AgentBrowserCursor";
@@ -332,6 +333,7 @@ export function PreviewView({
   const fastShowing = fastView.showing;
   const elementScreenshot = usePreviewElementScreenshot(threadRef);
   // The fast view's frame cannot be read here, so its crop comes from the server tab.
+  const commentComposer = usePreviewCommentComposer(threadRef, onSendAnnotation);
   const serverPick = useServerElementPick({
     threadRef,
     surfaceKey:
@@ -348,6 +350,11 @@ export function PreviewView({
             }
           : null,
     containerRef: fastShowing ? fastBoxRef : serverSurfaceBoxRef,
+    // The full-size panel covers the chat box.
+    composer: () =>
+      serverBodyRef.current?.closest('[data-preview-panel-maximized="true"]')
+        ? null
+        : commentComposer,
   });
   const url = fastShowing ? (fastView.location?.url ?? tabUrl) : tabUrl;
   const loading = fastShowing

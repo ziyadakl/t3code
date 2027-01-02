@@ -11,6 +11,8 @@ import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 import type { ServerBrowserHandle } from "~/browser/ServerBrowserSurface";
 import { act, render } from "../../../../test/render";
+import { useComposerDraftStore } from "~/composerDraftStore";
+import { usePreviewCommentComposer } from "./usePreviewCommentComposer";
 import { streamPickSurface, useServerElementPick } from "./useServerElementPick";
 
 const mocks = vi.hoisted(() => ({
@@ -51,13 +53,16 @@ function Harness(props: {
   readonly onPick: (handler: (result: PreviewElementPickResult) => void) => void;
   readonly onPageKey: () => void;
   readonly onAppKey: (key: string) => void;
+  readonly sendComposer?: () => void;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const composer = usePreviewCommentComposer(threadRef, props.sendComposer);
   const pick = useServerElementPick({
     threadRef: props.threadRef ?? threadRef,
     surfaceKey: props.tabId ?? "tab-1",
     surface: () => streamPickSurface(props.surface),
     containerRef,
+    composer: () => composer,
   });
   props.onPick(pick.onPick);
   return (
@@ -121,7 +126,7 @@ it("arms the page, sends comments as annotation chips with mode auto, and batche
   await expect.element(page.getByText("div.card.featured")).toBeVisible();
   // The box names the page, so a comment is never about an unknown screen.
   await expect.element(page.getByText("localhost:5173/pricing", { exact: true })).toBeVisible();
-  await userEvent.type(box(), "Make this bigger{Shift>}{Enter}{/Shift}please{Enter}");
+  await userEvent.type(box(), "Make this bigger{Shift>}{Enter}{/Shift}please{Meta>}{Enter}{/Meta}");
 
   expect(mocks.startTurn).toHaveBeenCalledTimes(1);
   expect(mocks.startTurn.mock.calls[0]![0]).toMatchObject({
@@ -157,7 +162,7 @@ it("arms the page, sends comments as annotation chips with mode auto, and batche
   // Closing the box keeps pick mode on; the next element opens a new box.
   await pickNext("p.price", { x: 10, y: 400, width: 40, height: 20 });
   await expect.element(page.getByRole("button", { name: "Send all (2)" })).toBeVisible();
-  await userEvent.type(box(), "Bigger price{Enter}");
+  await userEvent.type(box(), "Bigger price{Meta>}{Enter}{/Meta}");
 
   expect(mocks.startTurn).toHaveBeenCalledTimes(2);
   expect(sentComments(1)).toMatchObject([{ comment: "Rename it" }, { comment: "Bigger price" }]);
@@ -216,7 +221,7 @@ it("keeps a half-written comment when another element is picked, and waiting com
   );
   expect(page.getByText("1 comment ready").query()).toBeNull();
   await pickNext("button#choose");
-  await userEvent.type(box(), "Other thread{Enter}");
+  await userEvent.type(box(), "Other thread{Meta>}{Enter}{/Meta}");
   expect(mocks.startTurn).toHaveBeenCalledTimes(1);
   expect(mocks.startTurn.mock.calls[0]![0]).toMatchObject({ input: { threadId: "thread-2" } });
   expect(
@@ -297,7 +302,7 @@ it("ends pick mode once a comment is sent, keeps it when the box closes, and Ann
   await annotate.click();
   await expect.element(annotate).toHaveAttribute("aria-pressed", "true");
   await pickNext("h3");
-  await userEvent.type(box, "Bigger{Enter}");
+  await userEvent.type(box, "Bigger{Meta>}{Enter}{/Meta}");
   expect(mocks.startTurn).toHaveBeenCalledTimes(1);
   // The page's picker is told to stop, so it no longer highlights what the mouse is over.
   expect(elementPick).toHaveBeenLastCalledWith({ type: "cancelPick" });
@@ -314,4 +319,94 @@ it("ends pick mode once a comment is sent, keeps it when the box closes, and Ann
   await pickNext("h3");
   await expect.element(box).toBeVisible();
   expect(mocks.startTurn).toHaveBeenCalledTimes(1);
+});
+
+/** Picks `label` once Annotate is armed, as the page answers a click. */
+function pickHarness(props: { readonly sendComposer?: () => void }) {
+  mocks.startTurn.mockClear();
+  const elementPick = vi.fn<ServerBrowserHandle["elementPick"]>();
+  const surface = {
+    elementPick,
+    focusPage: vi.fn(),
+    canvas: () => document.querySelector("canvas"),
+  } as unknown as ServerBrowserHandle;
+  let deliver: (result: PreviewElementPickResult) => void = () => {};
+  const view = (
+    <Harness
+      surface={surface}
+      onPick={(handler) => (deliver = handler)}
+      onPageKey={vi.fn()}
+      onAppKey={vi.fn()}
+      {...props}
+    />
+  );
+  const pickNext = (label: string) => {
+    const request = elementPick.mock.calls.at(-1)![0] as { id: string };
+    return act(() =>
+      deliver({ id: request.id, pick: pick(label, { x: 10, y: 10, width: 40, height: 20 }) }),
+    );
+  };
+  return { view, pickNext };
+}
+
+it("puts picked elements in the chat box beside what is typed there, comment or not", async () => {
+  const sendComposer = vi.fn();
+  const { view, pickNext } = pickHarness({ sendComposer });
+  const draft = () => useComposerDraftStore.getState().getComposerDraft(threadRef);
+  useComposerDraftStore.getState().setPrompt(threadRef, "Make both match");
+  await using _screen = await render(view, { router: false });
+  const box = page.getByRole("textbox", { name: "Comment on this element" });
+
+  await page.getByRole("button", { name: "Annotate" }).click();
+  await pickNext("h3");
+  await userEvent.type(box, "Too big{Enter}");
+  await pickNext("p.price");
+  await page.getByRole("button", { name: "Add" }).click();
+
+  await vi.waitFor(() => expect(draft()?.previewAnnotations).toHaveLength(2));
+  expect(draft()?.previewAnnotations).toMatchObject([
+    { comment: "Too big", pageDetails: { targetSummary: 'h3, text "Pro"' } },
+    { comment: "", pageDetails: { targetSummary: 'p.price, text "Pro"' } },
+  ]);
+  expect(draft()?.prompt).toContain("Make both match");
+  expect(draft()?.prompt.match(/t3-context:/g)).toHaveLength(2);
+  expect(draft()?.images.map((image) => image.id)).toEqual(
+    draft()?.previewAnnotations.map((annotation) => annotation.id),
+  );
+  // Nothing leaves until the user sends, and no second place holds the comments.
+  expect(sendComposer).not.toHaveBeenCalled();
+  expect(mocks.startTurn).not.toHaveBeenCalled();
+  expect(page.getByRole("button", { name: "Send all" }).query()).toBeNull();
+
+  await pickNext("button");
+  await userEvent.type(box, "And this{Meta>}{Enter}{/Meta}");
+  await vi.waitFor(() => expect(sendComposer).toHaveBeenCalledTimes(1));
+  expect(draft()?.previewAnnotations).toHaveLength(3);
+});
+
+it("sends one note for all comments where no chat box shows", async () => {
+  const { view, pickNext } = pickHarness({});
+  await using _screen = await render(view, { router: false });
+  await page.getByRole("button", { name: "Annotate" }).click();
+  await pickNext("h3");
+  await page.getByRole("button", { name: "Add" }).click();
+  await pickNext("p.price");
+  await page.getByRole("button", { name: "Add" }).click();
+  await expect.element(page.getByText("2 comments ready")).toBeVisible();
+
+  await userEvent.type(
+    page.getByRole("textbox", { name: "Note for all comments" }),
+    "Make both match{Enter}",
+  );
+  await vi.waitFor(() => expect(mocks.startTurn).toHaveBeenCalledTimes(1));
+  const { message } = (
+    mocks.startTurn.mock.calls[0]![0] as {
+      input: { message: { text: string; context: { records: Array<{ kind: string }> } } };
+    }
+  ).input;
+  expect(message.text).toMatch(/\n\nMake both match$/);
+  expect(
+    message.context.records.filter((record) => record.kind === "preview-annotation"),
+  ).toHaveLength(2);
+  await expect.element(page.getByText("2 comments ready")).not.toBeInTheDocument();
 });

@@ -901,6 +901,24 @@ export const PreviewAnnotationScreenshotSchema: Schema.Codec<PreviewAnnotationSc
     cropRect: PreviewAnnotationRectSchema,
   });
 
+/** What a pick on a streamed tab knows about its page and element beyond the desktop's own. */
+export interface PreviewAnnotationPageDetails {
+  targetSummary: string;
+  viewport: { width: number; height: number };
+  theme?: "light" | "dark";
+  componentStack?: ReadonlyArray<string>;
+  path?: string;
+}
+
+export const PreviewAnnotationPageDetailsSchema: Schema.Codec<PreviewAnnotationPageDetails> =
+  Schema.Struct({
+    targetSummary: Schema.String,
+    viewport: Schema.Struct({ width: Schema.Number, height: Schema.Number }),
+    theme: Schema.optionalKey(Schema.Literals(["light", "dark"])),
+    componentStack: Schema.optionalKey(Schema.Array(Schema.String)),
+    path: Schema.optionalKey(Schema.String),
+  });
+
 export interface PreviewAnnotationPayload {
   id: string;
   pageUrl: string;
@@ -912,6 +930,7 @@ export interface PreviewAnnotationPayload {
   styleChanges: ReadonlyArray<PreviewAnnotationStyleChange>;
   screenshot: PreviewAnnotationScreenshot | null;
   createdAt: string;
+  pageDetails?: PreviewAnnotationPageDetails;
 }
 
 export const PreviewAnnotationPayloadSchema: Schema.Codec<PreviewAnnotationPayload> = Schema.Struct(
@@ -926,6 +945,7 @@ export const PreviewAnnotationPayloadSchema: Schema.Codec<PreviewAnnotationPaylo
     styleChanges: Schema.Array(PreviewAnnotationStyleChangeSchema),
     screenshot: Schema.NullOr(PreviewAnnotationScreenshotSchema),
     createdAt: Schema.String,
+    pageDetails: Schema.optionalKey(PreviewAnnotationPageDetailsSchema),
   },
 );
 

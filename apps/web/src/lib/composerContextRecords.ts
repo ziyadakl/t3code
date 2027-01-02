@@ -324,7 +324,9 @@ export function previewAnnotationContextLabel(
   annotation: PreviewAnnotationPayload,
   resolve?: MessageResolver,
 ): string {
-  const comment = annotation.comment.trim().replace(/\s+/g, " ");
+  // Two picks without a comment would otherwise both be named after the page.
+  const named = annotation.comment.trim() || (annotation.pageDetails?.targetSummary ?? "");
+  const comment = named.replace(/\s+/g, " ");
   if (comment) {
     if (comment.length <= PREVIEW_LABEL_MAX_CHARS) return comment;
     const characters = Array.from(comment);
@@ -494,6 +496,11 @@ export function previewAnnotationContextRecord(
     })
     .slice(0, COMPOSER_CONTEXT_PREVIEW_ELEMENTS_MAX);
   const styleChanges = annotation.styleChanges.slice(0, COMPOSER_CONTEXT_PREVIEW_STYLE_CHANGES_MAX);
+  const { pageDetails } = annotation;
+  const elementDetails = {
+    ...(pageDetails?.componentStack ? { componentStack: pageDetails.componentStack } : {}),
+    ...(pageDetails?.path ? { path: pageDetails.path } : {}),
+  };
   return {
     version: 1,
     contextId: previewAnnotationContextId(annotation.id),
@@ -509,7 +516,12 @@ export function previewAnnotationContextRecord(
       annotation.comment.trim(),
       COMPOSER_CONTEXT_PREVIEW_COMMENT_MAX_CHARS,
     ),
-    targetSummary: previewAnnotationTargetSummary(annotation),
+    targetSummary: truncateString(
+      pageDetails?.targetSummary ?? previewAnnotationTargetSummary(annotation),
+      COMPOSER_CONTEXT_SHORT_STRING_MAX_CHARS,
+    ),
+    ...(pageDetails ? { viewport: pageDetails.viewport } : {}),
+    ...(pageDetails?.theme ? { theme: pageDetails.theme } : {}),
     styleChanges: styleChanges.map((change) =>
       truncateString(
         `${change.property}: ${change.previousValue || "(unset)"} → ${change.value}`,
@@ -518,7 +530,7 @@ export function previewAnnotationContextRecord(
     ),
     ...(targets.length > 0
       ? {
-          elements: targets.map((target) => target.element),
+          elements: targets.map((target) => ({ ...target.element, ...elementDetails })),
           elementIds: targets.map((target) => target.id),
         }
       : {}),
@@ -760,7 +772,22 @@ export function previewAnnotationFromRecord(
   const counts = previewAnnotationShapeCounts(record);
   const regions = Math.min(counts.regions, PREVIEW_ANNOTATION_SHAPES_MAX);
   const strokes = Math.min(counts.strokes, PREVIEW_ANNOTATION_SHAPES_MAX);
+  const firstElement = record.elements?.[0];
   return {
+    // Only streamed tabs record a viewport.
+    ...(record.viewport
+      ? {
+          pageDetails: {
+            targetSummary: record.targetSummary,
+            viewport: record.viewport,
+            ...(record.theme ? { theme: record.theme } : {}),
+            ...(firstElement?.componentStack
+              ? { componentStack: firstElement.componentStack }
+              : {}),
+            ...(firstElement?.path ? { path: firstElement.path } : {}),
+          },
+        }
+      : {}),
     id:
       record.annotationId ||
       producerIdFromComposerContextId("preview-annotation", record.contextId),

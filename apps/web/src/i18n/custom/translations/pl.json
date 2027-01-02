@@ -1,8 +1,8 @@
 {
-  "ad9d8871dd28f9aa": "Przeglądarka zablokowała okno",
-  "66cd6b040746cff1": "Zezwól na wyskakujące okna w tej witrynie i spróbuj ponownie.",
   "72d1c7bd9f9a10ec": "Previous month",
   "8b20245acb50edfd": "Next month",
+  "ad9d8871dd28f9aa": "Przeglądarka zablokowała okno",
+  "66cd6b040746cff1": "Zezwól na wyskakujące okna w tej witrynie i spróbuj ponownie.",
   "7785b9c923092c58": "Środowisko uruchomieniowe",
   "34023a58c097bce8": "beta grupy wątków tylko uśpione pasek boczny ukryj grupy aktywne przypięte zakończone",
   "056e026ce85d7d20": "Gdy grupy wątków są włączone, pokazuj grupy tylko w sekcji „Uśpione”. Forki i wątki uruchomione przez agenta nie dołączają już automatycznie. Wątek, który się wybudzi, opuszcza grupę, dopóki ponownie go nie uśpisz.",
@@ -491,7 +491,16 @@
   "0de263f10004ba67": "Otwieranie karty przeglądarki…",
   "0f72f73eba32c9b3": "Skomentuj ten element",
   "ee5a15eb5e47bff8": ["Wyślij wszystkie (", ["count"], ")"],
-  "e84754875404afba": "Enter wysyła · Shift+Enter nowa linia · Esc zamyka",
+  "9a509f6ea8ca309e": [
+    "Enter dodaje · ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "Enter wysyła · Esc zamyka"
+  ],
+  "31f7a40a19aec264": "Notatka do wszystkich komentarzy",
+  "db166b5aa197fd14": "Dodaj notatkę do wszystkich (opcjonalnie)",
   "a497f393f80196fc": "Najpierw wyślij wiadomość na tym czacie, a potem skomentuj ponownie.",
   "123a592616feed05": "Komentarz nie został wysłany",
   "30e3f6da381c4dd5": [

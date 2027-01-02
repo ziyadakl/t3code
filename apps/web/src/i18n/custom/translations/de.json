@@ -1,8 +1,8 @@
 {
-  "ad9d8871dd28f9aa": "Ihr Browser hat das Fenster blockiert",
-  "66cd6b040746cff1": "Erlauben Sie Pop-ups für diese Website und versuchen Sie es erneut.",
   "72d1c7bd9f9a10ec": "Previous month",
   "8b20245acb50edfd": "Next month",
+  "ad9d8871dd28f9aa": "Ihr Browser hat das Fenster blockiert",
+  "66cd6b040746cff1": "Erlauben Sie Pop-ups für diese Website und versuchen Sie es erneut.",
   "7785b9c923092c58": "Laufzeit",
   "34023a58c097bce8": "beta thread-gruppen nur zurückgestellt seitenleiste gruppen ausblenden aktiv angeheftet erledigt",
   "056e026ce85d7d20": "Wenn Thread-Gruppen aktiviert sind, werden Gruppen nur unter „Zurückgestellt“ angezeigt. Forks und vom Agenten gestartete Threads kommen nicht mehr automatisch dazu. Ein Thread, der aufwacht, verlässt seine Gruppe, bis du ihn wieder zurückstellst.",
@@ -479,7 +479,16 @@
   "0de263f10004ba67": "Browser-Tab wird geöffnet…",
   "0f72f73eba32c9b3": "Dieses Element kommentieren",
   "ee5a15eb5e47bff8": ["Alle senden (", ["count"], ")"],
-  "e84754875404afba": "Enter sendet · Umschalt+Enter neue Zeile · Esc schließt",
+  "9a509f6ea8ca309e": [
+    "Enter fügt hinzu · ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "Enter sendet · Esc schließt"
+  ],
+  "31f7a40a19aec264": "Notiz zu allen Kommentaren",
+  "db166b5aa197fd14": "Notiz zu allen hinzufügen (optional)",
   "a497f393f80196fc": "Sende zuerst eine Nachricht in diesem Chat und kommentiere dann erneut.",
   "123a592616feed05": "Kommentar nicht gesendet",
   "30e3f6da381c4dd5": [

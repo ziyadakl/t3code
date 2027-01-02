@@ -1,8 +1,8 @@
 {
-  "ad9d8871dd28f9aa": "O navegador bloqueou a janela",
-  "66cd6b040746cff1": "Permita pop-ups neste site e tente novamente.",
   "72d1c7bd9f9a10ec": "Previous month",
   "8b20245acb50edfd": "Next month",
+  "ad9d8871dd28f9aa": "O navegador bloqueou a janela",
+  "66cd6b040746cff1": "Permita pop-ups neste site e tente novamente.",
   "7785b9c923092c58": "Ambiente de execução",
   "34023a58c097bce8": "beta grupos de threads somente adiadas barra lateral ocultar grupos ativas fixadas concluídas",
   "056e026ce85d7d20": "Com os grupos de threads ativados, mostra os grupos somente em Adiadas. Forks e threads iniciadas pelo agente não entram mais automaticamente. Uma thread que volta a ficar ativa sai do grupo até você adiá-la de novo.",
@@ -483,7 +483,16 @@
   "0de263f10004ba67": "Abrindo a aba do navegador…",
   "0f72f73eba32c9b3": "Comentar este elemento",
   "ee5a15eb5e47bff8": ["Enviar todos (", ["count"], ")"],
-  "e84754875404afba": "Enter envia · Shift+Enter nova linha · Esc fecha",
+  "9a509f6ea8ca309e": [
+    "Enter adiciona · ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "Enter envia · Esc fecha"
+  ],
+  "31f7a40a19aec264": "Nota para todos os comentários",
+  "db166b5aa197fd14": "Adicione uma nota para todos (opcional)",
   "a497f393f80196fc": "Envie uma primeira mensagem neste chat e comente novamente.",
   "123a592616feed05": "Comentário não enviado",
   "30e3f6da381c4dd5": [

@@ -1,8 +1,8 @@
 {
-  "ad9d8871dd28f9aa": "Votre navigateur a bloqué la fenêtre",
-  "66cd6b040746cff1": "Autorisez les fenêtres pop-up pour ce site, puis réessayez.",
   "72d1c7bd9f9a10ec": "Previous month",
   "8b20245acb50edfd": "Next month",
+  "ad9d8871dd28f9aa": "Votre navigateur a bloqué la fenêtre",
+  "66cd6b040746cff1": "Autorisez les fenêtres pop-up pour ce site, puis réessayez.",
   "7785b9c923092c58": "Environnement d’exécution",
   "34023a58c097bce8": "bêta groupes de fils uniquement reportés barre latérale masquer groupes actifs épinglés réglés",
   "056e026ce85d7d20": "Quand les groupes de fils sont activés, n’affiche les groupes que dans Reportés. Les forks et les fils lancés par l’agent ne rejoignent plus un groupe automatiquement. Un fil qui se réveille quitte son groupe jusqu’à ce que vous le reportiez à nouveau.",
@@ -479,7 +479,16 @@
   "0de263f10004ba67": "Ouverture de l’onglet du navigateur…",
   "0f72f73eba32c9b3": "Commenter cet élément",
   "ee5a15eb5e47bff8": ["Tout envoyer (", ["count"], ")"],
-  "e84754875404afba": "Entrée envoie · Maj+Entrée nouvelle ligne · Échap ferme",
+  "9a509f6ea8ca309e": [
+    "Entrée ajoute · ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "Entrée envoie · Échap ferme"
+  ],
+  "31f7a40a19aec264": "Note pour tous les commentaires",
+  "db166b5aa197fd14": "Ajouter une note pour tous (facultatif)",
   "a497f393f80196fc": "Envoyez d’abord un message dans ce chat, puis commentez à nouveau.",
   "123a592616feed05": "Commentaire non envoyé",
   "30e3f6da381c4dd5": [

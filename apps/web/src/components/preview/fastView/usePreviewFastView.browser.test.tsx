@@ -354,7 +354,7 @@ it("annotates the framed page: picks only from that frame, crops on the server t
   });
   // Pick mode stays on for the next element, as on video.
   await vi.waitFor(() => expect(heard).toHaveLength(2));
-  await userEvent.type(box, "Make the second card blue{Enter}");
+  await userEvent.type(box, "Make the second card blue{Meta>}{Enter}{/Meta}");
 
   expect(mocks.startTurn).toHaveBeenCalledTimes(1);
   const message = (
@@ -420,7 +420,7 @@ it("keeps a typed fast-view comment waiting when the next element is picked", as
   );
   await expect.element(page.getByText("li.other")).toBeVisible();
   await expect.element(page.getByRole("button", { name: "Send all (2)" })).toBeVisible();
-  await userEvent.type(box, "Second card{Enter}");
+  await userEvent.type(box, "Second card{Meta>}{Enter}{/Meta}");
 
   expect(mocks.startTurn).toHaveBeenCalledTimes(1);
   const records = (
@@ -467,7 +467,10 @@ it("sends a fast-view comment without an image when the server tab cannot crop i
     window.location.origin,
     element.contentWindow,
   );
-  await userEvent.type(page.getByRole("textbox", { name: "Comment on this element" }), "Hi{Enter}");
+  await userEvent.type(
+    page.getByRole("textbox", { name: "Comment on this element" }),
+    "Hi{Meta>}{Enter}{/Meta}",
+  );
 
   expect(mocks.startTurn).toHaveBeenCalledTimes(1);
   expect(mocks.startTurn.mock.calls[0]![0]).toMatchObject({
